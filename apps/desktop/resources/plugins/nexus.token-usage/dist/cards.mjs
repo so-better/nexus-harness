@@ -203,7 +203,7 @@ const cacheRow = (label, value, tone, input, unit) =>
     h('span', { class: 'nu-cache__pct' }, input > 0 ? `${Math.round((value / input) * 100)}%` : '')
   ]);
 
-/** 缓存卡：命中率环形 + 读/写/未缓存输入构成 */
+/** 缓存卡：命中率环形 + 读/写/未缓存输入构成；无缓存数据时灰环并提示 */
 export const cacheCard = (totals, text) => {
   const p = palette();
   const input = totals.inputTokens ?? 0;
@@ -211,10 +211,15 @@ export const cacheCard = (totals, text) => {
   const write = totals.cacheWriteTokens ?? 0;
   const fresh = Math.max(0, input - read);
   const rate = input > 0 ? read / input : 0;
+  const hasCache = read > 0 || write > 0;
   return h(NCard, { size: 'small', title: text.cacheTitle }, () =>
     h('div', { class: 'nu-cache' }, [
       h('div', { class: 'nu-cache__ring' }, [
-        h(Ring, { percent: rate, tone: p.success, label: text.cacheHit }),
+        h(Ring, {
+          percent: rate,
+          tone: hasCache ? p.success : p.textDisabled,
+          label: text.cacheHit
+        }),
         h('span', { class: 'nu-cache__ringlabel' }, text.cacheHit)
       ]),
       h('div', { class: 'nu-cache__rows' }, [
@@ -222,7 +227,7 @@ export const cacheCard = (totals, text) => {
         cacheRow(text.cacheWrite, write, p.warning, input, text.unitTokens),
         cacheRow(text.freshInput, fresh, p.idle, input, text.unitTokens)
       ]),
-      h('p', { class: 'nu-cache__note' }, text.cacheNote)
+      h('p', { class: 'nu-cache__note' }, hasCache ? text.cacheNote : text.cacheEmpty)
     ])
   );
 };

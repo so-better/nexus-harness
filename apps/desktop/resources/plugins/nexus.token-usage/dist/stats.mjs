@@ -238,8 +238,6 @@ export const mountStatsPage = (element, ctx) => {
         const prev = prevTotals.value;
         const sv = s.series ?? [];
         const peak = sv.length ? Math.max(...sv.map((point) => point.totalTokens)) : 0;
-        const read = t.cacheReadTokens ?? 0;
-        const write = t.cacheWriteTokens ?? 0;
 
         const blocks = [
           heroBand({
@@ -310,7 +308,7 @@ export const mountStatsPage = (element, ctx) => {
               )
             ]
           ),
-          ...(read || write ? [cacheCard(t, text)] : []),
+          cacheCard(t, text),
           ...(!sessionId.value && (s.sessions ?? []).length
             ? [
                 h(NCard, { size: 'small', title: text.sessions }, () =>

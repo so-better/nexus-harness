@@ -181,6 +181,38 @@ describe('token-usage 插件视图渲染', () => {
     expect(host.querySelector('.nu-title')).toBeTruthy();
     expect(host.querySelector('.nu-hero')).toBeTruthy();
     expect(host.querySelector('.nu-rank')).toBeTruthy();
+    expect(host.querySelector('.nu-cache')).toBeTruthy();
+    dispose();
+    host.remove();
+  });
+
+  it('无缓存数据时缓存卡仍然渲染（灰环 + 提示）', async () => {
+    activeSessionIdRef.value = null;
+    const strip = (row) => {
+      const next = { ...row };
+      delete next.cacheReadTokens;
+      delete next.cacheWriteTokens;
+      return next;
+    };
+    const base = makeStats();
+    const noCache = {
+      ...base,
+      totals: strip(base.totals),
+      series: base.series.map(strip),
+      sessions: base.sessions.map(strip),
+      models: base.models.map(strip),
+      providers: base.providers.map(strip)
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const ctx = makeCtx();
+    ctx.usage.getStats = vi.fn(async () => noCache);
+    const dispose = mountStatsPage(host, ctx);
+    await flush();
+    expect(ctx.logger.error).not.toHaveBeenCalled();
+    const cache = host.querySelector('.nu-cache');
+    expect(cache).toBeTruthy();
+    expect(cache.textContent).toContain('缓存命中率');
     dispose();
     host.remove();
   });
