@@ -4,7 +4,7 @@
  */
 
 import { defineComponent, h } from 'nexus/vue';
-import { NCard, NGrid, NGridItem, NProgress } from 'nexus/naive-ui';
+import { NButton, NCard, NGrid, NGridItem, NProgress } from 'nexus/naive-ui';
 import { formatNumber, palette } from './util.mjs';
 
 /**
@@ -296,6 +296,38 @@ const contextTone = (percent) => {
   if (percent >= 90) return p.danger;
   if (percent >= 70) return p.warning;
   return p.success;
+};
+
+/** 空状态插画：淡色柱状图与基线，随 currentColor 着色 */
+const emptyArt = () =>
+  h('svg', { class: 'nu-empty__art', viewBox: '0 0 120 72', fill: 'none', 'aria-hidden': 'true' }, [
+    h('rect', { x: 26, y: 42, width: 12, height: 20, rx: 3, fill: 'currentColor', opacity: 0.22 }),
+    h('rect', { x: 48, y: 34, width: 12, height: 28, rx: 3, fill: 'currentColor', opacity: 0.22 }),
+    h('rect', { x: 70, y: 26, width: 12, height: 36, rx: 3, fill: 'currentColor', opacity: 0.22 }),
+    h('path', {
+      d: 'M18 62h88',
+      stroke: 'currentColor',
+      'stroke-width': 2,
+      'stroke-linecap': 'round',
+      opacity: 0.4
+    })
+  ]);
+
+/**
+ * 统一空状态：插画 + 标题 + 上下文副标题 + 说明 + 可选快捷操作。
+ * compact 用于图表内的小空位。
+ */
+export const emptyState = (options = {}) => {
+  const { title, sub, hint, action, compact = false } = options;
+  const children = [emptyArt()];
+  if (title) children.push(h('div', { class: 'nu-empty__title' }, title));
+  if (sub) children.push(h('div', { class: 'nu-empty__sub' }, sub));
+  if (hint) children.push(h('p', { class: 'nu-empty__hint' }, hint));
+  if (action)
+    children.push(
+      h(NButton, { size: 'small', secondary: true, onClick: action.onClick }, () => action.label)
+    );
+  return h('div', { class: ['nu-empty', compact ? 'nu-empty--compact' : ''] }, children);
 };
 
 /** 上下文占用卡：醒目百分比 + 彩色进度条 + 已用/窗口/剩余/预留输出 + 构成估算 */

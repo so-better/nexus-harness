@@ -141,6 +141,17 @@ export const ensureBaseStyles = () => {
     .nu-rank__fill { display: block; height: 100%; border-radius: 3px; transition: width var(--nh-duration-base) var(--nh-ease-standard); }
     .nu-rank__share { width: 44px; text-align: right; color: var(--nh-color-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+    .nu-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 56px 24px; text-align: center; color: var(--nh-color-text-secondary); }
+    .nu-empty__art { display: block; width: 120px; height: 72px; color: var(--nh-color-text-disabled); margin-bottom: 4px; }
+    .nu-empty__title { color: var(--nh-color-text-primary); font-size: 16px; font-weight: 600; }
+    .nu-empty__sub { font-size: 12px; color: var(--nh-color-text-secondary); }
+    .nu-empty__hint { margin: 0; max-width: 380px; font-size: 12px; line-height: 1.6; color: var(--nh-color-text-secondary); }
+    .nu-empty__art + .nu-empty__hint { margin-top: 2px; }
+    .nu-empty .n-button { margin-top: 8px; }
+    .nu-empty--compact { padding: 24px 16px; gap: 6px; }
+    .nu-empty--compact .nu-empty__art { width: 80px; height: 48px; margin-bottom: 0; }
+    .nu-empty--compact .nu-empty__title { font-size: 13px; color: var(--nh-color-text-secondary); }
+
     @media (max-width: 880px) { .nu-rank { grid-template-columns: 1fr; } }
     @media (prefers-reduced-motion: reduce) { .nu-page *, .nu-dashboard * { transition: none !important; } }
   `;

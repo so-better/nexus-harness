@@ -16,7 +16,6 @@ import {
 import {
   NCard,
   NDatePicker,
-  NEmpty,
   NGrid,
   NGridItem,
   NRadioButton,
@@ -40,7 +39,7 @@ import {
   startOfDay
 } from './util.mjs';
 import { Chart, barOption, donutOption, trendOption } from './charts.mjs';
-import { cacheCard, contextCard, heroBand, rankList, statCard } from './cards.mjs';
+import { cacheCard, contextCard, emptyState, heroBand, rankList, statCard } from './cards.mjs';
 import { ensureBaseStyles, provide, useThemeMode } from './ui.mjs';
 
 export const mountStatsPage = (element, ctx) => {
@@ -223,7 +222,17 @@ export const mountStatsPage = (element, ctx) => {
 
       const panels = () => {
         const s = stats.value;
-        if (!s || !s.totals.calls) return h(NEmpty, { description: text.empty });
+        if (!s || !s.totals.calls) {
+          return emptyState({
+            title: text.emptyTitle,
+            sub: `${scopeLabel.value} · ${rangeLabel.value}`,
+            hint: text.emptyHint,
+            action:
+              preset.value !== 'all'
+                ? { label: text.viewAll, onClick: () => (preset.value = 'all') }
+                : undefined
+          });
+        }
         const p = palette();
         const t = s.totals;
         const prev = prevTotals.value;
@@ -284,7 +293,7 @@ export const mountStatsPage = (element, ctx) => {
                         theme: mode.value,
                         label: text.byModel
                       })
-                    : h(NEmpty, { size: 'small', description: text.empty })
+                    : emptyState({ compact: true, title: text.empty })
                 )
               ),
               h(NGridItem, {}, () =>
@@ -296,7 +305,7 @@ export const mountStatsPage = (element, ctx) => {
                         theme: mode.value,
                         label: text.byProvider
                       })
-                    : h(NEmpty, { size: 'small', description: text.empty })
+                    : emptyState({ compact: true, title: text.empty })
                 )
               )
             ]

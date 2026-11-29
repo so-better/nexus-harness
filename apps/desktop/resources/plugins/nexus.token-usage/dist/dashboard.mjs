@@ -4,7 +4,7 @@
  */
 
 import { computed, createApp, defineComponent, h, onMounted, ref, watch } from 'nexus/vue';
-import { NCard, NEmpty, NGrid, NGridItem, NRadioButton, NRadioGroup, NSpin } from 'nexus/naive-ui';
+import { NCard, NGrid, NGridItem, NRadioButton, NRadioGroup, NSpin } from 'nexus/naive-ui';
 import {
   DAY_MS,
   activeSessionIdRef,
@@ -17,7 +17,7 @@ import {
   seriesValues
 } from './util.mjs';
 import { Chart, donutOption, trendOption } from './charts.mjs';
-import { contextCard, heroBand, rankList, statCard } from './cards.mjs';
+import { contextCard, emptyState, heroBand, rankList, statCard } from './cards.mjs';
 import { ensureBaseStyles, provide, useThemeMode } from './ui.mjs';
 
 export const mountDashboard = (element, ctx) => {
@@ -137,7 +137,17 @@ export const mountDashboard = (element, ctx) => {
 
       const cards = () => {
         const s = stats.value;
-        if (!s || !s.totals.calls) return h(NEmpty, { description: text.empty });
+        if (!s || !s.totals.calls) {
+          return emptyState({
+            title: text.emptyTitle,
+            sub: `${scopeLabel.value} · ${rangeLabel.value}`,
+            hint: text.emptyHint,
+            action:
+              days.value !== 0
+                ? { label: text.viewAll, onClick: () => (days.value = 0) }
+                : undefined
+          });
+        }
         const p = palette();
         const t = s.totals;
         const prev = prevTotals.value;
@@ -194,7 +204,7 @@ export const mountDashboard = (element, ctx) => {
                         theme: mode.value,
                         label: text.byModel
                       })
-                    : h(NEmpty, { size: 'small', description: text.empty })
+                    : emptyState({ compact: true, title: text.empty })
                 )
               )
             ]
