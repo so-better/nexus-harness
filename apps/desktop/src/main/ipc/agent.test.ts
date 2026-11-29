@@ -223,6 +223,10 @@ describe('agent IPC', () => {
       )
       .map((item) => (item.payload as { payload: { messageId: string } }).payload.messageId);
     expect(new Set(superseded)).toEqual(new Set(['aborted-reasoning', 'assistant-old']));
+
+    // 分支清理事件必须先于 run 事件推送，保证旧回复在重新生成时立即消失
+    const types = state.sent.map((item) => (item.payload as { type?: string }).type);
+    expect(types.indexOf('run.started')).toBeGreaterThan(types.lastIndexOf('message.superseded'));
   });
 
   it('resolves approvals only for the owning window', async () => {

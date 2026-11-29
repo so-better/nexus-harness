@@ -161,7 +161,6 @@ export const registerAgentIpc = (): void => {
           return fail('AGENT_INVALID_INPUT', '不能同时编辑和重新生成');
         }
 
-        let runHistory = await history.load(session.id);
         let branchMessageId = parsed.data.editMessageId ?? parsed.data.regenerateMessageId;
         let isErrorRetry = false;
         if (branchMessageId) {
@@ -292,8 +291,11 @@ export const registerAgentIpc = (): void => {
               event.sender.send(IPC_CHANNELS.agentEvent, stored);
             }
           }
-          runHistory = await history.load(session.id, branchMessageId);
         }
+
+        // 历史加载可能较慢（图片降采样、快照读取）；放到分支清理事件之后，
+        // 保证重新生成/编辑时旧回复能立即从界面移除，而不是等历史构建完成。
+        const runHistory = await history.load(session.id, branchMessageId);
 
         const shouldGenerateTitle = session.titleSource === 'auto' && session.title === '新会话';
         let titleGenerationStarted = false;
