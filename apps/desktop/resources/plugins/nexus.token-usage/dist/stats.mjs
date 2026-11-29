@@ -35,11 +35,18 @@ import {
   palette,
   previousWindow,
   rangeStart,
-  seriesValues,
   startOfDay
 } from './util.mjs';
 import { Chart, barOption, donutOption, trendOption } from './charts.mjs';
-import { cacheCard, contextCard, emptyState, heroBand, rankList, statCard } from './cards.mjs';
+import {
+  buildMetricCards,
+  cacheCard,
+  contextCard,
+  emptyState,
+  heroBand,
+  rankList,
+  statCard
+} from './cards.mjs';
 import { ensureBaseStyles, provide, useThemeMode } from './ui.mjs';
 
 export const mountStatsPage = (element, ctx) => {
@@ -169,50 +176,12 @@ export const mountStatsPage = (element, ctx) => {
       const metricCards = computed(() => {
         const s = stats.value;
         if (!s?.totals) return [];
-        const t = s.totals;
-        const prev = prevTotals.value;
-        const p = palette(mode.value);
         const sv = s.series ?? [];
-        const cards = [
-          {
-            label: text.total,
-            value: t.totalTokens,
-            suffix: text.unitTokens,
-            tone: p.accent,
-            spark: seriesValues(sv, 'totalTokens'),
-            delta: deltaInfo(t.totalTokens, prev?.totalTokens, false, p)
-          },
-          {
-            label: text.input,
-            value: t.inputTokens,
-            suffix: text.unitTokens,
-            tone: p.accent,
-            spark: seriesValues(sv, 'inputTokens')
-          },
-          {
-            label: text.output,
-            value: t.outputTokens,
-            suffix: text.unitTokens,
-            tone: p.idle,
-            spark: seriesValues(sv, 'outputTokens')
-          },
-          {
-            label: text.calls,
-            value: t.calls,
-            suffix: text.unitCalls,
-            spark: seriesValues(sv, 'calls'),
-            delta: deltaInfo(t.calls, prev?.calls, false, p)
-          },
-          {
-            label: text.avgPerCall,
-            value: Math.round(average(t.totalTokens, t.calls)),
-            suffix: text.unitTokens
-          }
-        ];
+        const cards = buildMetricCards(s.totals, prevTotals.value, sv, palette(mode.value), text);
         if (bucket.value === 'day' && sv.length) {
           cards.push({
             label: text.avgPerDay,
-            value: Math.round(t.totalTokens / sv.length),
+            value: Math.round(s.totals.totalTokens / sv.length),
             suffix: text.unitTokens,
             caption: `${sv.length} ${text.activeDays}`
           });
@@ -370,7 +339,11 @@ export const mountStatsPage = (element, ctx) => {
                     'onUpdate:value': (v) => (sessionId.value = v)
                   })
                 ]),
-                loading.value ? h(NSpin, { size: 'small' }) : null
+                h(
+                  'span',
+                  { class: 'nu-loading' },
+                  loading.value ? h(NSpin, { size: 'small' }) : null
+                )
               ])
             ]),
             panels()

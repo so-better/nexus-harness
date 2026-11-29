@@ -5,7 +5,7 @@
 
 import { defineComponent, h } from 'nexus/vue';
 import { NButton, NCard, NGrid, NGridItem, NProgress } from 'nexus/naive-ui';
-import { formatNumber, palette } from './util.mjs';
+import { average, deltaInfo, formatNumber, palette, seriesValues } from './util.mjs';
 
 /**
  * 迷你趋势线：按比例折线 + 渐变面积，宽度自适应容器。
@@ -157,6 +157,80 @@ export const statCard = (label, value, options = {}) => {
         ])
       : null
   ]);
+};
+
+/**
+ * 通用指标卡数据：总计 / 输入 / 输出 / 调用 / 单次均值，以及有缓存时的命中率 / 缓存读 / 缓存写。
+ * 供看板与统计页共用，避免两处逻辑漂移；stats 可在此基础上追加「日均」等卡片。
+ */
+export const buildMetricCards = (totals, prev, series, p, text) => {
+  const t = totals;
+  const sv = series ?? [];
+  const cards = [
+    {
+      label: text.total,
+      value: t.totalTokens,
+      suffix: text.unitTokens,
+      tone: p.accent,
+      spark: seriesValues(sv, 'totalTokens'),
+      delta: deltaInfo(t.totalTokens, prev?.totalTokens, false, p)
+    },
+    {
+      label: text.input,
+      value: t.inputTokens,
+      suffix: text.unitTokens,
+      tone: p.accent,
+      spark: seriesValues(sv, 'inputTokens')
+    },
+    {
+      label: text.output,
+      value: t.outputTokens,
+      suffix: text.unitTokens,
+      tone: p.idle,
+      spark: seriesValues(sv, 'outputTokens')
+    },
+    {
+      label: text.calls,
+      value: t.calls,
+      suffix: text.unitCalls,
+      spark: seriesValues(sv, 'calls'),
+      delta: deltaInfo(t.calls, prev?.calls, false, p)
+    },
+    {
+      label: text.avgPerCall,
+      value: Math.round(average(t.totalTokens, t.calls)),
+      suffix: text.unitTokens
+    }
+  ];
+  const read = t.cacheReadTokens ?? 0;
+  const write = t.cacheWriteTokens ?? 0;
+  if (read || write) {
+    const rate = t.inputTokens > 0 ? read / t.inputTokens : 0;
+    const prevRate =
+      prev && prev.inputTokens > 0 ? (prev.cacheReadTokens ?? 0) / prev.inputTokens : null;
+    cards.push({
+      label: text.cacheHit,
+      value: Math.round(rate * 100),
+      suffix: '%',
+      tone: p.success,
+      delta: prevRate != null ? deltaInfo(rate, prevRate, true, p) : null
+    });
+    cards.push({
+      label: text.cacheRead,
+      value: read,
+      suffix: text.unitTokens,
+      tone: p.success,
+      spark: seriesValues(sv, 'cacheReadTokens')
+    });
+    cards.push({
+      label: text.cacheWrite,
+      value: write,
+      suffix: text.unitTokens,
+      tone: p.warning,
+      spark: seriesValues(sv, 'cacheWriteTokens')
+    });
+  }
+  return cards;
 };
 
 /** 顶部英雄区：大号总量（带单位）+ 环比，右侧附若干次级指标 */

@@ -164,6 +164,10 @@ describe('token-usage 插件视图渲染', () => {
     expect(host.querySelectorAll('.nu-stat').length).toBeGreaterThan(0);
     expect(host.querySelector('.nu-spark')).toBeTruthy();
     expect(host.querySelector('.nu-ctx__head')).toBeTruthy();
+    const labels = [...host.querySelectorAll('.nu-stat__label')].map((el) => el.textContent);
+    expect(labels).toContain('缓存命中率');
+    expect(labels).toContain('缓存读');
+    expect(labels).toContain('缓存写');
     dispose();
     host.remove();
     activeSessionIdRef.value = null;
@@ -182,6 +186,10 @@ describe('token-usage 插件视图渲染', () => {
     expect(host.querySelector('.nu-hero')).toBeTruthy();
     expect(host.querySelector('.nu-rank')).toBeTruthy();
     expect(host.querySelector('.nu-cache')).toBeTruthy();
+    const labels = [...host.querySelectorAll('.nu-stat__label')].map((el) => el.textContent);
+    expect(labels).toContain('缓存命中率');
+    expect(labels).toContain('缓存读');
+    expect(labels).toContain('缓存写');
     dispose();
     host.remove();
   });

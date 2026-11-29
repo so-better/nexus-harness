@@ -13,11 +13,17 @@ import {
   isEnglish,
   labels,
   palette,
-  previousWindow,
-  seriesValues
+  previousWindow
 } from './util.mjs';
 import { Chart, donutOption, trendOption } from './charts.mjs';
-import { contextCard, emptyState, heroBand, rankList, statCard } from './cards.mjs';
+import {
+  buildMetricCards,
+  contextCard,
+  emptyState,
+  heroBand,
+  rankList,
+  statCard
+} from './cards.mjs';
 import { ensureBaseStyles, provide, useThemeMode } from './ui.mjs';
 
 export const mountDashboard = (element, ctx) => {
@@ -78,61 +84,13 @@ export const mountDashboard = (element, ctx) => {
       const metricCards = computed(() => {
         const s = stats.value;
         if (!s?.totals) return [];
-        const t = s.totals;
-        const prev = prevTotals.value;
-        const p = palette(mode.value);
-        const sv = s.series ?? [];
-        const cards = [
-          {
-            label: text.total,
-            value: t.totalTokens,
-            suffix: text.unitTokens,
-            tone: p.accent,
-            spark: seriesValues(sv, 'totalTokens'),
-            delta: deltaInfo(t.totalTokens, prev?.totalTokens, false, p)
-          },
-          {
-            label: text.input,
-            value: t.inputTokens,
-            suffix: text.unitTokens,
-            tone: p.accent,
-            spark: seriesValues(sv, 'inputTokens')
-          },
-          {
-            label: text.output,
-            value: t.outputTokens,
-            suffix: text.unitTokens,
-            tone: p.idle,
-            spark: seriesValues(sv, 'outputTokens')
-          },
-          {
-            label: text.calls,
-            value: t.calls,
-            suffix: text.unitCalls,
-            spark: seriesValues(sv, 'calls'),
-            delta: deltaInfo(t.calls, prev?.calls, false, p)
-          },
-          {
-            label: text.avgPerCall,
-            value: Math.round(average(t.totalTokens, t.calls)),
-            suffix: text.unitTokens
-          }
-        ];
-        const read = t.cacheReadTokens ?? 0;
-        const write = t.cacheWriteTokens ?? 0;
-        if (read || write) {
-          const rate = t.inputTokens > 0 ? read / t.inputTokens : 0;
-          const prevRate =
-            prev && prev.inputTokens > 0 ? (prev.cacheReadTokens ?? 0) / prev.inputTokens : null;
-          cards.push({
-            label: text.cacheHit,
-            value: Math.round(rate * 100),
-            suffix: '%',
-            tone: p.success,
-            delta: prevRate != null ? deltaInfo(rate, prevRate, true, p) : null
-          });
-        }
-        return cards;
+        return buildMetricCards(
+          s.totals,
+          prevTotals.value,
+          s.series ?? [],
+          palette(mode.value),
+          text
+        );
       });
 
       const cards = () => {
@@ -256,7 +214,7 @@ export const mountDashboard = (element, ctx) => {
                   ]
                 )
               ]),
-              loading.value ? h(NSpin, { size: 'small' }) : null
+              h('span', { class: 'nu-loading' }, loading.value ? h(NSpin, { size: 'small' }) : null)
             ]),
             cards()
           ])

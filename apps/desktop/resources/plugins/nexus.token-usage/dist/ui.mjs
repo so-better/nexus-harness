@@ -79,6 +79,7 @@ export const ensureBaseStyles = () => {
     .nu-toolbar { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
     .nu-toolbar__label { color: var(--nh-color-text-secondary); font-size: 12px; }
     .nu-field { display: flex; align-items: center; gap: 8px; }
+    .nu-loading { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: 0 0 auto; }
 
     .nu-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
     .nu-title { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
