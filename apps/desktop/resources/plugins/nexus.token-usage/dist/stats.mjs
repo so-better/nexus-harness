@@ -54,6 +54,22 @@ export const mountStatsPage = (element, ctx) => {
   const text = labels();
   const en = isEnglish();
 
+  /**
+   * 切换会话作用域后把内容滚回顶部。滚动容器由宿主提供（插件挂载点的可滚动祖先），
+   * 这里向上查找最近的可滚动祖先，避免依赖具体宿主类名。
+   */
+  const scrollViewToTop = () => {
+    let node = element;
+    while (node) {
+      const style = getComputedStyle(node);
+      if (/(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
+        node.scrollTop = 0;
+        return;
+      }
+      node = node.parentElement;
+    }
+  };
+
   const View = defineComponent({
     setup() {
       const mode = useThemeMode();
@@ -140,6 +156,8 @@ export const mountStatsPage = (element, ctx) => {
         offRemoved?.();
       });
       watch([preset, sessionId], refresh);
+      // 切换会话作用域（会话排行 / 下拉筛选）后把内容滚回顶部
+      watch(sessionId, scrollViewToTop, { flush: 'post' });
       watch(customRange, () => preset.value === 'custom' && refresh());
 
       const presetOptions = computed(() => [
