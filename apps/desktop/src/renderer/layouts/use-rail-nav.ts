@@ -19,7 +19,11 @@ const NAV_ICON_SIZE = 20;
  */
 const pluginIcon = (entry: { pluginId: string; icon?: string; iconAsset?: string }): Component => {
   if (entry.iconAsset) {
-    const url = `nexus-plugin://${entry.pluginId}/${entry.iconAsset}`;
+    const assetPath = entry.iconAsset
+      .split('/')
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
+    const url = `nexus-plugin://${entry.pluginId}/${assetPath}`;
     return () =>
       h('span', {
         'aria-hidden': 'true',

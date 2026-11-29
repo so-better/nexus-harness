@@ -31,7 +31,14 @@ describe('pluginManifestSchema navigation iconAsset', () => {
   });
 
   it('拒绝非 assets/ 或非图片路径', () => {
-    const invalid = ['../secret.png', 'dist/renderer.mjs', 'assets/icon.txt', 'icon.svg', ''];
+    const invalid = [
+      '../secret.png',
+      'dist/renderer.mjs',
+      'assets/icon.txt',
+      'assets/../secret.png',
+      'icon.svg',
+      ''
+    ];
     for (const iconAsset of invalid) {
       expect(
         pluginManifestSchema.safeParse(
