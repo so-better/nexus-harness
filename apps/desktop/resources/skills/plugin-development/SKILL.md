@@ -16,7 +16,7 @@ metadata:
       usage,
       用户插件
     ]
-  version: 1.4.0
+  version: 1.4.1
   requires: [read, write, execute]
   source: nexus-self-authored
 ---
@@ -32,8 +32,8 @@ metadata:
 - 插件分为 `renderer` 和 `main` 两个入口，可同时存在。
 - `renderer` 运行在渲染进程：只能使用 DOM、`ctx` 和插件自带依赖；不能访问 Node、Electron、`window.nexus`。
 - `main` 运行在主进程：等同受信本地代码，能力更强，但必须显式启用并经过用户审批。
-- 插件依赖必须自行打包进插件目录，不能依赖 `@nexus/*` 或宿主安装目录中的模块。
-- 不开放 `workspace:write`、插件注册工具、`menus`/`themes`/`exporters`/`onboarding` 贡献点和网络权限；插件不注册 Agent 工具，外部工具统一通过 MCP 接入。未声明的能力会被宿主拒绝。
+- 插件依赖必须自行打包进插件目录；除宿主提供的 `nexus/*` 共享模块外，不能依赖 `@nexus/*` 或宿主安装目录中的模块（见「渲染进程 UI 与依赖」）。
+- 不开放 `workspace:write`、插件注册工具（`tools:register`）、`menus`/`themes`/`exporters`/`onboarding` 贡献点；`network` 为受控开放（仅允许 `manifest.network.hosts` 白名单内的域名）。插件不注册 Agent 工具，外部工具统一通过 MCP 接入。未声明的能力会被宿主拒绝。
 - 内置插件只读，不能直接修改；用户插件才可以修改。需要定制内置插件时，先复制成新的用户插件。
 
 ## 新插件开发原则
@@ -129,12 +129,14 @@ export function deactivate() {
 ## 激活事件
 
 - `onSlot:<slotId>`：插槽首次渲染时。
-- `onEvent:<eventName>`：对应领域事件到来时。
+- `onView:<viewId>`：对应视图被打开时（弹窗或主区）。
+- `onCommand:<commandId>`：对应命令被触发时。
+- `onEvent:<eventName>`：对应领域事件到来时（订阅事件必须声明）。
 - 状态栏贡献：状态栏首次渲染时。
-- 视图/命令贡献：命令调用、`ctx.views.open` 或扩展页打开时。
 - 皮肤贡献：用户选择该皮肤时。
 - 启动动画贡献：应用启动并发现插件时。
-- `activationEvents` 约束 renderer 入口；main 入口随插件启用加载。
+- 声明了 `views` / `commands` / `messageSlots` / `statusBar` / `skins` 等贡献点的插件，会在对应贡献点首次渲染时激活，无需额外 `activationEvents`。
+- `activationEvents` 仅约束 renderer 入口；main 入口随插件启用加载。
 
 ## 权限
 
@@ -149,7 +151,7 @@ export function deactivate() {
 | `ui.panel`        | 插件视图                                                       |
 | `ui.statusbar`    | 状态栏条目                                                     |
 | `ui.command`      | 命令                                                           |
-| `ui.notification` | 系统通知与应用内消息                                          |
+| `ui.notification` | 系统通知与应用内消息                                           |
 | `ui.skin`         | 全局背景皮肤                                                   |
 | `ui.startup`      | 启动动画                                                       |
 | `usage:read`      | 只读本地用量统计与历史                                         |
@@ -198,7 +200,9 @@ import { NButton, NCard } from 'nexus/naive-ui';
 
 export function activate(ctx: PluginContext) {
   return ctx.views.register('demo.view', (el: HTMLElement) => {
-    const app = createApp({ render: () => h(NCard, () => h(NButton, { type: 'primary' }, () => 'Hello')) });
+    const app = createApp({
+      render: () => h(NCard, () => h(NButton, { type: 'primary' }, () => 'Hello'))
+    });
     app.mount(el);
     return () => app.unmount(); // 必须返回清理函数
   });
@@ -208,7 +212,7 @@ export function activate(ctx: PluginContext) {
 - **要用带全局样式的 UI 库 → `"shadowDom": false`**：naive-ui 等把样式注入 `document.head`、浮层 teleport 到 `body`，而**全局样式不会穿透 Shadow DOM**；因此用组件库时必须在 `plugin.json` 声明 `"shadowDom": false`（挂普通 DOM）。代价：失去 CSS 隔离（插件与宿主 CSS 会互相影响），扩展页会提示该信任差异。
 - **也可以自带**：不引用 `nexus/*` 时，自行用打包器把 `vue`/`naive-ui` 内联进自包含 ESM 入口（Vite `formats:['es']`，`external` 留空）。宿主不解析插件 `node_modules`。
 - **样式**：`shadowDom:false` 下是普通 DOM，样式仍建议只放在插件容器内或用命名空间类名，避免污染宿主；主题只读 `--nh-*` 语义 token，深浅色用自带的 `NConfigProvider` + `darkTheme`。
-- **禁止引用**：`electron`、`node:*`、`@nexus/*`、`apps/desktop` 等内部包（`nexus/vue`、`nexus/naive-ui` 是唯一例外）。网络/存储/密钥走 `ctx.net.fetch` / `ctx.storage` / `ctx.secrets`。
+- **禁止引用**：`electron`、`node:*`、`@nexus/*`、`apps/desktop` 等内部包（仅 `nexus/vue`、`nexus/naive-ui`、`nexus/theme`、`nexus/echarts` 例外）。网络/存储/密钥走 `ctx.net.fetch` / `ctx.storage` / `ctx.secrets`。
 - **类型提示**：拷 `packages/shared/src/plugin-api.d.ts` 与 `apps/desktop/src/renderer/nexus-shared.d.ts`（后者提供 `nexus/vue`、`nexus/naive-ui` 的模块声明；需自备 vue/naive-ui 类型依赖）。
 - **体积取舍**：轻量 UI 建议纯 DOM（参考内置 `nexus.token-usage` 的会话头/消息尾 chip）；重 UI 再用共享库。
 - **共享模块 shim 由脚本生成**：`pnpm gen:shims`（`apps/desktop/scripts/gen-nexus-shims.mjs`）按当前 `vue` / `naive-ui` 导出与 `theme-palette` 重新生成 `src/renderer/public/nexus-*.mjs`；**升级 `vue`/`naive-ui` 或改动 `theme-palette` 导出后必须重跑**，否则 shim 过期。
@@ -241,15 +245,15 @@ export function activate(ctx) {
 }
 ```
 
-## 图片与二进制资源
+## 资源文件与二进制写入
 
-- `generate_image` 和 `save_file` 输出到 `<userData>/files`，不能直接写入插件目录。
-- 生成图片或输出文件后，在 `plugin_write.assets` 中提交：
-  - `id`：插件 id
-  - `fileId`：`generate_image` / `save_file` 返回的文件 id
-  - `path`：必须以 `assets/` 开头，例如 `assets/icon.png`
-- 只允许写入图片或字体资源（png/jpg/webp/gif/svg/ico/woff/woff2/ttf/otf），单文件 20MB 上限。
-- `plugin_write` 一次审批覆盖 files、assets 与 delete；内置插件只读。
+插件目录下的 `assets/` 是**可选的资源目录**，用于放置插件自带的图片、字体等静态资源；人工开发时直接把文件放进 `assets/` 即可（`navigation.iconAsset` 也指向这里）。
+
+当由 AI 通过 `plugin_write` 写入资源时，走以下流程：
+
+1. `generate_image` / `save_file` 先把二进制写到 `<userData>/files`（AI 不能直接写二进制文件），拿到 `fileId`。
+2. 在 `plugin_write` 调用中用 `assets` 数组提交，每项为 `{ fileId, path }`；`path` 必须以 `assets/` 开头（如 `assets/icon.png`）。宿主会把 `files` 中的文件拷进插件的 `assets/`。插件 id 是 `plugin_write` 调用的顶层字段，不在每个资源项里。
+3. 仅允许图片或字体资源（png/jpg/webp/gif/svg/ico/woff/woff2/ttf/otf），单文件 ≤ 20MB；`plugin_write` 一次审批覆盖 files / assets / delete；内置插件只读。
 
 ## 贡献点
 
@@ -259,9 +263,9 @@ export function activate(ctx) {
 
 **视图呈现方式由「入口」决定，与视图本身无关：**
 
-| 入口 | 呈现 |
-| --- | --- |
-| `ctx.views.open(id)` | 弹窗 |
+| 入口                                           | 呈现     |
+| ---------------------------------------------- | -------- |
+| `ctx.views.open(id)`                           | 弹窗     |
 | 点击 `navigation` 声明的导航项（宿主内部打开） | 主区整页 |
 
 同一视图既被 `navigation` 指向、又被 `ctx.views.open` 调用时：点导航项是整页，`ctx.views.open` 仍是弹窗。插件目前没有「直接在主区打开」的 API，主区整页只能经 `navigation` 声明并由用户点选触发。
@@ -281,9 +285,9 @@ export function activate(ctx) {
 | `terminal.toolbar`                                        | 终端工具条    |
 | `filecard.footer`                                         | 文件卡片尾部  |
 
-插槽挂载在 Shadow DOM 中，插件只负责容器内部内容，不得改变宿主布局、遮挡宿主操作或劫持点击。
+插槽默认挂载在 Shadow DOM 中（`shadowDom:false` 时为普通 DOM），插件只负责容器内部内容，不得改变宿主布局、遮挡宿主操作或劫持点击。
 
-插槽上下文只读，包含 `location`、`sessionId`、`runId`、`messageId`、`role`、`usage` 等；AI 消息插槽在消息**完成后**额外提供 `durationMs`（本条消息的模型生成耗时，毫秒，不含工具执行与上下文准备）与 `contentChars`（正文字符数，Unicode 码点），可用于展示耗时与字数；**流式生成期间不提供这两项**（值未定稿且每帧变化），错误气泡与子代理消息也不提供。
+插槽上下文只读，包含 `location`、`sessionId`、`runId`、`messageId`、`role`、`usage`、`model` 等；AI 消息插槽在消息**完成后**额外提供 `durationMs`（本条消息的模型生成耗时，毫秒，不含工具执行与上下文准备）与 `contentChars`（正文字符数，Unicode 码点），可用于展示耗时与字数；**流式生成期间不提供这两项**（值未定稿且每帧变化），错误气泡与子代理消息也不提供。
 
 ## 主进程 ctx
 
@@ -301,13 +305,17 @@ interface MainPluginContext {
 
 主进程入口不提供 DOM、插槽、视图或皮肤。启用第三方主进程插件等同于运行本地代码，必须告知用户来源与权限。
 
-## 视图与用量
+## 视图与命令
 
-- `ctx.commands.registerProvider` 注册的快速选择项仅在插件**已激活**时出现在命令面板；需要配置相应的 `activationEvents`（如 `onSlot`/`onCommand`/`onEvent`）。
+- 声明 `views` 贡献点并申请 `ui.panel`；`ctx.views.register` 挂载视图，`ctx.views.open(id)` 打开**弹窗**；若同时声明 `navigation` 指向该视图，入口显示在**左侧导航栏**、点击后在**主区（右侧整页）**展示（呈现方式见「贡献点」表）。视图内容由插件自行设计，宿主不自动列出。
+- `ctx.commands.registerProvider` 注册的快速选择项仅在插件**已激活**时出现在命令面板；需要配置相应的 `activationEvents`（如 `onView`/`onCommand`/`onSlot`/`onEvent`）。
+- 视图与命令按需激活；视图打开失败应给出可诊断错误，不要静默失败。
 
-- 声明 `views` 贡献点并申请 `ui.panel`；`ctx.views.register` 挂载视图，`ctx.views.open(id)` 打开**弹窗**；若同时声明 `navigation` 指向该视图，其入口显示在**左侧导航栏**、点击后在**主区（右侧整页）**展示（呈现方式见「贡献点」表）。视图内容由插件自行设计，宿主不自动列出。
-- 需要分析数据时申请 `usage:read`，调用 `ctx.usage.getStats({ sessionId?, from?, to?, bucket? })`；返回总量（含 `cacheReadTokens` / `cacheWriteTokens` 提示缓存读写的可选字段，`inputTokens` 已含缓存读，缓存命中率可用 `cacheReadTokens / inputTokens` 估算）、时间序列、会话、模型和 Provider 分布，不需要读取数据库。按 `sessionId` 查询时额外返回可选 `context`（`contextWindow`、`maxOutputTokens`、`contextTokens`，取最近一次主对话调用的输入 token 近似当前上下文占用，并可带 `breakdown`：`systemTokens` / `toolsTokens` / `historyTokens` 三个估算占比，展示时按真实「已用」归一），用于展示上下文窗口占用与构成；模型未解析时该字段缺省。
-- 视图与命令可按需激活；视图打开失败应给出可诊断错误，不要静默失败。
+## 用量数据
+
+- 申请 `usage:read` 后调用 `ctx.usage.getStats({ sessionId?, from?, to?, bucket? })`；`bucket` 取 `day` / `hour` / `run`（不传默认按天）。
+- 返回总量、时间序列、会话、模型与 Provider 分布，无需读取数据库。`inputTokens` 已含缓存读；缓存命中率可用 `cacheReadTokens / inputTokens` 估算；`cacheReadTokens` / `cacheWriteTokens` 为可选字段。
+- 按 `sessionId` 查询时额外返回可选 `context`（`contextWindow` / `maxOutputTokens` / `contextTokens`，取最近一次主对话调用的输入 token 近似当前上下文占用；可选 `breakdown`：`systemTokens` / `toolsTokens` / `historyTokens` 估算占比，展示时按真实「已用」归一），用于展示上下文窗口占用与构成；模型未解析时该字段缺省。
 
 ## 事件
 
