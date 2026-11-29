@@ -6,7 +6,8 @@ vi.hoisted(() => {
  * 输入区 Skill：选择后显示标签，发送时恢复显式 /skill-id 调用。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, nextTick } from 'vue';
+import { createApp, h, nextTick } from 'vue';
+import { NDialogProvider } from 'naive-ui';
 import type { SkillSummary } from '@shared/skills';
 
 vi.mock('../use-composer-attachments', async () => {
@@ -88,16 +89,23 @@ const mountComposer = (
 ): { app: ReturnType<typeof createApp>; host: HTMLElement } => {
   const host = document.createElement('div');
   document.body.appendChild(host);
-  const app = createApp(ComposerBox, {
-    disabled: false,
-    running: false,
-    roots: [],
-    providers: [],
-    models: [],
-    mode: 'build',
-    approvalPolicy: 'ask',
-    ensureSession: async () => undefined,
-    onSend
+  const app = createApp({
+    render: () =>
+      h(NDialogProvider, null, {
+        default: () =>
+          h(ComposerBox, {
+            disabled: false,
+            running: false,
+            roots: [],
+            providers: [],
+            models: [],
+            mode: 'build',
+            approvalPolicy: 'ask',
+            ensureSession: async () => undefined,
+            // 断言通过 mock 记录全部实参，这里收窄为可赋值的最简签名
+            onSend: onSend as (prompt: string) => void
+          })
+      })
   });
   app.mount(host);
   return { app, host };

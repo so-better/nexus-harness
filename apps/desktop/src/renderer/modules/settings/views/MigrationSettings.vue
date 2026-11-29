@@ -43,20 +43,16 @@
             <p class="nh-migration__card-hint">{{ t('settings.migrationImportHint') }}</p>
           </div>
         </div>
-        <NPopconfirm v-model:show="importConfirmOpen" @positive-click="handleImport">
-          <template #trigger>
-            <NButton
-              class="nh-migration__action"
-              type="primary"
-              :loading="importing"
-              :disabled="migrationBusy || pendingRestart"
-            >
-              <template #icon><AppIcon name="upload" :size="14" /></template>
-              {{ t('settings.migrationImport') }}
-            </NButton>
-          </template>
-          {{ t('settings.migrationImportConfirm') }}
-        </NPopconfirm>
+        <NButton
+          class="nh-migration__action"
+          type="primary"
+          :loading="importing"
+          :disabled="migrationBusy || pendingRestart"
+          @click="askImport"
+        >
+          <template #icon><AppIcon name="upload" :size="14" /></template>
+          {{ t('settings.migrationImport') }}
+        </NButton>
       </article>
     </div>
 
@@ -91,9 +87,10 @@
  */
 
 import { computed, onMounted, ref } from 'vue';
-import { NAlert, NButton, NPopconfirm, useMessage } from 'naive-ui';
+import { NAlert, NButton, useMessage } from 'naive-ui';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import {
   exportBackup,
   getBackupStatus,
@@ -104,11 +101,11 @@ import {
 
 const props = defineProps<{ busy: boolean }>();
 const message = useMessage();
+const { confirm } = useConfirm();
 const exporting = ref(false);
 const importing = ref(false);
 const lastPath = ref('');
 const pendingRestart = ref(false);
-const importConfirmOpen = ref(false);
 const migrationBusy = computed(() => props.busy || exporting.value || importing.value);
 
 onMounted(async () => {
@@ -136,7 +133,6 @@ const handleExport = async (): Promise<void> => {
 };
 
 const handleImport = async (): Promise<void> => {
-  importConfirmOpen.value = false;
   importing.value = true;
   try {
     const result = await importBackup();
@@ -148,6 +144,17 @@ const handleImport = async (): Promise<void> => {
   } finally {
     importing.value = false;
   }
+};
+
+/**
+ * 导入前二次确认，导入会替换当前数据。
+ */
+const askImport = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('settings.migrationImport'),
+    content: t('settings.migrationImportConfirm')
+  });
+  if (ok) await handleImport();
 };
 
 const handleRestart = async (): Promise<void> => {

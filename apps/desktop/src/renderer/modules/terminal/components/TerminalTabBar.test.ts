@@ -41,7 +41,6 @@ describe('TerminalTabBar', () => {
       activeId: 'tab-1',
       sessionId: 'session-1',
       renameDraft: '',
-      pendingBusyCount: 0,
       onSelect: select,
       onRequestClose: requestClose,
       onContextmenu: contextmenu
@@ -58,7 +57,7 @@ describe('TerminalTabBar', () => {
     expect(contextmenu).toHaveBeenCalled();
 
     host.querySelector<HTMLButtonElement>('.nh-terminal-tab__close')?.click();
-    expect(requestClose).toHaveBeenCalledWith(['tab-1'], 'tab-1');
+    expect(requestClose).toHaveBeenCalledWith(['tab-1']);
     app.unmount();
   });
 });

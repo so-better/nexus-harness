@@ -17,8 +17,6 @@
       :session-id="sessionId"
       :renaming-id="renamingId"
       :rename-draft="renameDraft"
-      :confirm-tab-id="confirmTabId"
-      :pending-busy-count="pendingBusyCount"
       @select="store.activeId = $event"
       @contextmenu="openMenu"
       @start-rename="startRename"
@@ -26,8 +24,6 @@
       @cancel-rename="cancelRename"
       @update:rename-draft="renameDraft = $event"
       @request-close="requestClose"
-      @confirm-close="confirmClose"
-      @cancel-close="cancelClose"
       @update-order="updateTabOrder"
       @create="create()"
       @create-directory="createInDirectory"
@@ -81,6 +77,7 @@ import { useMessage, NButton } from 'naive-ui';
 import type { TerminalSessionPublic } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import { useTerminalStore } from '../stores/terminal.store';
 import { terminalCssVariables } from '../terminal-theme';
 import type { TerminalMenuState, TerminalMenuItem } from '../terminal-menu';
@@ -96,13 +93,11 @@ const props = defineProps<{
 }>();
 const store = useTerminalStore();
 const message = useMessage();
+const { confirm } = useConfirm();
 const renamingId = ref<string>();
 const renameDraft = ref('');
 const creating = ref(false);
 const menu = ref<TerminalMenuState>();
-const confirmTabId = ref<string>();
-const pendingCloseIds = ref<string[]>([]);
-const pendingBusyCount = ref(0);
 const searchOpen = ref(false);
 const searchTerm = ref('');
 const searchNoResult = ref(false);
@@ -160,41 +155,29 @@ const startRename = (tab: TerminalSessionPublic): void => {
 };
 
 /**
- * 关闭前检查运行中的终端并要求二次确认。
+ * 关闭前检查运行中的终端；存在运行中的终端时先弹全局确认，确认后再关闭。
  */
-const requestClose = (ids: string[], anchorId: string): void => {
-  store
-    .busy(ids)
-    .then((busyIds) => {
-      if (busyIds.length) {
-        pendingCloseIds.value = ids;
-        pendingBusyCount.value = busyIds.length;
-        confirmTabId.value = anchorId;
-        return;
-      }
-      ids.forEach((id) => store.close(id).catch(() => undefined));
-    })
-    .catch(() => {
-      pendingCloseIds.value = ids;
-      pendingBusyCount.value = ids.length;
-      confirmTabId.value = anchorId;
+const requestClose = async (ids: string[]): Promise<void> => {
+  if (!ids.length) return;
+
+  let busyIds: string[];
+  try {
+    busyIds = await store.busy(ids);
+  } catch {
+    // 查询失败时保守视为忙碌，避免误关正在运行的终端
+    busyIds = ids;
+  }
+
+  if (busyIds.length) {
+    const ok = await confirm({
+      title: t('terminal.closeConfirmTitle'),
+      content: `${t('terminal.closeRunningConfirm')} (${busyIds.length})`,
+      positiveText: t('terminal.close')
     });
-};
+    if (!ok) return;
+  }
 
-/**
- * 确认关闭 popconfirm 中待处理的终端。
- */
-const confirmClose = (): void => {
-  pendingCloseIds.value.forEach((id) => store.close(id).catch(() => undefined));
-  pendingCloseIds.value = [];
-  pendingBusyCount.value = 0;
-  confirmTabId.value = undefined;
-};
-
-const cancelClose = (): void => {
-  pendingCloseIds.value = [];
-  pendingBusyCount.value = 0;
-  confirmTabId.value = undefined;
+  ids.forEach((id) => store.close(id).catch(() => undefined));
 };
 
 /**
@@ -274,7 +257,12 @@ const selectMenu = async (key: string): Promise<void> => {
     else if (key === 'select-all') controller?.selectAll();
     else if (key === 'clear') controller?.clear();
     else if (key === 'new-tab') await create();
-    else if (key === 'close-tab') requestClose([id], id);
+    else if (key === 'close-tab') {
+      // 关闭前先收回焦点；确认弹窗为异步，避免关闭后聚焦已销毁的终端
+      controller?.focus();
+      await requestClose([id]);
+      return;
+    }
     controller?.focus();
     return;
   }
@@ -282,7 +270,7 @@ const selectMenu = async (key: string): Promise<void> => {
   const tab = state.tab;
   if (!tab) return;
   const index = store.tabs.findIndex((item) => item.id === tab.id);
-  if (key === 'close') requestClose([tab.id], tab.id);
+  if (key === 'close') await requestClose([tab.id]);
   else if (key === 'same-directory') {
     store
       .currentDirectory(tab.id)
@@ -298,15 +286,9 @@ const selectMenu = async (key: string): Promise<void> => {
     if (!saved) message.error(t('terminal.aiAccessFailed'));
     else if (enabling) message.warning(t('terminal.aiAccessWarning'));
   } else if (key === 'close-others') {
-    requestClose(
-      store.tabs.filter((item) => item.id !== tab.id).map((item) => item.id),
-      tab.id
-    );
+    await requestClose(store.tabs.filter((item) => item.id !== tab.id).map((item) => item.id));
   } else if (key === 'close-right') {
-    requestClose(
-      store.tabs.slice(index + 1).map((item) => item.id),
-      tab.id
-    );
+    await requestClose(store.tabs.slice(index + 1).map((item) => item.id));
   }
 };
 

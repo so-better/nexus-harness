@@ -50,14 +50,9 @@
             <span>{{ item.content }}</span>
             <small>{{ sourceLabel(item) }} · {{ formatTime(item.lastUsedAt) }}</small>
           </div>
-          <NPopconfirm @positive-click="keepConflictItem(group, item)">
-            <template #trigger>
-              <NButton text size="small" type="primary">
-                {{ t('memory.keepThis') }}
-              </NButton>
-            </template>
-            {{ t('memory.keepConfirm') }}
-          </NPopconfirm>
+          <NButton text size="small" type="primary" @click="askKeepConflictItem(group, item)">
+            {{ t('memory.keepThis') }}
+          </NButton>
         </div>
       </div>
     </section>
@@ -77,15 +72,16 @@
             <strong>{{ item.title }}</strong>
             <NTag size="tiny" :bordered="false">{{ kindLabel(item.kind) }}</NTag>
           </div>
-          <NPopconfirm @positive-click="remove(item)">
-            <template #trigger>
-              <NButton text size="tiny" type="error" :loading="deleting === item.id">
-                <template #icon><AppIcon name="trash" :size="13" /></template>
-                {{ t('memory.delete') }}
-              </NButton>
-            </template>
-            {{ t('memory.deleteConfirm') }}
-          </NPopconfirm>
+          <NButton
+            text
+            size="tiny"
+            type="error"
+            :loading="deleting === item.id"
+            @click="askRemove(item)"
+          >
+            <template #icon><AppIcon name="trash" :size="13" /></template>
+            {{ t('memory.delete') }}
+          </NButton>
         </div>
         <p class="nh-memory__content">{{ item.content }}</p>
         <p class="nh-memory__meta">
@@ -103,10 +99,11 @@
  */
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { NButton, NEmpty, NPopconfirm, NSwitch, NTag, useMessage } from 'naive-ui';
+import { NButton, NEmpty, NSwitch, NTag, useMessage } from 'naive-ui';
 import type { MemoryItem, MemoryKind, MemorySettings } from '@shared/memory';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import {
   getMemorySettings,
   listMemories,
@@ -117,6 +114,7 @@ import {
 } from '@/app/memory.api';
 
 const message = useMessage();
+const { confirm } = useConfirm();
 const memories = ref<MemoryItem[]>([]);
 const settings = reactive<MemorySettings>({ autoCapture: true, retrieval: true });
 const loading = ref(false);
@@ -221,6 +219,25 @@ const remove = async (item: MemoryItem): Promise<void> => {
   } finally {
     deleting.value = undefined;
   }
+};
+
+/**
+ * 保留冲突记忆前二次确认，确认后删除同标题的其他条目。
+ */
+const askKeepConflictItem = async (
+  group: { items: MemoryItem[] },
+  keep: MemoryItem
+): Promise<void> => {
+  const ok = await confirm({ title: t('memory.keepThis'), content: t('memory.keepConfirm') });
+  if (ok) await keepConflictItem(group, keep);
+};
+
+/**
+ * 删除记忆前二次确认。
+ */
+const askRemove = async (item: MemoryItem): Promise<void> => {
+  const ok = await confirm({ title: t('memory.delete'), content: t('memory.deleteConfirm') });
+  if (ok) await remove(item);
 };
 
 onMounted(() => {

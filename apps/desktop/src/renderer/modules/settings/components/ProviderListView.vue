@@ -63,17 +63,17 @@
             </template>
             {{ t('settings.edit') }}
           </NButton>
-          <NPopconfirm @positive-click="emit('delete', provider.id)">
-            <template #trigger>
-              <NButton text type="error" :aria-label="t('settings.deleteProvider')">
-                <template #icon>
-                  <AppIcon name="trash" :size="14" />
-                </template>
-                {{ t('settings.delete') }}
-              </NButton>
+          <NButton
+            text
+            type="error"
+            :aria-label="t('settings.deleteProvider')"
+            @click="askDelete(provider.id)"
+          >
+            <template #icon>
+              <AppIcon name="trash" :size="14" />
             </template>
-            {{ t('settings.deleteProvider') }}?
-          </NPopconfirm>
+            {{ t('settings.delete') }}
+          </NButton>
         </span>
       </div>
     </div>
@@ -86,10 +86,11 @@
  */
 
 import { computed } from 'vue';
-import { NButton, NPopconfirm, NSwitch } from 'naive-ui';
+import { NButton, NSwitch } from 'naive-ui';
 import type { ProviderPublic } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 
 const props = defineProps<{ providers: ProviderPublic[]; busyId: string }>();
 
@@ -99,6 +100,19 @@ const emit = defineEmits<{
   toggle: [id: string, enabled: boolean];
   delete: [id: string];
 }>();
+
+const { confirm } = useConfirm();
+
+/**
+ * 删除 Provider 前二次确认。
+ */
+const askDelete = async (id: string): Promise<void> => {
+  const ok = await confirm({
+    title: t('settings.delete'),
+    content: `${t('settings.deleteProvider')}?`
+  });
+  if (ok) emit('delete', id);
+};
 
 const providerCountLabel = computed(() =>
   props.providers.length === 1 ? t('settings.providerCountOne') : t('settings.providerCountMany')

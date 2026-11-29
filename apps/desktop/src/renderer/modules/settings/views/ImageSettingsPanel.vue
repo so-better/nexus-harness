@@ -68,17 +68,17 @@
               </template>
               {{ t('settings.edit') }}
             </NButton>
-            <NPopconfirm @positive-click="remove(config.id)">
-              <template #trigger>
-                <NButton text type="error" :aria-label="t('settings.imageDelete')">
-                  <template #icon>
-                    <AppIcon name="trash" :size="14" />
-                  </template>
-                  {{ t('settings.delete') }}
-                </NButton>
+            <NButton
+              text
+              type="error"
+              :aria-label="t('settings.imageDelete')"
+              @click="askRemove(config.id)"
+            >
+              <template #icon>
+                <AppIcon name="trash" :size="14" />
               </template>
-              {{ t('settings.imageDeleteConfirm') }}
-            </NPopconfirm>
+              {{ t('settings.delete') }}
+            </NButton>
           </span>
         </div>
       </div>
@@ -92,14 +92,16 @@
  */
 
 import { onMounted, ref } from 'vue';
-import { NButton, NPopconfirm, NSwitch, useMessage } from 'naive-ui';
+import { NButton, NSwitch, useMessage } from 'naive-ui';
 import type { ImageConfig } from '@shared/image';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import { getImageSettings, setImageSettings } from '../api/settings.api';
 import ImageConfigForm from '../components/ImageConfigForm.vue';
 
 const message = useMessage();
+const { confirm } = useConfirm();
 const configs = ref<ImageConfig[]>([]);
 const editing = ref(false);
 const editingConfig = ref<ImageConfig | null>(null);
@@ -174,6 +176,17 @@ const remove = async (id: string): Promise<void> => {
   } finally {
     busyId.value = '';
   }
+};
+
+/**
+ * 删除生图模型前二次确认。
+ */
+const askRemove = async (id: string): Promise<void> => {
+  const ok = await confirm({
+    title: t('settings.delete'),
+    content: t('settings.imageDeleteConfirm')
+  });
+  if (ok) await remove(id);
 };
 
 const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase() || 'N';

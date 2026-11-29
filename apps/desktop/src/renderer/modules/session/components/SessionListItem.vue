@@ -1,7 +1,7 @@
 <template>
   <div class="nh-session-item" :class="{
     'nh-session-item--active': active,
-    'nh-session-item--actions-visible': menuOpen || deleteConfirmVisible
+    'nh-session-item--actions-visible': menuOpen
   }" role="button" tabindex="0" :title="session.title" :aria-current="active ? 'page' : undefined" @click="select"
     @keydown.enter="select" @keydown.space.prevent="select">
     <span class="nh-session-item__icon">
@@ -28,23 +28,17 @@
     </div>
 
     <div v-if="!renaming" class="nh-session-item__actions" @click.stop>
-      <NPopconfirm v-model:show="deleteConfirmVisible" trigger="manual" placement="right"
-        @positive-click="emit('remove')">
-        <template #trigger>
-          <span class="nh-session-item__more">
-            <NDropdown trigger="click" placement="bottom-end" :options="menuOptions" :menu-props="dropdownMenuProps"
-              scrollable @select="handleMenu" @update:show="menuOpen = $event">
-              <NButton text size="tiny" class="nh-session-item__action" :title="t('session.more')"
-                :aria-label="t('session.more')" @click.stop>
-                <template #icon>
-                  <AppIcon name="more" :size="20" />
-                </template>
-              </NButton>
-            </NDropdown>
-          </span>
-        </template>
-        {{ t('session.deleteConfirm') }}
-      </NPopconfirm>
+      <span class="nh-session-item__more">
+        <NDropdown trigger="click" placement="bottom-end" :options="menuOptions" :menu-props="dropdownMenuProps"
+          scrollable @select="handleMenu" @update:show="menuOpen = $event">
+          <NButton text size="tiny" class="nh-session-item__action" :title="t('session.more')"
+            :aria-label="t('session.more')" @click.stop>
+            <template #icon>
+              <AppIcon name="more" :size="20" />
+            </template>
+          </NButton>
+        </NDropdown>
+      </span>
     </div>
   </div>
 </template>
@@ -60,7 +54,6 @@ import {
   NButton,
   NDropdown,
   NInput,
-  NPopconfirm,
   type DropdownOption,
   type InputInst
 } from 'naive-ui';
@@ -68,6 +61,7 @@ import type { SessionSummary } from '@shared/ipc/contracts';
 import { locale, t } from '@/app/i18n';
 import { sessionStatusLabel, sessionStatusTone } from '@/app/session-status';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 
 const props = defineProps<{
   session: SessionSummary;
@@ -82,10 +76,21 @@ const emit = defineEmits<{
 }>();
 
 const menuOpen = ref(false);
-const deleteConfirmVisible = ref(false);
 const renaming = ref(false);
 const draft = ref('');
 const renameInput = ref<InputInst | null>(null);
+const { confirm } = useConfirm();
+
+/**
+ * 删除会话前二次确认。
+ */
+const askRemove = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('session.delete'),
+    content: t('session.deleteConfirm')
+  });
+  if (ok) emit('remove');
+};
 
 const menuOptions = computed<DropdownOption[]>(() => [
   {
@@ -123,7 +128,11 @@ const handleMenu = (key: string | number): void => {
       console.error('开始重命名失败', error);
     });
   }
-  if (key === 'delete') deleteConfirmVisible.value = true;
+  if (key === 'delete') {
+    askRemove().catch((error: unknown) => {
+      console.error('删除会话确认失败', error);
+    });
+  }
 };
 
 /**

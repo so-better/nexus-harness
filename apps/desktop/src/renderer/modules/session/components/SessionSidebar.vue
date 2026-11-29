@@ -115,17 +115,18 @@
 
     <footer v-if="!searchMode" class="nh-sidebar__footer">
       <span>{{ sessionCountLabel }}</span>
-      <NPopconfirm v-if="sessions.length > 0" placement="top" @positive-click="emit('clear-all')">
-        <template #trigger>
-          <NButton text size="tiny" type="error">
-            <template #icon>
-              <AppIcon name="trash" />
-            </template>
-            {{ t('session.clearAll') }}
-          </NButton>
+      <NButton
+        v-if="sessions.length > 0"
+        text
+        size="tiny"
+        type="error"
+        @click="askClearAll"
+      >
+        <template #icon>
+          <AppIcon name="trash" />
         </template>
-        {{ t('session.clearAllConfirm') }}
-      </NPopconfirm>
+        {{ t('session.clearAll') }}
+      </NButton>
     </footer>
     <div v-if="!searchMode" class="nh-sidebar__plugin-footer">
       <PluginSlot
@@ -142,10 +143,11 @@
  */
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { NButton, NEmpty, NInput, NPopconfirm, NSpin, type InputInst } from 'naive-ui';
+import { NButton, NEmpty, NInput, NSpin, type InputInst } from 'naive-ui';
 import type { SessionSearchResult, SessionSummary } from '@shared/ipc/contracts';
 import { locale, t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import { searchSessions } from '../api/session.api';
 import SessionListItem from './SessionListItem.vue';
 import SessionSearchResultItem from './SessionSearchResultItem.vue';
@@ -172,6 +174,19 @@ const emit = defineEmits<{
   'open-message': [sessionId: string, messageId: string];
   'toggle-pin': [id: string];
 }>();
+
+const { confirm } = useConfirm();
+
+/**
+ * 清空全部会话前二次确认。
+ */
+const askClearAll = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('session.clearAll'),
+    content: t('session.clearAllConfirm')
+  });
+  if (ok) emit('clear-all');
+};
 
 const searchMode = ref(false);
 const query = ref('');

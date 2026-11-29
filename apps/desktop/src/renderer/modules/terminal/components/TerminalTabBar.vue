@@ -36,42 +36,23 @@
         <span v-else class="nh-terminal-tab__title" @dblclick.stop="emit('start-rename', tab)">
           {{ tab.title }}
         </span>
-        <NPopconfirm
-          :theme-overrides="terminalPopconfirmThemeOverrides"
-          trigger="manual"
-          :show="confirmTabId === tab.id"
-          placement="bottom-end"
-          :positive-text="t('terminal.close')"
-          :negative-text="t('chat.askUserCancel')"
-          @positive-click="emit('confirm-close')"
-          @negative-click="emit('cancel-close')"
-          @update:show="
-            (value) => {
-              if (!value) emit('cancel-close');
-            }
-          "
+        <NTooltip
+          :theme="tooltipDark"
+          :theme-overrides="terminalTooltipThemeOverrides"
+          placement="top"
         >
           <template #trigger>
-            <NTooltip
-              :theme="tooltipDark"
-              :theme-overrides="terminalTooltipThemeOverrides"
-              placement="top"
+            <button
+              type="button"
+              class="nh-terminal-tab__close"
+              :aria-label="t('terminal.close')"
+              @click.stop="emit('request-close', [tab.id])"
             >
-              <template #trigger>
-                <button
-                  type="button"
-                  class="nh-terminal-tab__close"
-                  :aria-label="t('terminal.close')"
-                  @click.stop="emit('request-close', [tab.id], tab.id)"
-                >
-                  <AppIcon name="close" :size="12" />
-                </button>
-              </template>
-              {{ t('terminal.close') }}
-            </NTooltip>
+              <AppIcon name="close" :size="12" />
+            </button>
           </template>
-          {{ t('terminal.closeRunningConfirm') }} ({{ pendingBusyCount }})
-        </NPopconfirm>
+          {{ t('terminal.close') }}
+        </NTooltip>
       </div>
     </VueDraggable>
     <div class="nh-terminal-panel__tab-actions">
@@ -126,12 +107,12 @@
  * 终端标签栏：选择、拖拽排序、重命名与关闭确认。
  */
 
-import { NButton, NInput, NPopconfirm, NTooltip, tooltipDark } from 'naive-ui';
+import { NButton, NInput, NTooltip, tooltipDark } from 'naive-ui';
 import type { TerminalSessionPublic } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import { VueDraggable } from 'vue-draggable-plus';
 import AppIcon from '@/components/AppIcon.vue';
-import { terminalPopconfirmThemeOverrides, terminalTooltipThemeOverrides } from '../terminal-theme';
+import { terminalTooltipThemeOverrides } from '../terminal-theme';
 
 defineProps<{
   tabs: TerminalSessionPublic[];
@@ -139,8 +120,6 @@ defineProps<{
   sessionId?: string | undefined;
   renamingId?: string | undefined;
   renameDraft: string;
-  confirmTabId?: string | undefined;
-  pendingBusyCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -150,9 +129,7 @@ const emit = defineEmits<{
   'commit-rename': [];
   'cancel-rename': [];
   'update:rename-draft': [value: string];
-  'request-close': [ids: string[], anchorId: string];
-  'confirm-close': [];
-  'cancel-close': [];
+  'request-close': [ids: string[]];
   'update-order': [tabs: TerminalSessionPublic[]];
   create: [];
   'create-directory': [];

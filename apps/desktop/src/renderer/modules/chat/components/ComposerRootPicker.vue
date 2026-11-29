@@ -8,16 +8,16 @@
     </NButton>
     <NTooltip v-if="roots[0]" placement="top">
       <template #trigger>
-        <NPopconfirm @positive-click="emit('remove-root', roots[0].id)">
-          <template #trigger>
-            <NButton size="tiny" secondary :aria-label="t('app.leaveWorkspace')">
-              <template #icon>
-                <AppIcon name="close" :size="12" />
-              </template>
-            </NButton>
+        <NButton
+          size="tiny"
+          secondary
+          :aria-label="t('app.leaveWorkspace')"
+          @click="askRemoveRoot"
+        >
+          <template #icon>
+            <AppIcon name="close" :size="12" />
           </template>
-          {{ t('app.confirmLeaveWorkspace') }}
-        </NPopconfirm>
+        </NButton>
       </template>
       {{ t('app.leaveWorkspace') }}
     </NTooltip>
@@ -30,13 +30,29 @@
  */
 
 import { computed } from 'vue';
-import { NButton, NPopconfirm, NTooltip } from 'naive-ui';
+import { NButton, NTooltip } from 'naive-ui';
 import type { SessionRoot } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 
 const props = defineProps<{ roots: SessionRoot[] }>();
 const emit = defineEmits<{ 'choose-root': []; 'remove-root': [rootId: string] }>();
+
+const { confirm } = useConfirm();
+
+/**
+ * 移除当前工作区 root 前二次确认。
+ */
+const askRemoveRoot = async (): Promise<void> => {
+  const root = props.roots[0];
+  if (!root) return;
+  const ok = await confirm({
+    title: t('app.leaveWorkspace'),
+    content: t('app.confirmLeaveWorkspace')
+  });
+  if (ok) emit('remove-root', root.id);
+};
 
 const rootName = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 const label = computed(() =>

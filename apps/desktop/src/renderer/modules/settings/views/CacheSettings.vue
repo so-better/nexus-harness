@@ -10,17 +10,18 @@
         <p class="nh-cache__summary-title">{{ t('settings.cacheTotal') }}</p>
         <p class="nh-cache__summary-size">{{ formatBytes(info.totalBytes) }}</p>
       </div>
-      <NPopconfirm @positive-click="clear('all')">
-        <template #trigger>
-          <NButton size="small" type="error" :loading="clearing === 'all'" :disabled="isBusy">
-            <template #icon>
-              <AppIcon name="trash" :size="14" />
-            </template>
-            {{ t('settings.clearAll') }}
-          </NButton>
+      <NButton
+        size="small"
+        type="error"
+        :loading="clearing === 'all'"
+        :disabled="isBusy"
+        @click="askClear('all')"
+      >
+        <template #icon>
+          <AppIcon name="trash" :size="14" />
         </template>
-        {{ t('settings.clearAll') }}?
-      </NPopconfirm>
+        {{ t('settings.clearAll') }}
+      </NButton>
     </div>
 
     <div class="nh-cache__group">
@@ -35,17 +36,18 @@
             <p class="nh-cache__title">{{ item.label }}</p>
             <p class="nh-cache__size">{{ formatBytes(item.bytes) }}</p>
           </div>
-          <NPopconfirm @positive-click="clear(item.target)">
-            <template #trigger>
-              <NButton size="small" tertiary :loading="clearing === item.target" :disabled="isBusy">
-                <template #icon>
-                  <AppIcon name="trash" :size="14" />
-                </template>
-                {{ t('settings.clear') }}
-              </NButton>
+          <NButton
+            size="small"
+            tertiary
+            :loading="clearing === item.target"
+            :disabled="isBusy"
+            @click="askClear(item.target)"
+          >
+            <template #icon>
+              <AppIcon name="trash" :size="14" />
             </template>
-            {{ t('settings.clearConfirm') }}
-          </NPopconfirm>
+            {{ t('settings.clear') }}
+          </NButton>
         </div>
       </div>
     </div>
@@ -60,10 +62,11 @@
  */
 
 import { computed, onMounted, reactive, ref } from 'vue';
-import { NAlert, NButton, NPopconfirm, useMessage } from 'naive-ui';
+import { NAlert, NButton, useMessage } from 'naive-ui';
 import type { CacheInfo, CacheTarget } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import { clearCache, getCacheInfo } from '../api/settings.api';
 
 const props = defineProps<{ busy: boolean }>();
@@ -77,6 +80,7 @@ const info = reactive<CacheInfo>({
   failed: []
 });
 const message = useMessage();
+const { confirm } = useConfirm();
 const clearing = ref<CacheTarget | undefined>();
 const isBusy = computed(() => props.busy || Boolean(clearing.value));
 
@@ -150,6 +154,17 @@ const clear = async (target: CacheTarget): Promise<void> => {
   } finally {
     clearing.value = undefined;
   }
+};
+
+/**
+ * 清理缓存前二次确认；全部清理与单项清理使用不同文案。
+ */
+const askClear = async (target: CacheTarget): Promise<void> => {
+  const ok = await confirm({
+    title: target === 'all' ? t('settings.clearAll') : t('settings.clear'),
+    content: target === 'all' ? `${t('settings.clearAll')}?` : t('settings.clearConfirm')
+  });
+  if (ok) await clear(target);
 };
 
 onMounted(load);

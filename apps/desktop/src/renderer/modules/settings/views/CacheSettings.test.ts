@@ -3,7 +3,7 @@
  * 缓存设置：展示 AI 文件、产物、日志与 MCP 运行缓存。
  */
 import { createApp, h, nextTick } from 'vue';
-import { NMessageProvider } from 'naive-ui';
+import { NDialogProvider, NMessageProvider } from 'naive-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -48,7 +48,10 @@ describe('CacheSettings', () => {
     const app = createApp({
       render: () =>
         h(NMessageProvider, null, {
-          default: () => h(CacheSettings, { busy: false })
+          default: () =>
+            h(NDialogProvider, null, {
+              default: () => h(CacheSettings, { busy: false })
+            })
         })
     });
     app.mount(host);

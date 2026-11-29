@@ -7,7 +7,7 @@ vi.hoisted(() => {
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
-import { NMessageProvider } from 'naive-ui';
+import { NDialogProvider, NMessageProvider } from 'naive-ui';
 import type { KnowledgeSource } from '@shared/knowledge';
 
 vi.mock('../api/knowledge.api', () => ({
@@ -52,7 +52,10 @@ const mount = (): HTMLElement => {
   createApp({
     render: () =>
       h(NMessageProvider, null, {
-        default: () => h(KnowledgeModal, { show: true, 'onUpdate:show': () => undefined })
+        default: () =>
+          h(NDialogProvider, null, {
+            default: () => h(KnowledgeModal, { show: true, 'onUpdate:show': () => undefined })
+          })
       })
   }).mount(host);
   return host;

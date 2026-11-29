@@ -65,15 +65,16 @@
           </NTag>
         </div>
         <div v-if="skill.source !== 'builtin'" class="nh-extension-item__actions">
-          <NPopconfirm @positive-click="removeSkill(skill.id)">
-            <template #trigger>
-              <NButton text size="tiny" type="error" :loading="deleting === skill.id">
-                <template #icon><AppIcon name="trash" :size="13" /></template>
-                {{ t('skills.delete') }}
-              </NButton>
-            </template>
-            {{ t('skills.deleteConfirm') }}
-          </NPopconfirm>
+          <NButton
+            text
+            size="tiny"
+            type="error"
+            :loading="deleting === skill.id"
+            @click="askRemoveSkill(skill.id)"
+          >
+            <template #icon><AppIcon name="trash" :size="13" /></template>
+            {{ t('skills.delete') }}
+          </NButton>
         </div>
       </article>
     </div>
@@ -86,15 +87,17 @@
  */
 
 import { computed, onMounted, ref } from 'vue';
-import { NButton, NEmpty, NInput, NPopconfirm, NTag, useMessage } from 'naive-ui';
+import { NButton, NEmpty, NInput, NTag, useMessage } from 'naive-ui';
 import type { SkillSummary } from '@shared/skills';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 import ExtensionSourceTag from './ExtensionSourceTag.vue';
 import { deleteSkill, importSkillDirectory, listSkills } from '@/modules/chat/api/skills.api';
 import { openDataLocation } from '@/app/data-location.api';
 
 const message = useMessage();
+const { confirm } = useConfirm();
 const skills = ref<SkillSummary[]>([]);
 const loading = ref(false);
 const busy = ref(false);
@@ -144,6 +147,14 @@ const removeSkill = async (id: string): Promise<void> => {
   } finally {
     deleting.value = undefined;
   }
+};
+
+/**
+ * 删除前弹出二次确认，确认后再执行删除。
+ */
+const askRemoveSkill = async (id: string): Promise<void> => {
+  const ok = await confirm({ title: t('skills.delete'), content: t('skills.deleteConfirm') });
+  if (ok) await removeSkill(id);
 };
 
 const filteredSkills = computed(() => {

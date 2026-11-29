@@ -66,21 +66,7 @@ export const terminalTooltipThemeOverrides: NonNullable<GlobalThemeOverrides['To
 };
 
 /**
- * Popconfirm 同样 teleport；显式覆盖 Popover 与按钮颜色。
- */
-export const terminalPopconfirmThemeOverrides: NonNullable<GlobalThemeOverrides['Popconfirm']> = {
-  peers: {
-    Popover: {
-      color: TERMINAL_COLORS.surface,
-      textColor: TERMINAL_COLORS.text,
-      dividerColor: TERMINAL_COLORS.border,
-      boxShadow: '0 8px 24px rgb(0 0 0 / 32%)'
-    }
-  }
-};
-
-/**
- * Naive UI 在终端视图内的深色覆盖；避免按钮、输入框、tooltip 和 popconfirm 回到浅色。
+ * Naive UI 在终端视图内的深色覆盖；避免按钮、输入框与 tooltip 回到浅色。
  */
 export const terminalThemeOverrides: GlobalThemeOverrides = {
   common: {

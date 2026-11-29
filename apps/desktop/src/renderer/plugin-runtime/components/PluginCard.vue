@@ -38,27 +38,29 @@
     <p v-if="plugin.error" class="nh-plugin-card__error">{{ plugin.error }}</p>
     <PluginSettingsForm v-if="plugin.contributes.settings.length" :plugin="plugin" />
     <div class="nh-plugin-card__actions">
-      <NPopconfirm v-if="!plugin.enabled" @positive-click="emit('toggle', plugin.id, true)">
-        <template #trigger>
-          <NSwitch :value="false" :loading="busy" />
-        </template>
-        {{ t('plugins.enableConfirm') }}
-      </NPopconfirm>
+      <NSwitch
+        v-if="!plugin.enabled"
+        :value="false"
+        :loading="busy"
+        @update:value="onEnableToggle"
+      />
       <NSwitch
         v-else
         :value="true"
         :loading="busy"
         @update:value="(value) => emit('toggle', plugin.id, value)"
       />
-      <NPopconfirm v-if="plugin.source === 'user'" @positive-click="emit('remove', plugin.id)">
-        <template #trigger>
-          <NButton text size="tiny" type="error" :loading="busy">
-            <template #icon><AppIcon name="trash" :size="13" /></template>
-            {{ t('plugins.delete') }}
-          </NButton>
-        </template>
-        {{ t('plugins.uninstallConfirm') }}
-      </NPopconfirm>
+      <NButton
+        v-if="plugin.source === 'user'"
+        text
+        size="tiny"
+        type="error"
+        :loading="busy"
+        @click="askRemove"
+      >
+        <template #icon><AppIcon name="trash" :size="13" /></template>
+        {{ t('plugins.delete') }}
+      </NButton>
     </div>
   </article>
 </template>
@@ -68,18 +70,53 @@
  * 插件卡片：权限、错误、设置、启停与卸载操作。
  */
 
-import { NButton, NPopconfirm, NSwitch, NTag } from 'naive-ui';
+import { NButton, NSwitch, NTag } from 'naive-ui';
 import type { PluginPublic } from '@shared/plugin';
 import { t } from '@/app/i18n';
+import { useConfirm } from '@/composables/use-confirm';
 import PluginSettingsForm from './PluginSettingsForm.vue';
 import ExtensionSourceTag from './ExtensionSourceTag.vue';
 import AppIcon from '@/components/AppIcon.vue';
 
-defineProps<{ plugin: PluginPublic; busy: boolean }>();
+const props = defineProps<{ plugin: PluginPublic; busy: boolean }>();
 const emit = defineEmits<{
   toggle: [id: string, enabled: boolean];
   remove: [id: string];
 }>();
+
+const { confirm } = useConfirm();
+
+/**
+ * 启用插件前二次确认其将获得的权限。
+ */
+const askEnable = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('plugins.enable'),
+    content: t('plugins.enableConfirm')
+  });
+  if (ok) emit('toggle', props.plugin.id, true);
+};
+
+/**
+ * 处理未启用插件的开关切换；仅开启时进入确认流程。
+ */
+const onEnableToggle = (value: boolean): void => {
+  if (!value) return;
+  askEnable().catch((error: unknown) => {
+    console.error('启用插件确认失败', error);
+  });
+};
+
+/**
+ * 卸载用户插件前二次确认。
+ */
+const askRemove = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('plugins.uninstall'),
+    content: t('plugins.uninstallConfirm')
+  });
+  if (ok) emit('remove', props.plugin.id);
+};
 </script>
 
 <style scoped lang="less">

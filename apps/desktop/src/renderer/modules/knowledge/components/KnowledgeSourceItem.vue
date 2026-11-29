@@ -43,15 +43,10 @@
         <template #icon><AppIcon name="folder" :size="13" /></template>
         {{ t('knowledge.openSource') }}
       </NButton>
-      <NPopconfirm @positive-click="emit('remove', source)">
-        <template #trigger>
-          <NButton text size="tiny" type="error" :disabled="busy">
-            <template #icon><AppIcon name="trash" :size="13" /></template>
-            {{ t('knowledge.delete') }}
-          </NButton>
-        </template>
-        {{ t('knowledge.deleteConfirm') }}
-      </NPopconfirm>
+      <NButton text size="tiny" type="error" :disabled="busy" @click="askRemove">
+        <template #icon><AppIcon name="trash" :size="13" /></template>
+        {{ t('knowledge.delete') }}
+      </NButton>
     </div>
   </article>
 </template>
@@ -60,17 +55,31 @@
 /**
  * 知识库来源行：文件图标、状态、路径、索引统计与操作。
  */
-import { NButton, NPopconfirm } from 'naive-ui';
+import { NButton } from 'naive-ui';
 import type { KnowledgeSource } from '@shared/knowledge';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+import { useConfirm } from '@/composables/use-confirm';
 
-defineProps<{ source: KnowledgeSource; busy: boolean }>();
+const props = defineProps<{ source: KnowledgeSource; busy: boolean }>();
 const emit = defineEmits<{
   reindex: [source: KnowledgeSource];
   remove: [source: KnowledgeSource];
   open: [source: KnowledgeSource];
 }>();
+
+const { confirm } = useConfirm();
+
+/**
+ * 删除前二次确认，确认后把删除意图交给父级处理。
+ */
+const askRemove = async (): Promise<void> => {
+  const ok = await confirm({
+    title: t('knowledge.delete'),
+    content: t('knowledge.deleteConfirm')
+  });
+  if (ok) emit('remove', props.source);
+};
 
 const formatBytes = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;

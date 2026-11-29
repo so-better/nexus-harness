@@ -3,7 +3,7 @@
  * 记忆设置：冲突分组、来源标题与开关交互。
  */
 import { createApp, h, nextTick } from 'vue';
-import { NMessageProvider } from 'naive-ui';
+import { NDialogProvider, NMessageProvider } from 'naive-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryItem } from '@shared/memory';
 
@@ -50,7 +50,10 @@ const mountSettings = (): { host: HTMLElement; app: ReturnType<typeof createApp>
   const app = createApp({
     render: () =>
       h(NMessageProvider, null, {
-        default: () => h(MemorySettings)
+        default: () =>
+          h(NDialogProvider, null, {
+            default: () => h(MemorySettings)
+          })
       })
   });
   app.mount(host);
