@@ -29,4 +29,19 @@ describe('glob', () => {
     expect(result.output).toContain('src/a.ts');
     expect(result.output).not.toContain('ignored.ts');
   });
+
+  it('matches a single file when path points to a file', async () => {
+    const result = await runGlobTool(
+      { roots: [root], primaryRoot: root },
+      { pattern: '**/*.ts', path: 'src/a.ts' }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.output).toBe('src/a.ts');
+
+    const noMatch = await runGlobTool(
+      { roots: [root], primaryRoot: root },
+      { pattern: '**/*.md', path: 'src/a.ts' }
+    );
+    expect(noMatch.error?.code).toBe('NO_MATCHES');
+  });
 });

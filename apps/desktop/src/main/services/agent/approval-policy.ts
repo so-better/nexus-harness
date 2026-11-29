@@ -1,5 +1,9 @@
 /**
- * 工作区信任模式：只自动批准工作区内文件操作和受限的安全开发命令。
+ * 工作区信任模式：工作区目录内的文件写入与命令自动放行，危险命令仍由执行前拦截。
+ *
+ * 选择的工作区信任语义（方案 B）：不再维护“安全命令白名单”，只要命令的 cwd
+ * 落在工作区目录内即视为可信；真正的破坏性命令由 `detectDangerousCommand`
+ * 在命令执行前拦截，网络与 MCP 调用始终审批。
  */
 import { realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -7,24 +11,8 @@ import type { SessionRoot } from '@shared/ipc/contracts';
 
 const FILE_WRITE_TOOLS = new Set(['write_file', 'apply_patch']);
 
-// 仅允许单条、无管道/重定向的常见测试与构建命令
-const SAFE_COMMANDS = [
-  /^(?:npm|pnpm|yarn)\s+(?:test|build|typecheck|lint|format|check)(?:\s|$)/i,
-  /^(?:npm|pnpm|yarn)\s+run\s+(?:test|build|typecheck|lint|format|check)(?:\s|$)/i,
-  /^(?:cargo|go|dotnet)\s+(?:test|build|check|fmt|format)(?:\s|$)/i,
-  /^git\s+(?:status|diff|log|show|branch)(?:\s|$)/i
-];
-
 const isInside = (root: string, target: string): boolean =>
   target === root || target.startsWith(`${root}${sep}`);
-
-/**
- * 安全命令必须没有 shell 链接、重定向或命令替换。
- */
-const isSafeCommand = (command: string): boolean => {
-  if (/[\n\r;&|><`$]/.test(command)) return false;
-  return SAFE_COMMANDS.some((pattern) => pattern.test(command.trim()));
-};
 
 const resolveInsideRoot = async (
   root: string,
@@ -48,24 +36,31 @@ export const canAutoApproveWorkspace = async (
   input: unknown,
   roots: SessionRoot[]
 ): Promise<boolean> => {
-  const firstRoot = roots[0];
-  if (!firstRoot) return false;
-  if (firstRoot.kind !== 'directory') return false;
-  const root = firstRoot.path;
+  const directoryRoots = roots.filter((root) => root.kind === 'directory');
+  if (!directoryRoots.length) return false;
   const record = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+
+  // 路径解析时逐个尝试目录 root，命中任一 root 内即视为工作区内
+  const resolveInsideWorkspace = async (raw: string | undefined): Promise<boolean> => {
+    for (const root of directoryRoots) {
+      if (await resolveInsideRoot(root.path, raw)) return true;
+    }
+    return false;
+  };
 
   if (FILE_WRITE_TOOLS.has(name)) {
     const path = record['path'];
     if (typeof path !== 'string' || !path.trim()) return false;
-    return Boolean(await resolveInsideRoot(root, path));
+    return resolveInsideWorkspace(path);
   }
 
   if (name === 'run_command') {
     const command = record['command'];
     const cwd = record['cwd'];
-    if (typeof command !== 'string' || !isSafeCommand(command)) return false;
+    if (typeof command !== 'string' || !command.trim()) return false;
     if (cwd !== undefined && typeof cwd !== 'string') return false;
-    return Boolean(await resolveInsideRoot(root, typeof cwd === 'string' ? cwd : undefined));
+    // cwd 省略时默认落在工作区根目录；危险命令由执行前拦截，这里只判断执行位置
+    return resolveInsideWorkspace(typeof cwd === 'string' ? cwd : undefined);
   }
 
   return false;

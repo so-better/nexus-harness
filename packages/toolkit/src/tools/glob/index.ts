@@ -2,7 +2,8 @@
  * glob：按模式查找授权目录内文件。
  */
 
-import { isAbsolute, resolve } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { FileToolContext, FileToolDefinition, FileToolResult } from '../../internal';
 import { validateInput } from '../../internal';
@@ -47,17 +48,30 @@ export const runGlobTool = async (
   const matches: string[] = [];
   let matched = 0;
   let capped = false;
-  await walkFiles(base, base, (_path, relativePath) => {
-    if (!matcher.test(relativePath)) return false;
-    matched += 1;
-    if (matched <= offset) return false;
-    if (matches.length >= limit) {
-      capped = true;
-      return true;
+
+  const baseInfo = await stat(base);
+  if (baseInfo.isFile()) {
+    // 起点为单个文件：按相对工作区根目录的路径参与匹配
+    const primary = await realpath(primaryRoot).catch(() => primaryRoot);
+    const rel = relative(primary, base).split(sep).join('/');
+    const displayPath = rel && !rel.startsWith('..') ? rel : base;
+    if (matcher.test(displayPath)) {
+      matched = 1;
+      if (offset === 0 && matches.length < limit) matches.push(displayPath);
     }
-    matches.push(relativePath);
-    return false;
-  });
+  } else {
+    await walkFiles(base, base, (_path, relativePath) => {
+      if (!matcher.test(relativePath)) return false;
+      matched += 1;
+      if (matched <= offset) return false;
+      if (matches.length >= limit) {
+        capped = true;
+        return true;
+      }
+      matches.push(relativePath);
+      return false;
+    });
+  }
   if (matched === 0) {
     return { ok: true, output: '', error: { code: 'NO_MATCHES', message: '没有匹配的文件' } };
   }

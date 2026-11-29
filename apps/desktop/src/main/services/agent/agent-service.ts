@@ -633,6 +633,15 @@ const runSkillScriptToolDefinition: AgentToolDefinition = {
 };
 
 /**
+ * 子代理收尾指令：步数将尽时撤下工具，强制产出结论，避免踩到上限直接失败。
+ */
+const SUBAGENT_FINAL_INSTRUCTION =
+  '即将达到本次执行的步数上限。请立即停止调用工具，仅基于已获得的信息直接输出最终结论：关键文件路径与行号、发现的问题与建议；不要再请求任何工具。';
+
+/** 子代理系统提示统一强调使用工作区相对路径，避免前导斜杠被当作绝对路径。 */
+const SUBAGENT_PATH_HINT = '文件路径一律使用相对工作区根目录的相对路径，不要以 / 开头。';
+
+/**
  * task 工具输入：自包含子任务说明；explore 只读，general 完整工具（写/执行仍审批）。
  */
 const taskInputSchema = z
@@ -650,7 +659,7 @@ const taskInputSchema = z
 const taskToolDefinition: AgentToolDefinition = {
   name: 'task',
   description:
-    '启动子代理在独立上下文中完成子任务，只返回结论摘要。传 prompt 运行单个子代理；传 prompts（1-4 个）并行运行多个。explore 只读；general 可用完整工具（写/执行/联网会串行化并需审批）。简单任务不要使用。',
+    '启动子代理在独立上下文中完成子任务，只返回结论摘要。传 prompt 运行单个子代理；传 prompts（1-4 个）并行运行多个。explore 只读；general 可用完整工具（写/执行/联网会串行化并需审批）。子任务说明中的文件路径使用相对工作区根目录的相对路径，不要以 / 开头。简单任务不要使用。',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
@@ -2081,10 +2090,14 @@ ${assistant.slice(0, 3_000)}`;
         if (call.name === 'run_command' && process.versions.electron) {
           const parsed = runCommandInputSchema.safeParse(call.arguments);
           if (!parsed.success) {
+            // 附带字段级原因，避免模型只看到“参数不合法”而反复试错
+            const detail = parsed.error.issues
+              .map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`)
+              .join('; ');
             return {
               ok: false,
               output: '',
-              error: { code: 'COMMAND_INVALID_INPUT', message: '命令参数不合法' }
+              error: { code: 'COMMAND_INVALID_INPUT', message: `命令参数不合法：${detail}` }
             };
           }
           const danger = detectDangerousCommand(parsed.data.command);
@@ -2608,8 +2621,8 @@ ${assistant.slice(0, 3_000)}`;
             role: 'system' as const,
             content:
               agent === 'explore'
-                ? '你是只读探索子代理：只调查与阅读，不修改文件、不执行命令；最后给出简洁结论、关键文件路径与行号，不要输出无关细节。'
-                : '你是子代理：在独立上下文中完成给定子任务，完成后给出简洁结论；不要询问用户，遇到阻塞说明原因。'
+                ? `你是只读探索子代理：只调查与阅读，不修改文件、不执行命令；最后给出简洁结论、关键文件路径与行号，不要输出无关细节。${SUBAGENT_PATH_HINT}`
+                : `你是子代理：在独立上下文中完成给定子任务，完成后给出简洁结论；不要询问用户，遇到阻塞说明原因。${SUBAGENT_PATH_HINT}`
           },
           { role: 'user' as const, content: parsed.data.prompt ?? '' }
         ];
@@ -2631,6 +2644,7 @@ ${assistant.slice(0, 3_000)}`;
           ...(agent === 'general' && hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
           ...(hooks.signal ? { signal: hooks.signal } : {}),
           maxSteps: parsed.data.maxSteps ?? (agent === 'explore' ? 8 : 6),
+          finalStepInstruction: SUBAGENT_FINAL_INSTRUCTION,
           maxTokens: modelConfig.maxOutputTokens,
           ...(extraParams ? { extraParams } : {})
         });
@@ -2981,8 +2995,8 @@ ${assistant.slice(0, 3_000)}`;
                   role: 'system',
                   content:
                     agent === 'explore'
-                      ? '你是只读探索子代理：只调查与阅读，不修改文件、不执行命令；最后给出简洁结论、关键文件路径与行号。'
-                      : '你是子代理：在独立上下文中完成给定子任务，完成后给出简洁结论；不要询问用户，遇到阻塞说明原因。'
+                      ? `你是只读探索子代理：只调查与阅读，不修改文件、不执行命令；最后给出简洁结论、关键文件路径与行号。${SUBAGENT_PATH_HINT}`
+                      : `你是子代理：在独立上下文中完成给定子任务，完成后给出简洁结论；不要询问用户，遇到阻塞说明原因。${SUBAGENT_PATH_HINT}`
                 },
                 { role: 'user', content: prompt }
               ],
@@ -3001,6 +3015,7 @@ ${assistant.slice(0, 3_000)}`;
                 : {}),
               ...(hooks.signal ? { signal: hooks.signal } : {}),
               maxSteps: parsed.data.maxSteps ?? (agent === 'explore' ? 8 : 6),
+              finalStepInstruction: SUBAGENT_FINAL_INSTRUCTION,
               maxTokens: modelConfig.maxOutputTokens,
               ...(extraParams ? { extraParams } : {})
             });

@@ -29,10 +29,15 @@ export const runCommandToolDefinition: FileToolDefinition = {
   inputSchema: {
     type: 'object',
     properties: {
-      command: { type: 'string' },
-      cwd: { type: 'string' },
-      timeoutMs: { type: 'number' },
-      detach: { type: 'boolean' }
+      command: { type: 'string', description: '要执行的命令，单条 shell 命令' },
+      cwd: { type: 'string', description: '执行目录，省略时使用工作区根目录' },
+      timeoutMs: {
+        type: 'number',
+        description: '超时时间（毫秒），默认 30000，最大 120000',
+        minimum: 1,
+        maximum: 120_000
+      },
+      detach: { type: 'boolean', description: '常驻服务设为 true，启动后立即返回终端 ID' }
     },
     required: ['command']
   }

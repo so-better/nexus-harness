@@ -26,10 +26,67 @@ const DANGEROUS_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
 ];
 
 /**
+ * 可安全重建的构建/缓存目录名：递归强制删除这些目录放行，其余视为危险。
+ */
+const SAFE_DELETE_NAMES = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  'out',
+  'coverage',
+  'cache',
+  '.cache',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.parcel-cache',
+  '.output',
+  'target',
+  'tmp',
+  'temp',
+  '__pycache__',
+  '.pytest_cache'
+]);
+
+/**
+ * 识别“递归强制删除非构建目录”（`rm -rf <路径>`）并返回拦截原因。
+ * 只在命令起始或 shell 连接符后匹配 rm，避免误伤引号内出现的 rm 文本；
+ * 目标目录名落在构建/缓存白名单内时放行，否则判为危险。
+ */
+const findUnsafeRecursiveDelete = (command: string): string | undefined => {
+  const invocation = /(?:^|[;&|\n])\s*rm\s+([^\n;|&]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = invocation.exec(command)) !== null) {
+    const args = (match[1] ?? '').trim().split(/\s+/).filter(Boolean);
+    let recursive = false;
+    let force = false;
+    const targets: string[] = [];
+    for (const arg of args) {
+      if (arg.startsWith('-') && arg !== '-') {
+        if (arg === '--recursive' || /^-[a-z]*r/i.test(arg)) recursive = true;
+        if (arg === '--force' || /^-[a-z]*f/i.test(arg)) force = true;
+      } else {
+        targets.push(arg);
+      }
+    }
+    if (!recursive || !force) continue;
+    for (const target of targets) {
+      const name = basename(target.replace(/[\\/]+$/, ''));
+      if (!SAFE_DELETE_NAMES.has(name)) {
+        return `禁止递归强制删除非构建目录：${target}`;
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
  * 识别危险命令并返回拦截原因。
  */
 export const detectDangerousCommand = (command: string): string | undefined =>
-  DANGEROUS_PATTERNS.find((item) => item.pattern.test(command))?.reason;
+  DANGEROUS_PATTERNS.find((item) => item.pattern.test(command))?.reason ??
+  findUnsafeRecursiveDelete(command);
+
 
 /**
  * 按可执行文件名推断非交互式调用参数；无法识别时回退到 POSIX 风格 `-c`。

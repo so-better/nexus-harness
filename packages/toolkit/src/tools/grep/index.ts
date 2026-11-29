@@ -2,8 +2,8 @@
  * grep：在授权目录内搜索文本。
  */
 
-import { readFile, stat } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { FileToolContext, FileToolDefinition, FileToolResult } from '../../internal';
 import { validateInput } from '../../internal';
@@ -38,7 +38,7 @@ export const grepToolDefinition: FileToolDefinition = {
     type: 'object',
     properties: {
       pattern: { type: 'string', description: '正则表达式' },
-      path: { type: 'string', description: '搜索起点，默认为 root' },
+      path: { type: 'string', description: '搜索起点：文件或目录；省略时使用 root' },
       glob: { type: 'string', description: '可选文件过滤模式' },
       offset: { type: 'number', description: '跳过前若干个匹配，默认 0' },
       limit: { type: 'number', description: '本次最多返回的匹配数' }
@@ -73,8 +73,9 @@ export const runGrepTool = async (
   let bytes = 0;
   let matched = 0;
   let capped = false;
-  await walkFiles(base, base, async (path, relativePath) => {
-    if (fileMatcher && !fileMatcher.test(relativePath)) return false;
+
+  // 单个文件按文件内容匹配；路径展示为相对工作区根目录，便于模型定位
+  const scanFile = async (path: string, displayPath: string): Promise<boolean> => {
     const info = await stat(path);
     if (info.size > MAX_GREP_FILE_BYTES) return false;
     const buffer = await readFile(path);
@@ -87,12 +88,25 @@ export const runGrepTool = async (
         capped = true;
         return true;
       }
-      const item = `${relativePath}:${index + 1}: ${line.slice(0, 500)}`;
+      const item = `${displayPath}:${index + 1}: ${line.slice(0, 500)}`;
       lines.push(item);
       bytes += Buffer.byteLength(item, 'utf8') + 1;
     }
     return false;
-  });
+  };
+
+  const baseInfo = await stat(base);
+  if (baseInfo.isFile()) {
+    const primary = await realpath(primaryRoot).catch(() => primaryRoot);
+    const rel = relative(primary, base).split(sep).join('/');
+    const displayPath = rel && !rel.startsWith('..') ? rel : base;
+    await scanFile(base, displayPath);
+  } else {
+    await walkFiles(base, base, (path, relativePath) => {
+      if (fileMatcher && !fileMatcher.test(relativePath)) return false;
+      return scanFile(path, relativePath);
+    });
+  }
   if (matched === 0) {
     return { ok: true, output: '', error: { code: 'NO_MATCHES', message: '没有匹配内容' } };
   }

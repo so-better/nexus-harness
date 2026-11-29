@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildShellInvocation, resolveShellFile } from './shell';
+import { buildShellInvocation, detectDangerousCommand, resolveShellFile } from './shell';
 
 describe('buildShellInvocation', () => {
   let directory = '';
@@ -62,5 +62,33 @@ describe('buildShellInvocation', () => {
       file: 'pwsh',
       args: ['-NoProfile', '-NonInteractive', '-Command', 'echo hi']
     });
+  });
+});
+
+describe('detectDangerousCommand', () => {
+  it('blocks recursive force delete of non-build directories', () => {
+    expect(detectDangerousCommand('rm -rf src')).toContain('禁止');
+    expect(detectDangerousCommand('rm -rf ./src')).toBeTruthy();
+    expect(detectDangerousCommand('cd pkg && rm -rf lib')).toBeTruthy();
+    expect(detectDangerousCommand('rm -f -r src')).toBeTruthy();
+    expect(detectDangerousCommand('rm -rf .git')).toBeTruthy();
+  });
+
+  it('allows recursive force delete of build and cache directories', () => {
+    expect(detectDangerousCommand('rm -rf node_modules')).toBeUndefined();
+    expect(detectDangerousCommand('rm -rf dist build')).toBeUndefined();
+    expect(detectDangerousCommand('rm -rf ./node_modules/')).toBeUndefined();
+    expect(detectDangerousCommand('rm -rf node_modules/.cache')).toBeUndefined();
+  });
+
+  it('ignores rm text inside quoted arguments and non-recursive deletes', () => {
+    expect(detectDangerousCommand('git commit -m "clean rm -rf src"')).toBeUndefined();
+    expect(detectDangerousCommand('rm -f src/a.ts')).toBeUndefined();
+    expect(detectDangerousCommand('rm -r src')).toBeUndefined();
+  });
+
+  it('keeps blocking root, system and privilege escalations', () => {
+    expect(detectDangerousCommand('rm -rf /')).toContain('根');
+    expect(detectDangerousCommand('sudo rm -rf /etc')).toBeTruthy();
   });
 });

@@ -57,6 +57,11 @@ export interface AgentLoopOptions {
   runId?: string;
   maxSteps?: number;
   maxTokens?: number;
+  /**
+   * 达到最大步数的那一步注入的指令；注入后该步不再提供工具，强制模型产出结论。
+   * 用于子代理：避免踩到步数上限就直接失败、丢弃已收集的信息。
+   */
+  finalStepInstruction?: string;
   /** reasoning 字符预算；超过后中断本步并触发纠正 */
   reasoningBudgetChars?: number;
   extraParams?: Record<string, unknown>;
@@ -117,6 +122,8 @@ export class AgentLoop {
   private lastCallSignature: string | undefined;
   private lastCallOutcome: string | undefined;
   private repeatCount = 0;
+  /** 是否已在最后一步注入收尾指令，避免重复注入 */
+  private finalStepApplied = false;
 
   constructor(options: AgentLoopOptions) {
     this.options = options;
@@ -160,6 +167,14 @@ export class AgentLoop {
         };
       }
 
+      // 最后一步：注入收尾指令并撤下工具，强制模型产出结论而不是被硬中断
+      const finalInstruction = this.options.finalStepInstruction;
+      const isFinalStep = Boolean(finalInstruction) && step === maxSteps;
+      if (isFinalStep && !this.finalStepApplied && finalInstruction) {
+        this.finalStepApplied = true;
+        this.messages.push({ role: 'system', content: finalInstruction });
+      }
+
       try {
         await this.prepareContext();
       } catch (error) {
@@ -171,7 +186,7 @@ export class AgentLoop {
 
       const assistantMessageId = randomUUID();
       const stepStartedAt = Date.now();
-      const result = await this.runStep(assistantMessageId);
+      const result = await this.runStep(assistantMessageId, isFinalStep ? [] : undefined);
       // 单条助手消息的生成耗时（仅本步模型调用，不含上下文准备）；时钟回拨时夹紧为非负
       const stepDurationMs = Math.max(0, Date.now() - stepStartedAt);
 
@@ -191,7 +206,8 @@ export class AgentLoop {
       }
 
       if (result.reasoningLimit) {
-        if (reasoningRetries < 1) {
+        // 最后一步无法再重试（步数已用尽），直接以推理超限失败，避免落到 RUN_MAX_STEPS
+        if (!isFinalStep && reasoningRetries < 1) {
           reasoningRetries += 1;
           // 被中断的尝试只有 reasoning 增量，必须标记掉，避免重试后出现两个思考块
           this.emit('message.superseded', {
@@ -398,7 +414,10 @@ export class AgentLoop {
   /**
    * 执行一步模型调用，收集文本、工具调用与 usage。
    */
-  private async runStep(messageId: string): Promise<{
+  private async runStep(
+    messageId: string,
+    toolsOverride?: AgentToolDefinition[]
+  ): Promise<{
     text: string;
     reasoning: string;
     reasoningBlocks: ChatReasoningBlock[];
@@ -407,10 +426,12 @@ export class AgentLoop {
     reasoningLimit?: boolean;
     error?: { code: string; message: string };
   }> {
+    // toolsOverride 传空数组表示本步不提供工具（用于强制收尾）
+    const tools = toolsOverride ?? this.options.tools;
     const request: ProviderRequest = {
       model: this.options.model,
       messages: [...this.messages],
-      ...(this.options.tools ? { tools: this.options.tools } : {}),
+      ...(tools && tools.length ? { tools } : {}),
       ...(this.options.extraParams ? { extraParams: this.options.extraParams } : {}),
       ...(this.options.maxTokens === undefined ? {} : { maxTokens: this.options.maxTokens }),
       ...(this.options.signal ? { signal: this.options.signal } : {})

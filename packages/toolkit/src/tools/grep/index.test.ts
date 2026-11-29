@@ -66,4 +66,20 @@ describe('grep', () => {
     expect(second.output).toContain('paginate-me 3');
     expect(second.output).not.toContain('offset=');
   });
+
+  it('searches a single file when path points to a file', async () => {
+    const result = await runGrepTool(
+      { roots: [root], primaryRoot: root },
+      { pattern: 'needle', path: 'src/a.ts' }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain('src/a.ts:1:');
+    expect(result.output).not.toContain('b.md');
+  });
+
+  it('reports a clear error for a missing path', async () => {
+    await expect(
+      runGrepTool({ roots: [root], primaryRoot: root }, { pattern: 'x', path: 'src/missing.ts' })
+    ).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' });
+  });
 });

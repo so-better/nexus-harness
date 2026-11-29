@@ -650,6 +650,78 @@ describe('AgentLoop', () => {
     });
   });
 
+  it('injects the final instruction and withholds tools on the last allowed step', async () => {
+    const { bus, events } = createCollector();
+    const inner = new MockProvider([
+      { toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }], finishReason: 'tool_calls' },
+      { text: '最终结论', finishReason: 'stop' }
+    ]);
+    const requests: ProviderRequest[] = [];
+    const provider: ChatProvider = {
+      capabilities: inner.capabilities,
+      stream: (request) => {
+        requests.push(request);
+        return inner.stream(request);
+      }
+    };
+
+    const loop = new AgentLoop({
+      provider,
+      model: 'mock-model',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: '循环' }],
+      tools: [readTool],
+      permissionGateway: new PermissionGateway(['read']),
+      maxSteps: 2,
+      finalStepInstruction: '请立即总结',
+      executeTool: async () => ({ ok: true, output: 'ok' }),
+      eventBus: bus
+    });
+
+    const result = await loop.run();
+
+    expect(result.finishReason).toBe('stop');
+    expect(requests[0]?.tools).toHaveLength(1);
+    // 最后一步撤下工具，迫使模型直接产出结论
+    expect(requests[1]?.tools).toBeUndefined();
+    expect(requests[1]?.messages).toEqual(
+      expect.arrayContaining([{ role: 'system', content: '请立即总结' }])
+    );
+    expect(events.some((event) => event.type === 'run.failed')).toBe(false);
+    expect(events.some((event) => event.type === 'run.completed')).toBe(true);
+  });
+
+  it('fails with a reasoning limit on the forced final step instead of max steps', async () => {
+    const { bus, events } = createCollector();
+    const provider = new MockProvider([
+      { toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }], finishReason: 'tool_calls' },
+      { reasoning: 'x'.repeat(50), finishReason: 'stop' }
+    ]);
+
+    const loop = new AgentLoop({
+      provider,
+      model: 'mock-model',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: '循环' }],
+      tools: [readTool],
+      permissionGateway: new PermissionGateway(['read']),
+      maxSteps: 2,
+      finalStepInstruction: '请立即总结',
+      reasoningBudgetChars: 10,
+      executeTool: async () => ({ ok: true, output: 'ok' }),
+      eventBus: bus
+    });
+
+    const result = await loop.run();
+
+    expect(result.finishReason).toBe('failed');
+    const failure = events.find((event) => event.type === 'run.failed');
+    expect(failure?.payload).toMatchObject({
+      error: { code: 'AGENT_REASONING_LIMIT' }
+    });
+    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
+  });
+
   it('records a non-negative duration on message.completed', async () => {
     const { bus, events } = createCollector();
     const provider = new MockProvider([{ text: '你好', finishReason: 'stop' }]);
