@@ -75,6 +75,14 @@ export interface AgentLoopOptions {
     approvalId: string
   ) => Promise<boolean>;
   autoApprove?: (call: ProviderToolCall, tool: AgentToolDefinition) => boolean | Promise<boolean>;
+  /**
+   * 审批前的动态门禁：返回非空即直接拒绝该调用（记为 tool.failed，不请求审批）。
+   * 用于在不打扰用户的前提下做前置校验，例如未读取插件开发 Skill 前拒绝 plugin_write。
+   */
+  preAuthorize?: (
+    call: ProviderToolCall,
+    tool: AgentToolDefinition
+  ) => { code: string; message: string } | undefined;
   signal?: AbortSignal;
 }
 
@@ -86,7 +94,7 @@ export interface AgentLoopResult {
 }
 
 const DEFAULT_MAX_STEPS = 10;
-const DEFAULT_REASONING_BUDGET_CHARS = 12_000;
+const DEFAULT_REASONING_BUDGET_CHARS = 16_000;
 /**
  * 连续“同一工具 + 同一参数 + 同一结果”达到该次数即终止，避免无进展烧 token。
  * 只比较结果，不中途跳过，避免误伤 terminal_wait 之类的轮询调用。
@@ -103,8 +111,10 @@ const stableStringify = (value: unknown): string => {
   const keys = Object.keys(record).sort();
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`).join(',')}}`;
 };
+/** 推理超限时最多注入几次纠正提示并重试 */
+const MAX_REASONING_RETRIES = 2;
 const REASONING_CORRECTION_PROMPT =
-  '你刚才在 reasoning 中起草了完整实现并触及预算。停止在思考中展开完整代码或文件内容；根据任务需要继续：需要工具时调用合适的工具，不需要工具时直接给出结果或执行下一步。';
+  '你刚才在 reasoning 中起草了完整实现并触及预算。立即停止在思考里展开代码或文件内容：需要产出文件就立刻调用相应工具（把完整内容放进工具参数，例如 write_file / apply_patch / plugin_write / save_file），需要命令就调用 run_command；不要在思考中继续书写正文。';
 
 /**
  * 执行单次 Run；工具失败会作为 tool 消息回填，让模型自行调整。
@@ -210,7 +220,7 @@ export class AgentLoop {
 
       if (result.reasoningLimit) {
         // 最后一步无法再重试（步数已用尽），直接以推理超限失败，避免落到 RUN_MAX_STEPS
-        if (!isFinalStep && reasoningRetries < 1) {
+        if (!isFinalStep && reasoningRetries < MAX_REASONING_RETRIES) {
           reasoningRetries += 1;
           // 被中断的尝试只有 reasoning 增量，必须标记掉，避免重试后出现两个思考块
           this.emit('message.superseded', {
@@ -655,6 +665,10 @@ export class AgentLoop {
     if (!gateway || !gateway.has(tool.permission)) {
       return { code: 'TOOL_PERMISSION_DENIED', message: `缺少工具权限：${tool.permission}` };
     }
+
+    // 审批前的动态门禁：命中即直接拒绝，不打扰用户走审批
+    const preDenied = this.options.preAuthorize?.(call, tool);
+    if (preDenied) return preDenied;
 
     if (tool.requiresApproval) {
       if (this.options.autoApprove && (await this.options.autoApprove(call, tool))) {

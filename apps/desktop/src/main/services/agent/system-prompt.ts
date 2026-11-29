@@ -33,10 +33,10 @@ const PREVIEW_RULES =
   '可预览页面：用户只要求预览/渲染 HTML 时，直接在回复中输出 ```iframe 完整 HTML```，不要调用 save_file；明确要求保存/下载文件时才使用文件工具。';
 
 const NO_WORKSPACE_BUILD_PROMPT =
-  '无工作区：需要保存独立文件时用 save_file/save_*；只预览 HTML 时输出 iframe，不要调用文件工具；不要先调 list_dir 或因缺少工作区停下；确需读取/执行本地路径时请用户选择工作区或给出绝对路径，不假设 Desktop。';
+  '无工作区：本地文件/目录/命令工具不可用（调用返回 TOOL_WORKSPACE_REQUIRED），别试；保存文件用 save_file/save_*，开发插件用 plugin_write，只预览 HTML 输出 iframe；确需本地路径请用户选工作区或给绝对路径，不假设 Desktop。';
 
 const NO_WORKSPACE_PLAN_PROMPT =
-  '无工作区：Plan 只读，不能写文件或执行命令；请用户选择工作区或切换到 Build；确需读取本地路径时让用户给出绝对路径，不假设 Desktop。';
+  '无工作区：Plan 只读且无本地工作区，本地文件工具会返回 TOOL_WORKSPACE_REQUIRED，别试；请用户选工作区或切到 Build；确需本地路径让用户给绝对路径，不假设 Desktop。';
 
 const IMAGE_RULES = '图像：多个生图模型未指定时，ask_user 选择。';
 

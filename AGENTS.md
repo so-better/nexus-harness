@@ -605,7 +605,7 @@ interface ProviderCapabilities {
 - **反幻觉**：不得编造数据、事实、引用、链接、文件名、命令或 API；信息只能来自用户、工具返回或可靠常识，不确定时明确说明。
 - **工具诚实**：没有实际调用工具时不得声称已调用或已执行；工具失败时如实说明，不编造结果。
 - **产物与预览**：明确要求保存/下载的文件与长代码通过文件工具生成；只要求预览/渲染 HTML 时直接输出 ```iframe 完整 HTML```，不调用文件工具。iframe 使用 sandbox，不授予宿主同源权限；文件卡片仍只提供另存为，不内联预览。reasoning 只写计划与验证，禁止在思考中起草完整代码块或整份文件。
-- **reasoning 预算**：默认 12,000 字符；仅在本步尚未产生正文和工具调用时触发，宿主中断、标记当前消息 superseded、注入一次纠正提示并重试；再次超限则 Run 失败并提示用户。
+- **reasoning 预算**：默认 16,000 字符；仅在本步尚未产生正文和工具调用时触发，宿主中断、标记当前消息 superseded、注入纠正提示并重试（最多两次）；仍超限则 Run 失败并提示用户。
 - **链接真实性**：只使用用户提供或工具返回的链接，不自行构造或猜测 URL。
 - **文件生成自检**：生成或修改文件前核对需求，内容必须基于用户资料或已读取的原文；数据不全时先说明缺口，不用占位符凑数。
 - **命令自检**：执行前确认平台、路径与参数；失败时依据真实错误调整，不假装成功。
@@ -823,8 +823,8 @@ metadata:
 调用方式：
 
 - **检索**：Agent 调用 `search_skills(query)`，返回最多 8 条元信息，按名称、标签、描述加权排序；ASCII 标签按整词匹配。
-- **读取**：Agent 调用 `read_skill(name)` 读取完整正文，写入 `skill.activated` 事件；同一上下文重复读取返回“已激活”，不重复注入；上下文压缩或新 Run 后可按需重新读取。
-- **显式调用**：输入 `/skill-name` 时绕过检索，直接读取并激活；显式调用优先于自动选择。
+- **读取**：Agent 调用 `read_skill(name)` 读取完整正文，写入 `skill.activated` 事件（`trigger: search`）；同一上下文重复读取返回“已激活”，不重复注入；上下文压缩或新 Run 后可按需重新读取。
+- **显式调用**：输入 `/skill-name` 时绕过检索，直接读取并激活（`skill.activated` 的 `trigger: explicit`）；显式调用优先于自动选择。
 - Agent 在专业任务前应先检索技能；简单常识问题不必检索。
 - 同时激活数量设上限，用户可随时移除已激活技能。
 
@@ -1099,7 +1099,7 @@ export function activate(ctx) {
 - 安装：扩展页提供“导入插件文件夹”，选择包含 `plugin.json` 的目录，校验 manifest 与入口后复制到 `<userData>/plugins/<id>`；也可手动放置目录。不需要 `npm install`，也不需要用户执行构建命令。
 - 宿主启动或目录变化时自动发现；导入后默认禁用，在扩展页确认权限并启用后激活。
 - 调试：渲染进程插件使用 DevTools；主进程日志写入 `<userData>/logs`；目录变更触发热重载。
-- AI 开发新插件前先读取 `plugin-development` Skill；未读取时宿主拒绝 `plugin_write`。新插件按 Skill 契约设计，不默认复制内置插件，只有用户明确要求定制内置插件时才使用 `fromPluginId`。插件图片等二进制资源先用 `generate_image` / `save_file` 输出，再通过 `plugin_write.assets` 写入 `assets/`。
+- AI 开发新插件前先读取 `plugin-development` Skill；未读取时宿主在审批前直接拒绝 `plugin_write`（记为 `PLUGIN_DEVELOPMENT_SKILL_REQUIRED`，不弹出审批）。新插件按 Skill 契约设计，不默认复制内置插件，只有用户明确要求定制内置插件时才使用 `fromPluginId`。插件图片等二进制资源先用 `generate_image` / `save_file` 输出，再通过 `plugin_write.assets` 写入 `assets/`。
 - 分发：压缩插件目录，用户解压到 `<userData>/plugins` 即可；在线市场与自动下载后续再设计。
 
 ### 4.6 持久化与事件 Schema

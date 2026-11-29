@@ -1508,7 +1508,7 @@ ${assistant.slice(0, 3_000)}`;
               runId,
               seq: 1,
               type: 'skill.activated',
-              payload: { skillId: skill.id, trigger: 'explicit' }
+              payload: { skillId: skill.id, trigger: 'search' }
             })
           );
           return { ok: true, output: skill.content };
@@ -2676,6 +2676,15 @@ ${assistant.slice(0, 3_000)}`;
           executeTool: childExecute,
           prepareContext: (messages) => childContext.prepare(messages, childTools),
           eventBus: childBus,
+          preAuthorize: (call) => {
+            if (call.name === 'plugin_write' && !activatedSkills.has('plugin-development')) {
+              return {
+                code: 'PLUGIN_DEVELOPMENT_SKILL_REQUIRED',
+                message: '创建或修改插件前必须先调用 read_skill 读取 plugin-development Skill'
+              };
+            }
+            return undefined;
+          },
           ...(agent === 'general' && hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
           ...(agent === 'general' && hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
           ...(hooks.signal ? { signal: hooks.signal } : {}),
@@ -3043,6 +3052,15 @@ ${assistant.slice(0, 3_000)}`;
               executeTool: childExecute,
               prepareContext: (messages) => childContext.prepare(messages, childTools),
               eventBus: childBus,
+              preAuthorize: (call) => {
+                if (call.name === 'plugin_write' && !activatedSkills.has('plugin-development')) {
+                  return {
+                    code: 'PLUGIN_DEVELOPMENT_SKILL_REQUIRED',
+                    message: '创建或修改插件前必须先调用 read_skill 读取 plugin-development Skill'
+                  };
+                }
+                return undefined;
+              },
               ...(agent === 'general' && hooks.approveTool
                 ? { approveTool: hooks.approveTool }
                 : {}),
@@ -3225,6 +3243,16 @@ ${assistant.slice(0, 3_000)}`;
         prepareContext: (messages, actualInputTokens) =>
           context.prepare(messages, toolSchemas, actualInputTokens),
         sanitizeToolInput: (call) => sanitizeImageConfigInput(call.name, call.arguments),
+        // 未读插件开发 Skill 时前置于审批拒绝 plugin_write，避免先审批再失败
+        preAuthorize: (call) => {
+          if (call.name === 'plugin_write' && !activatedSkills.has('plugin-development')) {
+            return {
+              code: 'PLUGIN_DEVELOPMENT_SKILL_REQUIRED',
+              message: '创建或修改插件前必须先调用 read_skill 读取 plugin-development Skill'
+            };
+          }
+          return undefined;
+        },
         ...(hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
         ...(hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
         eventBus,

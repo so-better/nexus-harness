@@ -551,12 +551,13 @@ describe('AgentLoop', () => {
     );
   });
 
-  it('fails when the model keeps drafting in reasoning after one correction', async () => {
+  it('fails when the model keeps drafting in reasoning after two corrections', async () => {
     const { bus, events } = createCollector();
     const loop = new AgentLoop({
       provider: new MockProvider([
         { reasoning: 'x'.repeat(5_000), finishReason: 'stop' },
-        { reasoning: 'y'.repeat(5_000), finishReason: 'stop' }
+        { reasoning: 'y'.repeat(5_000), finishReason: 'stop' },
+        { reasoning: 'z'.repeat(5_000), finishReason: 'stop' }
       ]),
       model: 'mock-model',
       sessionId: 'session-1',
@@ -573,6 +574,34 @@ describe('AgentLoop', () => {
       error: { code: 'AGENT_REASONING_LIMIT' }
     });
     expect(events.some((event) => event.type === 'run.completed')).toBe(false);
+  });
+
+  it('denies a tool via preAuthorize before requesting approval', async () => {
+    const { bus, events } = createCollector();
+    const approveTool = vi.fn().mockResolvedValue(true);
+    const provider = new MockProvider([
+      { toolCalls: [{ id: 'call-1', name: 'write_file', arguments: {} }], finishReason: 'tool_calls' }
+    ]);
+    const loop = new AgentLoop({
+      provider,
+      model: 'mock-model',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: '写文件' }],
+      tools: [writeTool],
+      permissionGateway: new PermissionGateway(['write']),
+      approveTool,
+      preAuthorize: (call) =>
+        call.name === 'write_file' ? { code: 'SKILL_REQUIRED', message: '先读技能' } : undefined,
+      executeTool: async () => ({ ok: true, output: 'ok' }),
+      eventBus: bus
+    });
+
+    await loop.run();
+
+    expect(approveTool).not.toHaveBeenCalled();
+    expect(events.some((event) => event.type === 'approval.requested')).toBe(false);
+    const failure = events.find((event) => event.type === 'tool.failed');
+    expect(failure?.payload).toMatchObject({ error: { code: 'SKILL_REQUIRED' } });
   });
 
   it('fails instead of silently ending when the model only emits reasoning', async () => {
