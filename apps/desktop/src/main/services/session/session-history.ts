@@ -77,6 +77,24 @@ export class SessionHistoryService {
         .filter((event) => event.type === 'message.superseded')
         .map((event) => (event.payload as EventPayloadMap['message.superseded']).messageId)
     );
+    // 编辑过的消息以 message.edited 的最新内容为准
+    const editedContent = new Map<
+      string,
+      {
+        content: string;
+        references?: EventPayloadMap['message.edited']['references'];
+        attachments?: EventPayloadMap['message.edited']['attachments'];
+      }
+    >();
+    for (const event of allEvents) {
+      if (event.type !== 'message.edited') continue;
+      const payload = event.payload as EventPayloadMap['message.edited'];
+      editedContent.set(payload.messageId, {
+        content: payload.content,
+        ...(payload.references ? { references: payload.references } : {}),
+        ...(payload.attachments ? { attachments: payload.attachments } : {})
+      });
+    }
     let boundary = allEvents.length;
     if (beforeMessageId) {
       const found = allEvents.findIndex(
@@ -136,13 +154,15 @@ export class SessionHistoryService {
           continue;
         }
         if (payload.role === 'user') {
+          const edit = editedContent.get(payload.messageId);
+          const content = edit?.content ?? payload.content;
+          const references = edit?.references ?? payload.references;
+          const attachments = edit?.attachments ?? payload.attachments;
           const images = await loadHistoryImages(payload.images);
           messages.push({
             role: 'user',
-            content: `${appendFileReferences(payload.content, payload.references)}${payload.attachments?.length ? `\n\n${payload.attachments.map((item) => `[附件] ${item.name}`).join('\n')}` : ''}`,
-            ...(payload.attachments?.length
-              ? { attachmentIds: payload.attachments.map((item) => item.id) }
-              : {}),
+            content: `${appendFileReferences(content, references)}${attachments?.length ? `\n\n${attachments.map((item) => `[附件] ${item.name}`).join('\n')}` : ''}`,
+            ...(attachments?.length ? { attachmentIds: attachments.map((item) => item.id) } : {}),
             ...(images.length ? { images } : {})
           });
           lastAssistant = undefined;

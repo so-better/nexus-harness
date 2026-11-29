@@ -2,7 +2,8 @@
  * 检查点：写入前保存文件快照，支持按文件恢复。
  */
 
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { getAppDataPaths } from '../storage/paths';
@@ -37,7 +38,34 @@ export interface CheckpointDiff {
   binary: boolean;
 }
 
+export interface CreateWorkspaceSnapshotInput {
+  sessionId: string;
+  runId?: string;
+  rootPath: string;
+  label?: string;
+}
+
 const MAX_DIFF_BYTES = 1_000_000;
+
+/** 工作区快照跳过的依赖/构建产物目录。 */
+const SNAPSHOT_SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'out',
+  'build',
+  'coverage',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  'target',
+  '__pycache__',
+  '.pytest_cache'
+]);
+const SNAPSHOT_MAX_FILE_BYTES = 5 * 1024 * 1024;
+const SNAPSHOT_MAX_FILES = 5_000;
 
 const readText = async (
   path: string
@@ -143,6 +171,55 @@ export class CheckpointService {
     const entry = entries[0];
     if (!entry) throw new Error('CHECKPOINT_EMPTY');
     return entry.path;
+  }
+
+  /**
+   * 快照整个工作区（用于命令/脚本执行前，无法预知会改哪些文件）。
+   * 使用写时复制（FICLONE）克隆：APFS/Linux reflink 上近乎零成本、不占额外空间，
+   * 不支持的文件系统自动回退为普通复制。跳过依赖与构建产物目录；单个文件过大
+   * 或总数超限时跳过，避免在非写时复制文件系统上失控。
+   */
+  async createWorkspaceSnapshot(input: CreateWorkspaceSnapshotInput): Promise<{
+    checkpointId: string;
+    files: number;
+  }> {
+    const checkpointId = randomUUID();
+    const directory = this.directory(input.sessionId, checkpointId);
+    const filesDir = join(directory, 'files');
+    await mkdir(filesDir, { recursive: true });
+
+    const entries: CheckpointEntry[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      if (entries.length >= SNAPSHOT_MAX_FILES) return;
+      let items;
+      try {
+        items = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const item of items) {
+        if (entries.length >= SNAPSHOT_MAX_FILES) return;
+        const full = join(dir, item.name);
+        if (item.isSymbolicLink()) continue;
+        if (item.isDirectory()) {
+          if (SNAPSHOT_SKIP_DIRS.has(item.name)) continue;
+          await walk(full);
+          continue;
+        }
+        if (!item.isFile()) continue;
+        try {
+          if ((await stat(full)).size > SNAPSHOT_MAX_FILE_BYTES) continue;
+          const stored = encodePath(full);
+          await copyFile(full, join(filesDir, stored), constants.COPYFILE_FICLONE);
+          entries.push({ root: input.rootPath, path: full, stored, existed: true });
+        } catch {
+          // 单个文件读取/复制失败时跳过，不影响其余快照
+        }
+      }
+    };
+    await walk(input.rootPath);
+    await writeFile(join(directory, 'meta.json'), `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
+    return { checkpointId, files: entries.length };
   }
 
   /**

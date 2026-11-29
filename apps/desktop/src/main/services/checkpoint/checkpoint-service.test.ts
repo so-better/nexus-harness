@@ -2,7 +2,7 @@
  * 检查点测试：快照与恢复。
  */
 
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -75,5 +75,25 @@ describe('CheckpointService', () => {
 
     await checkpoints.restore('session-1', checkpoint.checkpointId);
     await expect(readFile(file, 'utf8').catch(() => 'missing')).resolves.toBe('missing');
+  });
+
+  it('snapshots and restores the whole workspace', async () => {
+    await mkdir(join(workspace, 'src'), { recursive: true });
+    await writeFile(join(workspace, 'a.txt'), 'A0', 'utf8');
+    await writeFile(join(workspace, 'src', 'b.txt'), 'B0', 'utf8');
+
+    const snapshot = await checkpoints.createWorkspaceSnapshot({
+      sessionId: 'session-1',
+      rootPath: workspace
+    });
+    expect(snapshot.files).toBe(2);
+
+    // 命令改写 a、删除 b
+    await writeFile(join(workspace, 'a.txt'), 'A1', 'utf8');
+    await rm(join(workspace, 'src', 'b.txt'));
+
+    await checkpoints.restore('session-1', snapshot.checkpointId);
+    await expect(readFile(join(workspace, 'a.txt'), 'utf8')).resolves.toBe('A0');
+    await expect(readFile(join(workspace, 'src', 'b.txt'), 'utf8')).resolves.toBe('B0');
   });
 });

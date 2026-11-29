@@ -1021,7 +1021,8 @@ ${assistant.slice(0, 3_000)}`;
             model,
             inputTokens: usage.inputTokens,
             outputTokens: usage.outputTokens,
-            ...(usage.cost === undefined ? {} : { cost: usage.cost })
+            ...(usage.cost === undefined ? {} : { cost: usage.cost }),
+            auxiliary: true
           }
         })
       );
@@ -2056,7 +2057,40 @@ ${assistant.slice(0, 3_000)}`;
           }
         }
 
+        /**
+         * 命令/脚本执行前对整个工作区建立快照检查点：无法预知命令会改写哪些文件。
+         */
+        const snapshotWorkspaceBeforeCommand = async (label: string): Promise<void> => {
+          if (!toolset || !checkpointRoot) return;
+          try {
+            const snapshot = await checkpoints.createWorkspaceSnapshot({
+              sessionId: input.sessionId,
+              runId,
+              rootPath: checkpointRoot,
+              label
+            });
+            eventBus.publish(
+              createNexusEvent({
+                sessionId: input.sessionId,
+                runId,
+                seq: 1,
+                type: 'checkpoint.created',
+                payload: {
+                  checkpointId: snapshot.checkpointId,
+                  label,
+                  path: checkpointRoot,
+                  existed: true,
+                  ...(call.id ? { toolCallId: call.id } : {})
+                }
+              })
+            );
+          } catch {
+            // 快照失败不阻塞命令执行
+          }
+        };
+
         if (call.name === 'run_python') {
+          await snapshotWorkspaceBeforeCommand('run_python');
           // 闭包内需要稳定的工具集引用；此处已通过上方工作区校验
           const localToolset = toolset;
           // 子代理不触发安装，缺失时由主 Agent 安装一次后复用
@@ -2109,6 +2143,7 @@ ${assistant.slice(0, 3_000)}`;
             };
           }
           try {
+            await snapshotWorkspaceBeforeCommand('run_command');
             const cwd = await toolset.resolvePath(parsed.data.cwd ?? '.');
             const { terminalService } = await import('../terminal/terminal-service');
             const detached = parsed.data.detach === true;
@@ -2280,7 +2315,8 @@ ${assistant.slice(0, 3_000)}`;
           hasWorkspace: input.rootPaths.length > 0
         })
       };
-      const shouldAddUserMessage = !input.regenerateMessageId;
+      // 编辑消息时保留原用户消息（由 message.edited 就地更新），不再追加新的用户消息
+      const shouldAddUserMessage = !input.regenerateMessageId && !input.editMessageId;
       const loadedImages = input.imagePaths?.length
         ? await loadImages(input.imagePaths, input.rootPaths)
         : [];

@@ -58,7 +58,8 @@ export interface AgentLoopOptions {
   maxSteps?: number;
   maxTokens?: number;
   /**
-   * 达到最大步数的那一步注入的指令；注入后该步不再提供工具，强制模型产出结论。
+   * 达到最大步数的那一步追加的收尾指令；追加后该步不再提供工具，强制模型产出结论。
+   * 指令追加到最后一条 user/tool 消息末尾（非 system），避免破坏 prompt cache。
    * 用于子代理：避免踩到步数上限就直接失败、丢弃已收集的信息。
    */
   finalStepInstruction?: string;
@@ -167,12 +168,14 @@ export class AgentLoop {
         };
       }
 
-      // 最后一步：注入收尾指令并撤下工具，强制模型产出结论而不是被硬中断
+      // 最后一步：追加收尾指令并撤下工具，强制模型产出结论而不是被硬中断。
+      // 追加到最后一条 user/tool 消息文本末尾（非 system），避免 provider 把
+      // 中途 system 消息提升到顶层前缀而破坏 prompt cache 与位置强调。
       const finalInstruction = this.options.finalStepInstruction;
       const isFinalStep = Boolean(finalInstruction) && step === maxSteps;
       if (isFinalStep && !this.finalStepApplied && finalInstruction) {
         this.finalStepApplied = true;
-        this.messages.push({ role: 'system', content: finalInstruction });
+        this.appendFinalInstruction(finalInstruction);
       }
 
       try {
@@ -346,10 +349,34 @@ export class AgentLoop {
       }
 
       if (this.options.signal?.aborted) {
+        // 用户停止：保留已生成内容并标记未完成，供界面展示与重新生成定位边界
+        if (
+          result.text ||
+          result.reasoning ||
+          result.reasoningBlocks.length ||
+          result.toolCalls.length
+        ) {
+          this.messages.push({
+            role: 'assistant',
+            content: result.text,
+            ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+            ...(result.reasoningBlocks.length ? { reasoningBlocks: result.reasoningBlocks } : {}),
+            ...(result.toolCalls.length ? { toolCalls: result.toolCalls } : {})
+          });
+          this.emit('message.completed', {
+            messageId: assistantMessageId,
+            role: 'assistant',
+            content: result.text,
+            ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+            ...(result.reasoningBlocks.length ? { reasoningBlocks: result.reasoningBlocks } : {}),
+            durationMs: stepDurationMs,
+            partial: true
+          });
+        }
         this.emit('run.cancelled', { reason: 'aborted' });
         return {
           messages: this.messages,
-          steps: step,
+          steps: step - 1,
           toolCalls: this.toolCallCount,
           finishReason: 'aborted'
         };
@@ -392,7 +419,8 @@ export class AgentLoop {
         ...(prepared.usage.cacheReadTokens === undefined
           ? {}
           : { cacheReadTokens: prepared.usage.cacheReadTokens }),
-        ...(prepared.usage.cost === undefined ? {} : { cost: prepared.usage.cost })
+        ...(prepared.usage.cost === undefined ? {} : { cost: prepared.usage.cost }),
+        auxiliary: true
       });
     }
 
@@ -409,6 +437,18 @@ export class AgentLoop {
 
     this.messages = prepared.messages;
     this.lastBreakdown = prepared.breakdown;
+  }
+
+  /**
+   * 把收尾指令追加到最后一条 user/tool 消息末尾；没有合适的消息时新增一条 user 消息。
+   */
+  private appendFinalInstruction(instruction: string): void {
+    const last = this.messages[this.messages.length - 1];
+    if (last && (last.role === 'user' || last.role === 'tool')) {
+      last.content = `${last.content}\n\n${instruction}`;
+      return;
+    }
+    this.messages.push({ role: 'user', content: instruction });
   }
 
   /**

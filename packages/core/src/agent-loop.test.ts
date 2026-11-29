@@ -684,9 +684,12 @@ describe('AgentLoop', () => {
     expect(requests[0]?.tools).toHaveLength(1);
     // 最后一步撤下工具，迫使模型直接产出结论
     expect(requests[1]?.tools).toBeUndefined();
-    expect(requests[1]?.messages).toEqual(
-      expect.arrayContaining([{ role: 'system', content: '请立即总结' }])
-    );
+    // 收尾指令追加到最后一条消息末尾（非 system），避免破坏 prompt cache
+    const finalMessages = requests[1]?.messages ?? [];
+    expect(finalMessages.some((message) => message.content.includes('请立即总结'))).toBe(true);
+    expect(
+      finalMessages.some((message) => message.role === 'system' && message.content === '请立即总结')
+    ).toBe(false);
     expect(events.some((event) => event.type === 'run.failed')).toBe(false);
     expect(events.some((event) => event.type === 'run.completed')).toBe(true);
   });

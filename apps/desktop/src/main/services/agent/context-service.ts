@@ -86,7 +86,8 @@ export class AgentContextService {
 
   /**
    * 用真实 usage 校准字符估算：真实输入明显高于估算时抬高系数，避免压得太晚导致超窗。
-   * 系数做指数滑动平均并限制在 0.5–4，防止单次异常 usage 把估算带偏。
+   * 系数做指数滑动平均并限制在 0.5–8。上限放宽到 8 是为了覆盖按字符估算不到的输入
+   * （尤其是图片这类视觉内容），依赖真实 usage 把实际占用反映到预算判断里。
    */
   private calibrate(actualInputTokens: number | undefined): void {
     if (
@@ -99,7 +100,7 @@ export class AgentContextService {
     }
     const ratio = actualInputTokens / this.lastSentEstimate;
     if (!Number.isFinite(ratio) || ratio <= 0) return;
-    const clamped = Math.min(4, Math.max(0.5, ratio));
+    const clamped = Math.min(8, Math.max(0.5, ratio));
     this.calibration = this.calibration * 0.5 + clamped * 0.5;
   }
 

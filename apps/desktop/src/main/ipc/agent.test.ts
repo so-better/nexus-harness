@@ -229,6 +229,51 @@ describe('agent IPC', () => {
     expect(types.indexOf('run.started')).toBeGreaterThan(types.lastIndexOf('message.superseded'));
   });
 
+  it('edits a user message in place without superseding it', async () => {
+    state.events = [
+      {
+        id: 'event-user',
+        sessionId: 'session-1',
+        seq: 1,
+        type: 'message.completed',
+        version: 1,
+        ts: 1,
+        payload: { messageId: 'user-1', role: 'user', content: 'old' }
+      },
+      {
+        id: 'event-assistant',
+        sessionId: 'session-1',
+        runId: 'old-run',
+        seq: 2,
+        type: 'message.completed',
+        version: 1,
+        ts: 2,
+        payload: { messageId: 'assistant-1', role: 'assistant', content: 'old answer' }
+      }
+    ];
+    const sender = createSender();
+    const handler = state.handlers.get(IPC_CHANNELS.agentRun);
+    if (!handler) throw new Error('agent:run handler not registered');
+
+    const result = (await handler(
+      { sender },
+      { ...input, prompt: 'new question', editMessageId: 'user-1' }
+    )) as { ok: boolean };
+    expect(result.ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const edited = state.sent
+      .filter((item) => (item.payload as { type?: string }).type === 'message.edited')
+      .map((item) => (item.payload as { payload: { messageId: string; content: string } }).payload);
+    expect(edited).toEqual([{ messageId: 'user-1', content: 'new question' }]);
+
+    const superseded = state.sent
+      .filter((item) => (item.payload as { type?: string }).type === 'message.superseded')
+      .map((item) => (item.payload as { payload: { messageId: string } }).payload.messageId);
+    expect(superseded).toEqual(['assistant-1']);
+    expect(superseded).not.toContain('user-1');
+  });
+
   it('resolves approvals only for the owning window', async () => {
     const handler = state.handlers.get(IPC_CHANNELS.approvalResolve);
     if (!handler) throw new Error('approval:resolve handler not registered');

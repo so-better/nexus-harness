@@ -388,6 +388,7 @@ export const projectEvents = (
         if (payload.durationMs !== undefined) existing.durationMs = payload.durationMs;
         existing.contentChars = [...payload.content].length;
         if (payload.error) existing.error = true;
+        if (payload.partial) existing.partial = true;
         existing.streaming = false;
         finishSegments(existing);
         const timeline = ensureTimeline(existing);
@@ -443,6 +444,7 @@ export const projectEvents = (
           ...(payload.durationMs === undefined ? {} : { durationMs: payload.durationMs }),
           contentChars: [...payload.content].length,
           ...(payload.error ? { error: true } : {}),
+          ...(payload.partial ? { partial: true } : {}),
           toolCalls: [],
           createdAt: event.ts,
           streaming: false,
@@ -466,6 +468,18 @@ export const projectEvents = (
       if (message) {
         message.superseded = true;
         if (lastAssistant === message) lastAssistant = undefined;
+      }
+      continue;
+    }
+
+    if (event.type === 'message.edited') {
+      const payload = event.payload as EventPayloadMap['message.edited'];
+      const message = messages.find((item) => item.id === payload.messageId);
+      if (message) {
+        message.content = payload.content;
+        message.contentChars = [...payload.content].length;
+        if (payload.references) message.references = payload.references;
+        if (payload.attachments) message.attachments = payload.attachments;
       }
       continue;
     }
@@ -693,7 +707,7 @@ export const projectEvents = (
           pendingModel.set(payload.messageId, payload.model);
           pendingProvider.set(payload.messageId, payload.provider);
         }
-      } else {
+      } else if (!payload.auxiliary) {
         const target = [...messages]
           .reverse()
           .find(

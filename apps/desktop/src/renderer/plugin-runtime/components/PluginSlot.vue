@@ -87,6 +87,7 @@ const contextSignature = (): string => {
     context.approvalId ?? '',
     context.fileId ?? '',
     context.model ?? '',
+    context.provider ?? '',
     context.durationMs ?? '',
     context.contentChars ?? '',
     usage

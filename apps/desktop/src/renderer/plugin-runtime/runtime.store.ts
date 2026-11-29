@@ -235,6 +235,8 @@ export const usePluginRuntimeStore = defineStore('plugin-runtime', () => {
   const openedView = ref<PluginView | null>(null);
   /** 主区（右侧整页）插件视图：由导航栏选择触发，与弹窗式 openedView 区分 */
   const mainView = ref<PluginView | null>(null);
+  /** 当前主区展示的插件视图引用，供插件列表变化后恢复打开 */
+  let lastMainViewRef: { pluginId: string; viewId: string } | null = null;
   /** 插件侧栏导航入口：来自启用且具备 ui.panel 的插件的 navigation 贡献 */
   const navigationEntries = computed(() =>
     plugins.value
@@ -678,7 +680,14 @@ export const usePluginRuntimeStore = defineStore('plugin-runtime', () => {
           }
         }
       };
-      await withTimeout(Promise.resolve(module.activate(ctx)), '插件激活超时');
+      // activate 可返回清理函数（见 plugin-development Skill）；纳入 disposables，停用时释放
+      const activateResult: unknown = await withTimeout(
+        Promise.resolve(module.activate(ctx) as unknown),
+        '插件激活超时'
+      );
+      if (typeof activateResult === 'function') {
+        currentDisposable.disposables.push(activateResult as () => void);
+      }
       active.set(plugin.id, currentDisposable);
       reportPluginError(plugin.id, '').catch(() => undefined);
       plugins.value = plugins.value.map((item) => {
@@ -759,6 +768,24 @@ export const usePluginRuntimeStore = defineStore('plugin-runtime', () => {
       setSelectedStartup(null).catch(() => undefined);
     }
     bump();
+    // 恢复打开中的插件主视图，避免刷新/开关插件后主区变空白
+    const target = lastMainViewRef;
+    if (
+      target &&
+      plugins.value.some(
+        (plugin) =>
+          plugin.id === target.pluginId &&
+          plugin.enabled &&
+          plugin.contributes.views.some((view) => view.id === target.viewId)
+      )
+    ) {
+      activateForView(target.viewId)
+        .then(() => {
+          const view = views.value.get(`${target.pluginId}:${target.viewId}`);
+          if (view) mainView.value = view;
+        })
+        .catch(() => undefined);
+    }
   };
 
   const activateStatusbar = async (): Promise<void> => {
@@ -1140,9 +1167,11 @@ export const usePluginRuntimeStore = defineStore('plugin-runtime', () => {
         view = views.value.get(`${pluginId}:${viewId}`);
       }
       if (!view) throw new Error(`未声明的视图：${viewId}`);
+      lastMainViewRef = { pluginId, viewId };
       mainView.value = view;
     },
     closeMainView: () => {
+      lastMainViewRef = null;
       mainView.value = null;
     },
     version,

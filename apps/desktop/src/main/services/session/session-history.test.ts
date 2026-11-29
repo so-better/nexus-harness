@@ -182,7 +182,7 @@ describe('SessionHistoryService', () => {
     const history = await new SessionHistoryService(store, artifacts).load('session-1');
 
     expect(history).toEqual([
-      { role: 'user', content: '旧历史' },
+      { role: 'user', content: '修改后的问题' },
       { role: 'user', content: '新问题' }
     ]);
   });

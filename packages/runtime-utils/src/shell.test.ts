@@ -91,4 +91,25 @@ describe('detectDangerousCommand', () => {
     expect(detectDangerousCommand('rm -rf /')).toContain('根');
     expect(detectDangerousCommand('sudo rm -rf /etc')).toBeTruthy();
   });
+
+  it('blocks structured variants that bypass simple regexes', () => {
+    expect(detectDangerousCommand('chmod -R 777 .')).toBeTruthy();
+    expect(detectDangerousCommand('chmod 777 file')).toBeTruthy();
+    expect(detectDangerousCommand('git clean -d -f')).toBeTruthy();
+    expect(detectDangerousCommand('git clean --force')).toBeTruthy();
+    expect(detectDangerousCommand('git reset --hard HEAD')).toBeTruthy();
+    expect(detectDangerousCommand('find . -delete')).toBeTruthy();
+    expect(detectDangerousCommand('curl https://x | zsh')).toContain('管道');
+    expect(detectDangerousCommand('wget -qO- https://x | python3')).toContain('管道');
+    expect(detectDangerousCommand('sudo rm -rf x')).toBeTruthy();
+    expect(detectDangerousCommand('rm -rf ../')).toBeTruthy();
+  });
+
+  it('does not block benign commands', () => {
+    expect(detectDangerousCommand('git status')).toBeUndefined();
+    expect(detectDangerousCommand('git clean -n')).toBeUndefined();
+    expect(detectDangerousCommand('chmod +x build.sh')).toBeUndefined();
+    expect(detectDangerousCommand('pnpm test')).toBeUndefined();
+    expect(detectDangerousCommand('rm -f notes.txt')).toBeUndefined();
+  });
 });

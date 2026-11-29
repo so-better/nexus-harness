@@ -103,6 +103,20 @@ export class EventStore {
              VALUES (?, ?, ?, ?, ?)`
           )
           .run(event.sessionId, payload.messageId, payload.role, payload.content, event.ts);
+      } else if (event.type === 'message.superseded') {
+        const payload = event.payload as { messageId?: unknown };
+        if (typeof payload.messageId === 'string') {
+          this.db
+            .prepare('DELETE FROM session_message_search WHERE message_id = ?')
+            .run(payload.messageId);
+        }
+      } else if (event.type === 'message.edited') {
+        const payload = event.payload as { messageId?: unknown; content?: unknown };
+        if (typeof payload.messageId === 'string' && typeof payload.content === 'string') {
+          this.db
+            .prepare('UPDATE session_message_search SET content = ?, ts = ? WHERE message_id = ?')
+            .run(payload.content, event.ts, payload.messageId);
+        }
       } else if (event.type === 'session.removed') {
         this.db
           .prepare('DELETE FROM session_message_search WHERE session_id = ?')

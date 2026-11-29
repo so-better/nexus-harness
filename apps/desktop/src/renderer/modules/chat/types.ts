@@ -99,6 +99,8 @@ export interface ChatMessageView {
   createdAt: number;
   streaming?: boolean;
   superseded?: boolean;
+  /** 用户停止回复时保留的未完成消息 */
+  partial?: boolean;
   hidden?: boolean;
   /** 上下文压缩提示，使用系统消息样式 */
   compactionNotice?: boolean;

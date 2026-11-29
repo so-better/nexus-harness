@@ -105,6 +105,8 @@ export const eventPayloadSchemas = {
     /** 本条助手消息的生成耗时（毫秒）；用于消息尾部的耗时展示 */
     durationMs: z.number().nonnegative().optional(),
     error: z.boolean().optional(),
+    /** 用户停止回复时保留的未完成消息；内容可能被截断 */
+    partial: z.boolean().optional(),
     images: z.array(z.object({ path: z.string(), mime: z.string() })).optional(),
     references: z.array(messageFileReferenceSchema).max(64).optional(),
     attachments: z.array(messageAttachmentSchema).max(8).optional()
@@ -246,7 +248,9 @@ export const eventPayloadSchemas = {
     /** 上下文构成估算：系统提示、工具 schema 与历史消息 token 占比（仅展示） */
     systemTokens: z.number().nonnegative().optional(),
     toolsTokens: z.number().nonnegative().optional(),
-    historyTokens: z.number().nonnegative().optional()
+    historyTokens: z.number().nonnegative().optional(),
+    /** 辅助调用（会话标题、上下文摘要、记忆抽取）的用量；只计入会话总量，不归属某条消息 */
+    auxiliary: z.boolean().optional()
   }),
   'file.created': z.object({
     fileId: z.string(),

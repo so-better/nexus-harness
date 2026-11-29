@@ -16,7 +16,11 @@ const root = ref<HTMLElement>();
 let cleanup: (() => void) | undefined;
 
 const clear = (): void => {
-  cleanup?.();
+  try {
+    cleanup?.();
+  } catch (reason) {
+    console.error('插件视图清理失败', reason);
+  }
   cleanup = undefined;
   if (root.value) root.value.innerHTML = '';
 };

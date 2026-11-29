@@ -20,7 +20,11 @@ let cleanup: (() => void) | undefined;
  * 清理上一份皮肤实现，切换皮肤或插件停用时必须释放动画、监听器与 DOM。
  */
 const unmountSkin = (): void => {
-  cleanup?.();
+  try {
+    cleanup?.();
+  } catch (reason) {
+    console.error('插件皮肤清理失败', reason);
+  }
   cleanup = undefined;
   shadowRoot?.replaceChildren();
 };

@@ -665,7 +665,7 @@ interface ProviderCapabilities {
 | `cache_clear` / `backup_export` / `backup_import` / `general_settings_update` | write | 是 |
 | `image_config_save` / `image_config_toggle` / `image_config_delete` | write | 是 |
 
-`checkpoint` 不是 Agent 可调用的工具：宿主在工作区文件写入前自动创建逐文件检查点。
+`checkpoint` 不是 Agent 可调用的工具：宿主在工作区文件写入前自动创建逐文件检查点；`run_command`/`run_python` 执行前对整个工作区做写时复制（FICLONE）快照，可回滚被改写或删除的文件（不自动删除命令新增的文件）。
 
 `save_*` 工具写入 `<userData>/files`，不触发工作区写审批，但必须记录 `file.created` 并受大小与类型限制。`save_file` 支持文本与 Base64 二进制内容；`save_word` / `save_pdf` 使用 Markdown，`save_ppt` 支持模板化版式。
 
@@ -756,9 +756,9 @@ interface ProviderCapabilities {
 
 审批策略：
 
-- 审批策略按 Session scope 设置：`ask`（默认逐次审批）、`workspace`（工作区信任，工作区目录内的文件写入与命令执行自动通过；命令只要求执行位置 `cwd` 落在工作区内，破坏性命令仍由 `detectDangerousCommand` 在执行前拦截，普通命令仍以当前用户权限运行，不是系统沙箱）、`always`（始终信任，仅跳过审批，危险命令、敏感路径、权限与预算仍生效）。切换策略写入 `session.approvalPolicy.changed` 事件。
-- 写文件与执行命令默认逐次审批；`workspace` 策略下按“执行位置是否在工作区内”自动放行，不再依赖安全命令白名单。
-- 网络访问与 MCP 调用始终审批，不做静默放行。
+- 审批策略按 Session scope 设置：`ask`（默认逐次审批）、`workspace`（工作区信任，工作区目录内的文件写入与命令执行自动通过；命令要求执行位置 `cwd` 落在工作区内，且命令引用的路径（含重定向目标、`~`、`$HOME`、工作区外绝对/相对路径）不得越出工作区，破坏性命令仍由 `detectDangerousCommand` 在执行前拦截，普通命令仍以当前用户权限运行，不是系统沙箱）、`always`（始终信任，跳过包括网络与 MCP 在内的全部审批，危险命令、敏感路径、权限与预算仍生效）。切换策略写入 `session.approvalPolicy.changed` 事件。
+- 写文件与执行命令默认逐次审批；`workspace` 策略下按“执行位置在工作区内且引用路径不越界”自动放行，不再依赖安全命令白名单。
+- `ask` 与 `workspace` 策略下网络访问与 MCP 调用始终审批，不做静默放行；`always` 策略下随其它工具一并放行。
 - 审批粒度：工具、命令、路径、域名；支持允许一次 / 允许本会话 / 允许工作区 / 拒绝，敏感目录只提供拒绝。
 - 相同 scope 的重复请求可合并展示并批量批准；拒绝后同一 Run 内不再重复请求同一操作。
 - 审批等待默认超时 5 分钟；超时按拒绝处理，写入 `approval.resolved`，工具失败后 Run 继续，不会自动同意。
@@ -1290,7 +1290,7 @@ export function activate(ctx) {
 
 #### 4.10.3 消息操作与重新生成
 
-- **编辑用户消息**：允许修改历史中的用户消息并重发；原消息、后续回复与工具调用保留在事件流中并标记 `superseded`，不物理删除。
+- **编辑用户消息**：允许修改历史中的用户消息并重发；被编辑的用户消息通过 `message.edited` 就地更新、保留在会话流中不 `superseded`，其后的回复与工具调用保留在事件流中并标记 `superseded`，不物理删除。编辑后加载完整历史（由 `message.superseded` 排除旧回复），不追加重复的用户消息。
 - 编辑前展示受影响的后续消息、已执行工具与检查点；已有副作用时提示用户可能需要回滚。
 - 重发会创建新的 Run，从编辑后的消息继续；旧 Run 保留可回看。
 - **重新生成**：只对最后一条助手回复可用；基于当前上下文重新调用模型，不重放已完成的工具调用，旧回复标记 `superseded`。
@@ -2045,7 +2045,7 @@ CHANGELOG.md         # 版本变更记录
 | `terminal.opened` | `terminalId`、`sessionId`、`cwd`、`pid`、`shell` | 用户或 AI 创建内置终端；AI 命令保留标签但不主动打开面板 |
 | `terminal.closed` | `terminalId`、`sessionId` | 关闭内置终端 |
 | `terminal.started` | `terminalId`、`command`、`cwd`、`pid` | AI 命令创建内置终端 |
-| `usage.recorded` | `messageId?`、`provider`、`model`、`inputTokens`、`outputTokens`、`cacheWriteTokens?`、`cacheReadTokens?`、`cost?`、`systemTokens?`、`toolsTokens?`、`historyTokens?` | 模型调用结束（后三个为上下文构成估算） |
+| `usage.recorded` | `messageId?`、`provider`、`model`、`inputTokens`、`outputTokens`、`cacheWriteTokens?`、`cacheReadTokens?`、`cost?`、`systemTokens?`、`toolsTokens?`、`historyTokens?`、`auxiliary?` | 模型调用结束（后三个为上下文构成估算；`auxiliary` 表示标题/摘要/记忆抽取等辅助调用，只计入会话总量） |
 | `file.created` | `fileId`、`name`、`mime`、`bytes`、`source`、`parentToolCallId?` | 生成或下载的文件保存到 `files` |
 | `context.compacted` | `beforeTokens`、`afterTokens`、`strategy`、`summaryRef?`、`snapshotRef?`、`artifactIds?` | 上下文自动或手动压缩 |
 | `skill.activated` | `skillId`、`trigger` | Skill 被显式或自动激活 |

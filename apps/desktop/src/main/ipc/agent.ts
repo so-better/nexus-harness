@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { createNexusEvent } from '@nexus/core';
 import type { NexusEvent } from '@shared/events';
@@ -59,6 +59,8 @@ import {
 /**
  * 从工具参数提取用户实际请求的路径，避免无工作区时只能授权 Desktop。
  * 文件名会转换为所在目录；相对路径以用户主目录为基准。
+ * 目标不存在时上溯到最近的已存在目录，但拒绝把主目录或其上级作为建议授权，
+ * 避免一次授权意外放开整个家目录。
  */
 const workspacePathFromCall = async (name: string, input: unknown): Promise<string | undefined> => {
   const record = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
@@ -68,15 +70,20 @@ const workspacePathFromCall = async (name: string, input: unknown): Promise<stri
   const home = app.getPath('home');
   const expanded = raw === '~' ? home : raw.startsWith('~/') ? join(home, raw.slice(2)) : raw;
   if (!isAbsolute(expanded)) return undefined;
-  const candidate = expanded;
-  let current = candidate;
+  let current = expanded;
   for (;;) {
     try {
       const info = await stat(current);
-      return info.isDirectory() ? current : dirname(current);
+      const directory = info.isDirectory() ? current : dirname(current);
+      // 不允许把主目录、主目录的祖先或文件系统根作为建议授权
+      const isFilesystemRoot = dirname(directory) === directory;
+      if (directory === home || home.startsWith(`${directory}${sep}`) || isFilesystemRoot) {
+        return undefined;
+      }
+      return directory;
     } catch {
       const parent = dirname(current);
-      if (parent === current) return current;
+      if (parent === current) return undefined;
       current = parent;
     }
   }
@@ -161,6 +168,19 @@ export const registerAgentIpc = (): void => {
           return fail('AGENT_INVALID_INPUT', '不能同时编辑和重新生成');
         }
 
+        /**
+         * 分支变更事件（编辑/重生成/作废）落库后立即推送渲染层并广播给插件，
+         * 与常规 Agent 事件走同样的推送与广播路径。
+         */
+        const emitBranchEvent = (agentEvent: NexusEvent): void => {
+          const stored = events.append(agentEvent);
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(IPC_CHANNELS.agentEvent, stored);
+          }
+          broadcastPluginEvent(stored);
+          getPluginHost()?.emitEvent(stored);
+        };
+
         let branchMessageId = parsed.data.editMessageId ?? parsed.data.regenerateMessageId;
         let isErrorRetry = false;
         if (branchMessageId) {
@@ -212,7 +232,7 @@ export const registerAgentIpc = (): void => {
           }
 
           if (parsed.data.editMessageId) {
-            events.append(
+            emitBranchEvent(
               createNexusEvent({
                 sessionId: session.id,
                 seq: 1,
@@ -238,7 +258,7 @@ export const registerAgentIpc = (): void => {
               if (item.type !== 'message.completed') return false;
               return (item.payload as { role?: string }).role === 'user';
             });
-            events.append(
+            emitBranchEvent(
               createNexusEvent({
                 sessionId: session.id,
                 seq: 1,
@@ -258,7 +278,10 @@ export const registerAgentIpc = (): void => {
           let supersedeStart = boundary;
           if (isErrorRetry) {
             supersedeStart = boundary + 1;
-          } else if (parsed.data.regenerateMessageId && !parsed.data.editMessageId) {
+          } else if (parsed.data.editMessageId) {
+            // 编辑：保留被编辑的用户消息本身（内容由 message.edited 就地更新），只清理其后的分支
+            supersedeStart = boundary + 1;
+          } else if (parsed.data.regenerateMessageId) {
             // 重新生成必须清理源用户消息之后的整个分支，包括此前被中断的 reasoning 尝试
             for (let index = boundary - 1; index >= 0; index -= 1) {
               const item = allEvents[index];
@@ -276,7 +299,7 @@ export const registerAgentIpc = (): void => {
             superseded.add(parsed.data.regenerateMessageId);
           }
           for (const messageId of superseded) {
-            const stored = events.append(
+            emitBranchEvent(
               createNexusEvent({
                 sessionId: session.id,
                 seq: 1,
@@ -287,15 +310,15 @@ export const registerAgentIpc = (): void => {
                 }
               })
             );
-            if (!event.sender.isDestroyed()) {
-              event.sender.send(IPC_CHANNELS.agentEvent, stored);
-            }
           }
         }
 
         // 历史加载可能较慢（图片降采样、快照读取）；放到分支清理事件之后，
         // 保证重新生成/编辑时旧回复能立即从界面移除，而不是等历史构建完成。
-        const runHistory = await history.load(session.id, branchMessageId);
+        // 编辑时保留被编辑的用户消息，因此加载完整历史（由 message.superseded 排除旧回复）；
+        // 重新生成/错误重试则截止到分支起点。
+        const historyBoundary = parsed.data.editMessageId ? undefined : branchMessageId;
+        const runHistory = await history.load(session.id, historyBoundary);
 
         const shouldGenerateTitle = session.titleSource === 'auto' && session.title === '新会话';
         let titleGenerationStarted = false;
@@ -330,7 +353,8 @@ export const registerAgentIpc = (): void => {
                       model: parsed.data.modelId,
                       inputTokens: usage.inputTokens,
                       outputTokens: usage.outputTokens,
-                      ...(usage.cost === undefined ? {} : { cost: usage.cost })
+                      ...(usage.cost === undefined ? {} : { cost: usage.cost }),
+                      auxiliary: true
                     }
                   })
                 );
@@ -495,7 +519,8 @@ export const registerAgentIpc = (): void => {
                   (await canAutoApproveWorkspace(
                     call.name,
                     call.arguments,
-                    sessions.listRoots(session.id)
+                    sessions.listRoots(session.id),
+                    app.getPath('home')
                   ))
                 );
               },
