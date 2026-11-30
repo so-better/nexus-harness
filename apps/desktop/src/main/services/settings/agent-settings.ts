@@ -1,5 +1,5 @@
 /**
- * Agent 运行设置：默认 10 步，最大 50 步。
+ * Agent 运行设置：默认 50 步，最大 100 步。
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';

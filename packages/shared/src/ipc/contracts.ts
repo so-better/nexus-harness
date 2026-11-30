@@ -168,9 +168,9 @@ export interface GeneralSettingsState {
 /**
  * Agent 运行设置；maxSteps 表示单次 Run 允许的模型步骤数。
  */
-export const AGENT_MAX_STEPS_DEFAULT = 10;
+export const AGENT_MAX_STEPS_DEFAULT = 50;
 export const agentSettingsSchema = z.object({
-  maxSteps: z.number().int().min(1).max(50).default(AGENT_MAX_STEPS_DEFAULT)
+  maxSteps: z.number().int().min(10).max(100).default(AGENT_MAX_STEPS_DEFAULT)
 });
 export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 
@@ -536,7 +536,7 @@ export const agentRunInputSchema = z.object({
   mode: z.enum(['plan', 'build']).optional(),
   editMessageId: z.string().min(1).optional(),
   regenerateMessageId: z.string().min(1).optional(),
-  maxSteps: z.number().int().positive().max(50).optional(),
+  maxSteps: z.number().int().min(10).max(100).optional(),
   imagePaths: z.array(z.string().min(1)).max(4).optional(),
   references: z.array(messageFileReferenceSchema).max(64).optional(),
   attachmentIds: z.array(z.string().min(1)).max(8).optional()

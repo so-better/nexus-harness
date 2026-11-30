@@ -20,14 +20,14 @@ describe('agent settings', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('defaults to ten steps and persists a valid value', async () => {
+  it('defaults to the configured step count and persists a valid value', async () => {
     expect(await loadAgentSettings(root)).toEqual({ maxSteps: AGENT_MAX_STEPS_DEFAULT });
     await expect(saveAgentSettings({ maxSteps: 24 }, root)).resolves.toEqual({ maxSteps: 24 });
     expect(await loadAgentSettings(root)).toEqual({ maxSteps: 24 });
   });
 
   it('rejects values above the supported maximum', async () => {
-    await expect(saveAgentSettings({ maxSteps: 51 }, root)).rejects.toThrow();
+    await expect(saveAgentSettings({ maxSteps: 101 }, root)).rejects.toThrow();
     expect(await loadAgentSettings(root)).toEqual({ maxSteps: AGENT_MAX_STEPS_DEFAULT });
   });
 });

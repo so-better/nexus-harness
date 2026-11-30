@@ -62,8 +62,8 @@
           <NInputNumber
             class="nh-general__number"
             :value="maxSteps"
-            :min="1"
-            :max="50"
+            :min="10"
+            :max="100"
             :step="1"
             :loading="savingSteps"
             @update:value="updateMaxSteps"

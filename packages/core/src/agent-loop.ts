@@ -93,7 +93,7 @@ export interface AgentLoopResult {
   finishReason: string;
 }
 
-const DEFAULT_MAX_STEPS = 10;
+const DEFAULT_MAX_STEPS = 50;
 const DEFAULT_REASONING_BUDGET_CHARS = 16_000;
 /**
  * 连续“同一工具 + 同一参数 + 同一结果”达到该次数即终止，避免无进展烧 token。
