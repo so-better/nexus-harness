@@ -28,6 +28,15 @@ describe('write_file', () => {
     expect(await readFile(join(root, 'nested/a.txt'), 'utf8')).toBe('hello');
   });
 
+  it('creates parent directories by default when createDirs is omitted', async () => {
+    const result = await runWriteFileTool(
+      { roots: [root], primaryRoot: root },
+      { path: 'deep/dir/a.txt', content: 'hi' }
+    );
+    expect(result.ok).toBe(true);
+    expect(await readFile(join(root, 'deep/dir/a.txt'), 'utf8')).toBe('hi');
+  });
+
   it('rejects paths outside the root', async () => {
     await expect(
       runWriteFileTool(

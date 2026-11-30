@@ -91,14 +91,23 @@ export const resolveForWrite = async (
   createDirs: boolean
 ): Promise<string> => {
   const absolute = isAbsolute(target) ? target : resolve(primaryRoot, target);
-  let current = dirname(absolute);
+  const parentDir = dirname(absolute);
+  let current = parentDir;
   while (true) {
     try {
       const real = await realpath(current);
       if (!isInsideRoots(roots, real)) {
         throw new FileToolError('PATH_OUTSIDE_ROOT', `路径不在授权范围内：${target}`);
       }
-      if (createDirs) await mkdir(dirname(absolute), { recursive: true });
+      if (createDirs) {
+        await mkdir(parentDir, { recursive: true });
+      } else if (current !== parentDir) {
+        // 父目录层级不存在且不允许创建：给出可操作提示，避免上游只看到裸 ENOENT
+        throw new FileToolError(
+          'FILE_NOT_FOUND',
+          `目标目录不存在：${parentDir}；如需自动创建父目录，请设置 createDirs 为 true。`
+        );
+      }
       return resolveWithinRoots(roots, primaryRoot, absolute);
     } catch (error) {
       if (error instanceof FileToolError) throw error;

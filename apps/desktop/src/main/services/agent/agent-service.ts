@@ -157,11 +157,13 @@ const getPathArgument = (input: unknown): string | undefined => {
   return typeof pathValue === 'string' ? pathValue : undefined;
 };
 
-const getCreateDirsArgument = (input: unknown): boolean =>
-  !!input &&
-  typeof input === 'object' &&
-  'createDirs' in input &&
-  (input as { createDirs?: unknown }).createDirs === true;
+/**
+ * 读取工具参数中的 createDirs；未显式提供时返回 undefined，由调用方按工具默认值决定。
+ */
+const getCreateDirsArgument = (input: unknown): boolean | undefined => {
+  if (!input || typeof input !== 'object' || !('createDirs' in input)) return undefined;
+  return (input as { createDirs?: unknown }).createDirs === true;
+};
 
 const fontPlatform = (): string =>
   process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux';
@@ -2267,7 +2269,8 @@ ${assistant.slice(0, 3_000)}`;
             try {
               const filePath = await toolset.resolvePath(pathArgument, {
                 mode: 'write',
-                createDirs: getCreateDirsArgument(call.arguments)
+                // write_file 默认自动创建父目录，检查点路径解析需与其保持一致
+                createDirs: getCreateDirsArgument(call.arguments) ?? call.name === 'write_file'
               });
               const checkpoint = await checkpoints.create({
                 sessionId: input.sessionId,
