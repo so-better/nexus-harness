@@ -23,7 +23,9 @@ const RETIRED_BUILTIN_PLUGINS = [
   { id: 'nexus.skin-scanline', name: '扫描线' },
   { id: 'nexus.skin-geometric', name: '几何' },
   { id: 'nexus.skin-bokeh', name: '光斑' },
-  { id: 'nexus.skin-riso', name: '孔版' }
+  { id: 'nexus.skin-riso', name: '孔版' },
+  { id: 'nexus.startup-typewriter', name: '打字' },
+  { id: 'nexus.startup-blinds', name: '百叶' }
 ];
 
 /**
