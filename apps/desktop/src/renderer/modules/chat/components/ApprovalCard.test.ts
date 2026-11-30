@@ -88,4 +88,31 @@ describe('ApprovalCard', () => {
     app.unmount();
     document.body.innerHTML = '';
   });
+
+  it('does not render a duplicate command block in the details', async () => {
+    const tool: ChatToolCall = {
+      id: 'call-dup',
+      name: 'run_command',
+      input: { command: 'pnpm test', cwd: '/tmp/workspace' },
+      status: 'waiting_approval'
+    };
+    const approval: ChatApproval = {
+      id: 'approval-dup',
+      toolCallId: 'call-dup',
+      scope: 'run_command',
+      status: 'pending'
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(ApprovalCard, { approval, tool })
+    });
+    app.mount(host);
+    await nextTick();
+
+    expect(host.textContent).toContain('pnpm test');
+    expect(host.querySelector('.nh-approval__pre--command')).toBeNull();
+    app.unmount();
+    document.body.innerHTML = '';
+  });
 });

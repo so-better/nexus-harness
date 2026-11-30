@@ -1,21 +1,21 @@
 <template>
   <div class="nh-approval-details">
-    <div v-if="path" class="nh-approval__field">
+    <div v-if="path && !hidden('path')" class="nh-approval__field">
       <span class="nh-approval__label">{{ t('chat.approvalPath') }}</span>
       <code class="nh-approval__value">{{ path }}</code>
     </div>
-    <div v-if="cwd" class="nh-approval__field">
+    <div v-if="cwd && !hidden('cwd')" class="nh-approval__field">
       <span class="nh-approval__label">{{ t('chat.approvalCwd') }}</span>
       <code class="nh-approval__value">{{ cwd }}</code>
     </div>
-    <div v-if="command" class="nh-approval__field">
+    <div v-if="command && !hidden('command')" class="nh-approval__field">
       <pre class="nh-approval__pre nh-approval__pre--command">{{ command }}</pre>
     </div>
-    <div v-if="prompt" class="nh-approval__field">
+    <div v-if="prompt && !hidden('prompt')" class="nh-approval__field">
       <span class="nh-approval__label">{{ t('chat.approvalPrompt') }}</span>
       <p class="nh-approval__text">{{ prompt }}</p>
     </div>
-    <div v-if="query" class="nh-approval__field">
+    <div v-if="query && !hidden('query')" class="nh-approval__field">
       <span class="nh-approval__label">{{ t('chat.approvalQuery') }}</span>
       <p class="nh-approval__text">{{ query }}</p>
     </div>
@@ -46,7 +46,9 @@ import { computed } from 'vue';
 import type { ChatToolCall } from '../types';
 import { t } from '@/app/i18n';
 
-const props = defineProps<{ tool: ChatToolCall }>();
+const props = defineProps<{ tool: ChatToolCall; omit?: readonly string[] }>();
+/** 摘要区已展示的字段，详情区不再重复渲染，避免同一命令/路径出现两次。 */
+const hidden = (key: string): boolean => props.omit?.includes(key) ?? false;
 const input = computed<Record<string, unknown>>(() =>
   props.tool.input && typeof props.tool.input === 'object'
     ? (props.tool.input as Record<string, unknown>)

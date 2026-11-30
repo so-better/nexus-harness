@@ -19,7 +19,7 @@
       </div>
       <p v-if="summary.meta" class="nh-approval-summary__meta">{{ summary.meta }}</p>
     </div>
-    <ApprovalDetails v-if="detailTool" :tool="detailTool" />
+    <ApprovalDetails v-if="detailTool" :tool="detailTool" :omit="summaryFields" />
   </AuthorizationCard>
 </template>
 
@@ -137,6 +137,28 @@ const title = computed(() => {
   if (name === 'terminal_request_access') return t('chat.approvalTerminalAccessTitle');
   return t('chat.approvalTitle');
 });
+
+/**
+ * 摘要区已展示的输入字段；详情区据此去重，避免同一命令/路径重复出现。
+ */
+const summaryFields = computed<string[]>(() => {
+  const name = detailTool.value?.name;
+  if (name === 'run_command' && stringValue('command')) {
+    return stringValue('cwd') ? ['command', 'cwd'] : ['command'];
+  }
+  if ((name === 'write_file' || name === 'apply_patch') && stringValue('path')) {
+    return ['path'];
+  }
+  if (name === 'generate_image' && stringValue('prompt')) return ['prompt'];
+  if (
+    (name === 'search_images' || name === 'search_videos' || name === 'web_search') &&
+    stringValue('query')
+  ) {
+    return ['query'];
+  }
+  if (name === 'web_fetch' && stringValue('url')) return ['url'];
+  return [];
+});
 </script>
 
 <style scoped lang="less">
@@ -175,13 +197,12 @@ const title = computed(() => {
 .nh-approval-summary__value {
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
   color: var(--nh-color-text-primary);
   font-family: var(--nh-font-mono);
   font-size: 11px;
   line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .nh-approval-summary__meta {
