@@ -7,6 +7,7 @@ import type {
   AgentMode,
   ApprovalPolicy,
   SessionCreateInput,
+  SessionExportFormat,
   SessionExportResult,
   SessionRenameInput,
   SessionRoot,
@@ -113,7 +114,7 @@ export const onSessionActivate = (handler: (sessionId: string) => void): (() => 
  */
 export const exportSession = async (
   sessionId: string,
-  format: 'markdown' | 'html' | 'pdf'
+  format: SessionExportFormat
 ): Promise<SessionExportResult> => unwrap(await nexus.session.export({ sessionId, format }));
 
 /**

@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue';
 import { useDialog, useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
+import type { SessionExportFormat } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import { useChatStore } from '@/modules/chat/stores/chat.store';
 import { exportSession as exportSessionApi } from '@/modules/session/api/session.api';
@@ -67,7 +68,7 @@ export const useMainSessionActions = () => {
     await ensureSession();
   };
 
-  const exportSession = async (id: string, format: 'markdown' | 'html' | 'pdf'): Promise<void> => {
+  const exportSession = async (id: string, format: SessionExportFormat): Promise<void> => {
     try {
       const result = await exportSessionApi(id, format);
       if (result.saved) message.success(t('session.exported'));
@@ -76,13 +77,13 @@ export const useMainSessionActions = () => {
     }
   };
 
-  const exportActiveSession = async (format: 'markdown' | 'html' | 'pdf'): Promise<void> => {
+  const exportActiveSession = async (format: SessionExportFormat): Promise<void> => {
     if (!activeId.value || exportBusy.value) return;
     const sessionId = activeId.value;
     confirmingExport.value = true;
     dialog.info({
       title: t('session.exportConfirmTitle'),
-      content: `${t('session.exportConfirmContent')}\n\n${t('session.exportConfirmFormat')}: ${format.toUpperCase()}`,
+      content: `${t('session.exportConfirmContent')}\n\n${t('session.exportConfirmFormat')}: ${format.toUpperCase()}${format === 'json' ? `\n\n${t('session.exportMetadataWarn')}` : ''}`,
       positiveText: t('session.exportConfirmAction'),
       negativeText: t('settings.cancel'),
       onPositiveClick: async () => {

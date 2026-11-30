@@ -229,8 +229,11 @@ const zhCN = {
     '导出将包含消息、工具调用、审批、用量和检查点；常见密钥会自动脱敏，单个超长输出会被截断。',
   'session.exportConfirmAction': '继续导出',
   'session.exportConfirmFormat': '格式',
+  'session.exportMetadataWarn':
+    '注意：元数据（JSON）导出不脱敏，包含会话完整内容（可能含密钥与敏感路径），仅用于分析，请妥善保管。',
   'session.exported': '会话已导出',
   'session.exportFailed': '导出会话失败',
+  'session.exportMetadata': '元数据 (JSON)',
   'session.clearAllConfirm': '清除全部会话？此操作不可撤销。',
   'session.clearAllFailed': '清除会话失败',
   'session.renameFailed': '重命名会话失败',
@@ -918,8 +921,11 @@ const enUS: Record<MessageKey, string> = {
     'The export includes messages, tool calls, approvals, usage, and checkpoints. Common secrets are redacted and oversized outputs are truncated.',
   'session.exportConfirmAction': 'Continue export',
   'session.exportConfirmFormat': 'Format',
+  'session.exportMetadataWarn':
+    'Note: metadata (JSON) export is not redacted and contains the full session content (possibly secrets and sensitive paths). Use it only for analysis and keep it safe.',
   'session.exported': 'Session exported',
   'session.exportFailed': 'Failed to export session',
+  'session.exportMetadata': 'Metadata (JSON)',
   'session.clearAllConfirm': 'Clear all sessions? This cannot be undone.',
   'session.clearAllFailed': 'Failed to clear sessions',
   'session.renameFailed': 'Failed to rename session',

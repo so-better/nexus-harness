@@ -34,14 +34,19 @@ import { createSessionService } from '../services/session/create-session-service
 import { AttachmentService } from '../services/attachments/attachment-service';
 import { searchSessions } from '../services/session/session-search';
 import { getDatabase } from '../services/storage/database';
-import { buildSessionHtml, buildSessionMarkdown } from '../services/session/export-service';
+import {
+  buildSessionHtml,
+  buildSessionMarkdown,
+  buildSessionMetadataExport
+} from '../services/session/export-service';
 import { terminalService } from '../services/terminal/terminal-service';
 import { getPluginHost } from '../services/plugins/plugin-host-instance';
 import { broadcastPluginEvent } from '../services/plugins/plugin-events';
 
-const exportMime = (format: 'markdown' | 'html' | 'pdf'): string => {
+const exportMime = (format: 'markdown' | 'html' | 'pdf' | 'json'): string => {
   if (format === 'markdown') return 'text/markdown';
   if (format === 'html') return 'text/html';
+  if (format === 'json') return 'application/json';
   return 'application/pdf';
 };
 
@@ -334,6 +339,8 @@ export const registerSessionIpc = (): void => {
         let content: string | Buffer;
         if (parsed.data.format === 'markdown') {
           content = buildSessionMarkdown(session, sessionEvents);
+        } else if (parsed.data.format === 'json') {
+          content = buildSessionMetadataExport(session, sessionEvents);
         } else {
           const html = buildSessionHtml(session, sessionEvents);
           if (parsed.data.format === 'html') {

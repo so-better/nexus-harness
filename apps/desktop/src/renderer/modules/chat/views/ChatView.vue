@@ -284,7 +284,8 @@ watch(
 const exportOptions: DropdownOption[] = [
   { key: 'markdown', label: 'Markdown' },
   { key: 'html', label: 'HTML' },
-  { key: 'pdf', label: 'PDF' }
+  { key: 'pdf', label: 'PDF' },
+  { key: 'json', label: t('session.exportMetadata') }
 ];
 
 const selectExport = (key: string | number): void => {

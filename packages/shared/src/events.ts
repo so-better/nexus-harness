@@ -65,7 +65,7 @@ export const eventPayloadSchemas = {
   'session.removed': z.object({}),
   'session.exported': z.object({
     sessionId: z.string(),
-    format: z.enum(['markdown', 'html', 'pdf']),
+    format: z.enum(['markdown', 'html', 'pdf', 'json']),
     fileId: z.string().optional(),
     path: z.string().optional()
   }),

@@ -592,7 +592,7 @@ export const approvalPolicySchema = z.enum(['ask', 'workspace', 'always']);
 /**
  * 会话导出格式与结果。
  */
-export const sessionExportFormatSchema = z.enum(['markdown', 'html', 'pdf']);
+export const sessionExportFormatSchema = z.enum(['markdown', 'html', 'pdf', 'json']);
 export const sessionExportInputSchema = z.object({
   sessionId: z.string().min(1),
   format: sessionExportFormatSchema
@@ -605,6 +605,47 @@ export const sessionExportResultSchema = z.object({
 export type SessionExportFormat = z.infer<typeof sessionExportFormatSchema>;
 export type SessionExportInput = z.infer<typeof sessionExportInputSchema>;
 export type SessionExportResult = z.infer<typeof sessionExportResultSchema>;
+
+/**
+ * 会话元数据导出（JSON）：会话元数据 + 完整事件流（剔除流式增量）。
+ * 结构化、机器可读，用于交给 AI 分析或作为会话数据沉淀。
+ */
+export const SESSION_METADATA_EXPORT_KIND = 'nexus.session-export';
+export const SESSION_METADATA_EXPORT_VERSION = 1;
+
+export const sessionExportEventSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  type: z.string().min(1),
+  version: z.number().int().positive(),
+  ts: z.number(),
+  runId: z.string().optional(),
+  parentToolCallId: z.string().optional(),
+  payload: z.unknown()
+});
+
+export const sessionMetadataExportSchema = z.object({
+  kind: z.literal(SESSION_METADATA_EXPORT_KIND),
+  formatVersion: z.number().int().positive(),
+  exportedAt: z.number(),
+  session: z.object({
+    title: z.string(),
+    mode: agentModeSchema,
+    approvalPolicy: approvalPolicySchema,
+    titleSource: z.enum(['auto', 'user']).optional(),
+    providerId: z.string().optional(),
+    modelId: z.string().optional(),
+    createdAt: z.number().optional(),
+    updatedAt: z.number().optional()
+  }),
+  usage: z
+    .object({
+      inputTokens: z.number().nonnegative(),
+      outputTokens: z.number().nonnegative(),
+      cost: z.number().nonnegative()
+    })
+    .optional(),
+  events: z.array(sessionExportEventSchema)
+});
 
 export const sessionSummarySchema = z.object({
   id: z.string().min(1),

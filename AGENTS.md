@@ -1282,9 +1282,10 @@ export function activate(ctx) {
 
 #### 4.10.2 会话导出
 
-- 支持 Markdown、HTML、PDF 三种格式。
-- 导出内容包含会话元数据、消息、工具调用参数（含修改前后内容）、审批与用量；固定脱敏常见密钥，长工具输出截断。
-- Markdown 为可读文本；HTML 为自包含单文件；PDF 通过 `printToPDF` 生成。
+- 支持 Markdown、HTML、PDF、JSON（元数据）四种格式。
+- Markdown/HTML/PDF 面向人读：导出内容包含会话元数据、消息、工具调用参数（含修改前后内容）、审批与用量；固定脱敏常见密钥，长工具输出截断。
+- JSON（元数据导出）：`{ kind:'nexus.session-export', formatVersion, exportedAt, session, usage, events }`，包含会话元数据与完整事件流（剔除 `message.delta`/`message.reasoning.delta`），**不脱敏**以携带原始会话数据，导出前明确提示风险；用于交给 AI 分析或作为结构化数据沉淀。
+- Markdown 为可读文本；HTML 为自包含单文件；PDF 通过 `printToPDF` 生成；JSON 为结构化文本。
 - 导出文件由文件服务写入 `<userData>/files/exports`，用户通过系统文件对话框选择最终保存路径。
 - 导出前由渲染层确认导出格式，并固定提示脱敏与截断策略；当前不提供导出范围或脱敏级别选项。主进程最终通过系统保存文件对话框确认目标路径；确认流程是 UI 体验，不作为主进程安全边界。导出完成后写入 `session.exported` 事件。
 

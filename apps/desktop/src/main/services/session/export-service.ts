@@ -1,11 +1,14 @@
 /**
- * 会话导出：从事件流生成脱敏 Markdown/HTML，供 PDF 复用。
+ * 会话导出：从事件流生成脱敏 Markdown/HTML（供 PDF 复用），以及不脱敏的
+ * JSON 元数据导出（供 AI 分析或结构化沉淀）。
  */
 
 import type { NexusEvent } from '@shared/events';
 import type { SessionSummary } from '@shared/ipc/contracts';
-
-export type SessionExportFormat = 'markdown' | 'html' | 'pdf';
+import {
+  SESSION_METADATA_EXPORT_KIND,
+  SESSION_METADATA_EXPORT_VERSION
+} from '@shared/ipc/contracts';
 
 interface ExportBlock {
   role: 'user' | 'assistant' | 'tool' | 'system';
@@ -31,7 +34,9 @@ const truncate = (value: string): string =>
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const collectUsage = (events: readonly NexusEvent[]): string => {
+const collectUsageTotals = (
+  events: readonly NexusEvent[]
+): { inputTokens: number; outputTokens: number; cost: number } => {
   let inputTokens = 0;
   let outputTokens = 0;
   let cost = 0;
@@ -46,6 +51,11 @@ const collectUsage = (events: readonly NexusEvent[]): string => {
     outputTokens += payload.outputTokens ?? 0;
     cost += payload.cost ?? 0;
   }
+  return { inputTokens, outputTokens, cost };
+};
+
+const collectUsage = (events: readonly NexusEvent[]): string => {
+  const { inputTokens, outputTokens, cost } = collectUsageTotals(events);
   return `输入 token：${inputTokens}\n输出 token：${outputTokens}\n费用：$${cost.toFixed(4)}`;
 };
 
@@ -245,4 +255,48 @@ h1{font-size:24px}.meta{color:#6b7280;white-space:pre-line;margin-bottom:28px}.b
 .block header{display:flex;justify-content:space-between;color:#6b7280;font-size:12px}.block--user{border-color:#bfdbfe;background:#eff6ff}.block--tool{background:#f8fafc}.block--system{border-color:#fecaca;background:#fff7f7}
 pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,monospace}
 </style></head><body><h1>${escapeHtml(session.title)}</h1><div class="meta">${escapeHtml(metadata(session, events))}</div>${body || '<p>没有可导出的消息</p>'}</body></html>`;
+};
+
+/**
+ * 生成“元数据导出”JSON 文本：会话元数据 + 完整事件流（剔除 message.delta /
+ * message.reasoning.delta 这类可由 message.completed 重建的流式增量）。
+ * 结构化、机器可读，供 AI 分析或作为会话数据沉淀；保持原始内容、不脱敏。
+ */
+export const buildSessionMetadataExport = (
+  session: SessionSummary,
+  events: readonly NexusEvent[]
+): string => {
+  const exportedEvents = events
+    .filter((event) => event.type !== 'message.delta' && event.type !== 'message.reasoning.delta')
+    .map((event) => ({
+      seq: event.seq,
+      type: event.type,
+      version: event.version,
+      ts: event.ts,
+      ...(event.runId ? { runId: event.runId } : {}),
+      ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+      payload: event.payload
+    }));
+
+  return `${JSON.stringify(
+    {
+      kind: SESSION_METADATA_EXPORT_KIND,
+      formatVersion: SESSION_METADATA_EXPORT_VERSION,
+      exportedAt: Date.now(),
+      session: {
+        title: session.title,
+        mode: session.mode,
+        approvalPolicy: session.approvalPolicy,
+        titleSource: session.titleSource,
+        ...(session.providerId ? { providerId: session.providerId } : {}),
+        ...(session.modelId ? { modelId: session.modelId } : {}),
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt
+      },
+      usage: collectUsageTotals(events),
+      events: exportedEvents
+    },
+    null,
+    2
+  )}\n`;
 };

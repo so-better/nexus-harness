@@ -5,8 +5,13 @@
 import { createNexusEvent } from '@nexus/core';
 import type { NexusEvent } from '@shared/events';
 import type { SessionSummary } from '@shared/ipc/contracts';
+import { sessionMetadataExportSchema } from '@shared/ipc/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildSessionHtml, buildSessionMarkdown } from './export-service';
+import {
+  buildSessionHtml,
+  buildSessionMarkdown,
+  buildSessionMetadataExport
+} from './export-service';
 
 const session: SessionSummary = {
   id: 'session-1',
@@ -108,5 +113,45 @@ describe('session export', () => {
     const markdown = buildSessionMarkdown(session, [...events, childEvent] as NexusEvent[]);
 
     expect(markdown).not.toContain('子代理内部内容');
+  });
+
+  it('builds a metadata JSON export without deltas and without redaction', () => {
+    const withExtras = [
+      ...events,
+      createNexusEvent({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 3,
+        type: 'message.delta',
+        payload: { messageId: 'm2', text: 'partial' }
+      }),
+      createNexusEvent({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 4,
+        type: 'usage.recorded',
+        payload: { provider: 'mock', model: 'mock', inputTokens: 3, outputTokens: 2, cost: 0.0005 }
+      })
+    ] as NexusEvent[];
+
+    const json = buildSessionMetadataExport(session, withExtras);
+    const parsed = JSON.parse(json) as {
+      kind: string;
+      formatVersion: number;
+      session: { title: string };
+      usage: { inputTokens: number; outputTokens: number; cost: number };
+      events: Array<{ type: string }>;
+    };
+
+    expect(parsed.kind).toBe('nexus.session-export');
+    expect(parsed.formatVersion).toBe(1);
+    expect(parsed.session.title).toBe('导出测试');
+    expect(parsed.usage).toEqual({ inputTokens: 3, outputTokens: 2, cost: 0.0005 });
+    expect(parsed.events.some((event) => event.type === 'message.delta')).toBe(false);
+    // 元数据导出保持原始、不脱敏
+    expect(json).toContain('sk-1234567890123456');
+    expect(parsed.events.some((event) => event.type === 'tool.requested')).toBe(true);
+    // 导出结果符合文档化的元数据契约
+    expect(sessionMetadataExportSchema.safeParse(JSON.parse(json)).success).toBe(true);
   });
 });
