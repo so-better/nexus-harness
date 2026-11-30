@@ -30,7 +30,10 @@ const MEDIA_MARKDOWN_PROMPT =
   '图片/视频直接嵌入（图片 Markdown、视频 <video>），禁止裸链接或表格。';
 
 const PREVIEW_RULES =
-  '可预览页面：用户只要求预览/渲染 HTML 时，直接在回复中输出 ```iframe 完整 HTML```，不要调用 save_file；明确要求保存/下载文件时才使用文件工具。';
+  '预览：只要求预览/渲染 HTML 时输出 ```iframe 完整 HTML```，不调用文件工具。';
+
+const PLUGIN_VERIFY_RULES =
+  '插件界面（启动动画/皮肤）无法在会话内运行，别用浏览器 MCP 读插件文件，重启确认。';
 
 const NO_WORKSPACE_BUILD_PROMPT =
   '无工作区：本地文件/目录/命令工具不可用（调用返回 TOOL_WORKSPACE_REQUIRED），别试；保存文件用 save_file/save_*，开发插件用 plugin_write，只预览 HTML 输出 iframe；确需本地路径请用户选工作区或给绝对路径，不假设 Desktop。';
@@ -67,7 +70,7 @@ export const buildAgentSystemPrompt = (input: { mode: AgentMode; hasWorkspace: b
     ...(input.mode === 'build' ? [ARTIFACT_RULES, IMAGE_RULES] : []),
     modeSystemPrompt(input.mode),
     MEDIA_MARKDOWN_PROMPT,
-    ...(input.mode === 'build' ? [PREVIEW_RULES] : []),
+    ...(input.mode === 'build' ? [PREVIEW_RULES, PLUGIN_VERIFY_RULES] : []),
     ...(input.hasWorkspace
       ? []
       : [input.mode === 'build' ? NO_WORKSPACE_BUILD_PROMPT : NO_WORKSPACE_PLAN_PROMPT])

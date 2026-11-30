@@ -16,7 +16,7 @@ metadata:
       usage,
       用户插件
     ]
-  version: 1.4.1
+  version: 1.4.2
   requires: [read, write, execute]
   source: nexus-self-authored
 ---
@@ -353,6 +353,15 @@ interface MainPluginContext {
 4. `plugin_reload` 后启用。
 5. 原内置插件和应用更新不受影响。
 
+## 验证与预览
+
+宿主渲染的插件界面（启动动画、皮肤、插槽/视图容器）**只能在应用启动或重启时由宿主绘制，无法在会话内运行、打开或截图验证**：
+
+- 不要用浏览器 / Playwright 等 MCP 去 `navigate` 插件文件或执行其中代码：`.mjs`/`.cjs` 不是网页，`file://` 也不可运行，只会失败并浪费轮次。
+- 也不要用 MCP 的任意代码执行工具去读取插件文件或工作区外的文件；需要读取时用 `read_file`（工作区内）或让用户提供路径。
+- 会话内只做**静态校验**：`plugin_reload` 通过且无错误、manifest/权限/贡献点正确、语法无误、清理函数齐备。
+- 需要给用户看效果时，用 iframe 代码块输出等效的动效预览；真实效果明确告知用户「重启应用并在 设置 → 外观（启动动画 / 皮肤）中选择后查看」。
+
 ## 验证清单
 
 - [ ] `plugin.json` 可解析，id 与目录名一致。
@@ -362,6 +371,7 @@ interface MainPluginContext {
 - [ ] 没有依赖宿主内部包、Node 全局或 `window.nexus`（renderer）。
 - [ ] 无密钥、敏感路径和大段日志进入通知或 UI。
 - [ ] `plugin_reload` 后无错误，启用/停用行为正确。
+- [ ] 未用浏览器/MCP 去运行或读取插件文件来验证；启动动画/皮肤交由用户重启确认。
 - [ ] 卸载或停用后没有残留监听器、定时器和 DOM。
 - [ ] 用户明确知道插件来源、权限和启用后的影响。
 
