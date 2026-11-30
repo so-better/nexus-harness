@@ -16,7 +16,7 @@ metadata:
       usage,
       用户插件
     ]
-  version: 1.4.4
+  version: 1.4.5
   requires: [read, write, execute]
   source: nexus-self-authored
 ---
@@ -214,12 +214,12 @@ export function activate(ctx: PluginContext) {
 - **样式**：`shadowDom:false` 下是普通 DOM，样式仍建议只放在插件容器内或用命名空间类名，避免污染宿主；主题只读 `--nh-*` 语义 token，深浅色用自带的 `NConfigProvider` + `darkTheme`。
 - **禁止引用**：`electron`、`node:*`、`@nexus/*`、`apps/desktop` 等内部包（仅 `nexus/vue`、`nexus/naive-ui`、`nexus/theme`、`nexus/echarts` 例外）。网络/存储/密钥走 `ctx.net.fetch` / `ctx.storage` / `ctx.secrets`。
 - **类型提示**：拷 `packages/shared/src/plugin-api.d.ts` 与 `apps/desktop/src/renderer/nexus-shared.d.ts`（后者提供 `nexus/vue`、`nexus/naive-ui` 的模块声明；需自备 vue/naive-ui 类型依赖）。
-- **体积取舍**：轻量 UI 建议纯 DOM（参考内置 `nexus.token-usage` 的会话头/消息尾 chip）；重 UI 再用共享库。
+- **体积取舍**：轻量 UI 建议纯 DOM（如会话头/消息尾 chip）；重 UI 再用共享库。
 - **共享模块 shim 由脚本生成**：`pnpm gen:shims`（`apps/desktop/scripts/gen-nexus-shims.mjs`）按当前 `vue` / `naive-ui` 导出与 `theme-palette` 重新生成 `src/renderer/public/nexus-*.mjs`；**升级 `vue`/`naive-ui` 或改动 `theme-palette` 导出后必须重跑**，否则 shim 过期。
 
 ## 启动动画
 
-声明 `startup` 贡献点并申请 `ui.startup`。宿主在应用启动时提供全屏隔离容器，插件负责绘制动画；mount 的第三个参数是 `finish`，动画完成后必须调用它结束。宿主不设置固定结束时长，时长完全由插件控制；必须声明 `countdownMs`，仅用于跳过按钮展示剩余秒数。用户点击遮罩、按 Esc 或点击“跳过”按钮仍可结束。用户在外观设置里选择启动动画，选择持久化；没有选择时不显示遮罩。多个插件可以同时提供动画，但启动时只播放用户选中的一个；插件被禁用或删除后选择自动清除。启动动画必须使用 `--nh-*` 语义色，自动适配深浅主题；不要硬编码背景色或文字色。内置参考：`nexus.startup-intro`（淡入）、`nexus.startup-pulse`（脉冲）与 `nexus.startup-orbit`（轨道）。
+声明 `startup` 贡献点并申请 `ui.startup`。宿主在应用启动时提供全屏隔离容器，插件负责绘制动画；mount 的第三个参数是 `finish`，动画完成后必须调用它结束。宿主不设置固定结束时长，时长完全由插件控制；必须声明 `countdownMs`，仅用于跳过按钮展示剩余秒数。用户点击遮罩、按 Esc 或点击“跳过”按钮仍可结束。用户在外观设置里选择启动动画，选择持久化；没有选择时不显示遮罩。多个插件可以同时提供动画，但启动时只播放用户选中的一个；插件被禁用或删除后选择自动清除。启动动画必须使用 `--nh-*` 语义色，自动适配深浅主题；不要硬编码背景色或文字色。
 
 ```json
 {
@@ -345,7 +345,7 @@ interface MainPluginContext {
 ```json
 {
   "id": "your.scope.custom-theme",
-  "fromPluginId": "nexus.skin-aurora"
+  "fromPluginId": "<要复制的插件 id>"
 }
 ```
 

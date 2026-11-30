@@ -17,7 +17,14 @@ export interface SyncBuiltinPluginsOptions {
  * 已下线的内置插件：升级时从 userData 清理旧副本，避免继续出现在扩展页。
  * 只删除 manifest 特征仍与旧内置插件一致的目录，避免误删同名用户插件。
  */
-const RETIRED_BUILTIN_PLUGINS = [{ id: 'nexus.theme-background', name: '晨雾背景' }];
+const RETIRED_BUILTIN_PLUGINS = [
+  { id: 'nexus.theme-background', name: '晨雾背景' },
+  { id: 'nexus.startup-pulse', name: '脉冲' },
+  { id: 'nexus.skin-scanline', name: '扫描线' },
+  { id: 'nexus.skin-geometric', name: '几何' },
+  { id: 'nexus.skin-bokeh', name: '光斑' },
+  { id: 'nexus.skin-riso', name: '孔版' }
+];
 
 /**
  * 读取并校验最小 manifest，确保目录名与插件 id 一致。
