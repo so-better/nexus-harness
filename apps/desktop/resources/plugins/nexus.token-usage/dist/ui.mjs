@@ -47,6 +47,10 @@ const overrides = (mode) => {
     Card: {
       borderRadius: '14px',
       color: 'transparent',
+      // Naive 在 modal/popover 内会把卡片底色切换成 --n-color-modal / --n-color-popover，
+      // 这里一并置为透明，保证弹窗（看板）与整页（用量统计）卡片风格一致
+      colorModal: 'transparent',
+      colorPopover: 'transparent',
       borderColor: p.border,
       titleFontSizeSmall: '14px',
       titleFontWeight: '600'

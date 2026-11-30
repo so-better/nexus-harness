@@ -173,6 +173,28 @@ describe('token-usage 插件视图渲染', () => {
     activeSessionIdRef.value = null;
   });
 
+  it('弹窗内卡片与整页一致使用透明底（modal/popover 变体）', async () => {
+    activeSessionIdRef.value = 's1';
+    const modal = document.createElement('div');
+    modal.className = 'n-modal';
+    document.body.appendChild(modal);
+    const host = document.createElement('div');
+    modal.appendChild(host);
+    const ctx = makeCtx();
+    const dispose = mountDashboard(host, ctx);
+    await flush();
+    expect(ctx.logger.error).not.toHaveBeenCalled();
+    const card = host.querySelector('.n-card');
+    expect(card).toBeTruthy();
+    // Naive 在 .n-modal / .n-popover 内会把卡片底色切到 --n-color-modal / --n-color-popover，
+    // 若不同样置为透明，看板弹窗卡片会与弹窗背景脱节（整页卡片刻意透明）
+    expect(card.style.getPropertyValue('--n-color-modal')).toBe('transparent');
+    expect(card.style.getPropertyValue('--n-color-popover')).toBe('transparent');
+    dispose();
+    modal.remove();
+    activeSessionIdRef.value = null;
+  });
+
   it('统计页渲染标题、英雄区与排行', async () => {
     activeSessionIdRef.value = null;
     const host = document.createElement('div');
