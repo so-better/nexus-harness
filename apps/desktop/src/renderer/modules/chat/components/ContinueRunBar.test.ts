@@ -4,12 +4,15 @@
  */
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
+import type { MessageKey } from '@/app/i18n';
 import ContinueRunBar from './ContinueRunBar.vue';
 
-const mount = (onResume: () => void): HTMLElement => {
+const mount = (onResume: () => void, hint?: MessageKey): HTMLElement => {
   const host = document.createElement('div');
   document.body.appendChild(host);
-  createApp({ render: () => h(ContinueRunBar, { onResume }) }).mount(host);
+  createApp({
+    render: () => h(ContinueRunBar, { onResume, ...(hint ? { hint } : {}) })
+  }).mount(host);
   return host;
 };
 
@@ -27,5 +30,12 @@ describe('ContinueRunBar', () => {
     button?.click();
 
     expect(events).toEqual(['resume']);
+  });
+
+  it('renders a custom hint when provided', async () => {
+    const host = mount(() => {}, 'chat.reasoningContinueHint');
+    await nextTick();
+
+    expect(host.textContent).toContain('本次思考已超出预算');
   });
 });

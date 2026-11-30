@@ -646,7 +646,8 @@ describe('projectEvents', () => {
       })
     ]);
 
-    expect(failed.status).toBe('failed');
+    // 可续跑失败结束为 interrupted（警告色），并保留错误码供「继续」入口识别
+    expect(failed.status).toBe('interrupted');
     expect(failed.errorCode).toBe('RUN_MAX_STEPS');
 
     const continued = projectEvents([
@@ -675,6 +676,33 @@ describe('projectEvents', () => {
 
     expect(continued.status).toBe('running');
     expect(continued.errorCode).toBeUndefined();
+  });
+
+  it('marks a reasoning-limit failure as interrupted, not failed', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'run.failed',
+        payload: { error: { code: 'AGENT_REASONING_LIMIT', message: '本次思考超出预算，已暂停。' } }
+      })
+    ]);
+
+    expect(projection.status).toBe('interrupted');
+    expect(projection.errorCode).toBe('AGENT_REASONING_LIMIT');
+    // 可续跑失败只展示友好文案，不拼接错误码
+    expect(projection.messages[0]).toMatchObject({
+      role: 'assistant',
+      content: '本次思考超出预算，已暂停。'
+    });
   });
 
   it('renders legacy run failures without message.completed', () => {

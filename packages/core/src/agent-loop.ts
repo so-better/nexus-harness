@@ -232,7 +232,8 @@ export class AgentLoop {
         }
         const failure = {
           code: 'AGENT_REASONING_LIMIT',
-          message: '模型持续在思考中起草文件，未调用工具。请明确要求直接生成文件，或更换模型。'
+          message:
+            '本次思考超出预算，已暂停。可点「继续」让它接着做，或直接说明要生成的文件与要求。'
         };
         this.emit('run.failed', { error: failure });
         return {

@@ -91,6 +91,32 @@ describe('notification service', () => {
     expect(state.send).toHaveBeenCalledWith('session:activate', 'session-1');
   });
 
+  it('notifies a hard failure as failed', () => {
+    notifyAgentEvent(
+      createNexusEvent({
+        sessionId: 'session-1',
+        type: 'run.failed',
+        seq: 1,
+        payload: { error: { code: 'PROVIDER_TIMEOUT', message: '请求超时' } }
+      }),
+      '测试会话'
+    );
+    expect(state.show).toHaveBeenCalledWith(expect.objectContaining({ title: '任务失败' }));
+  });
+
+  it('notifies a recoverable failure as waiting-to-continue, not failed', () => {
+    notifyAgentEvent(
+      createNexusEvent({
+        sessionId: 'session-1',
+        type: 'run.failed',
+        seq: 1,
+        payload: { error: { code: 'AGENT_REASONING_LIMIT', message: '本次思考超出预算，已暂停。' } }
+      }),
+      '测试会话'
+    );
+    expect(state.show).toHaveBeenCalledWith(expect.objectContaining({ title: '等待继续' }));
+  });
+
   it('queues the session and activates the app when no window exists', () => {
     state.hasWindow = false;
     notifyAgentEvent(

@@ -1,6 +1,6 @@
 <template>
   <div class="nh-continue-bar">
-    <span class="nh-continue-bar__hint">{{ t('chat.maxStepsContinueHint') }}</span>
+    <span class="nh-continue-bar__hint">{{ t(props.hint) }}</span>
     <NButton type="primary" size="small" @click="emit('resume')">
       <template #icon><AppIcon name="play" :size="14" /></template>
       {{ t('chat.continue') }}
@@ -10,12 +10,17 @@
 
 <script setup lang="ts">
 /**
- * 步数上限后的“继续”条：点击后由上层发送一条“继续”用户消息续跑。
+ * 可续跑失败（步数上限 / 推理超限）后的“继续”条：点击后由上层发送一条“继续”用户消息续跑。
  */
 
 import { NButton } from 'naive-ui';
+import type { MessageKey } from '@/app/i18n';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
+
+const props = withDefaults(defineProps<{ hint?: MessageKey }>(), {
+  hint: 'chat.maxStepsContinueHint'
+});
 
 const emit = defineEmits<{ resume: [] }>();
 </script>

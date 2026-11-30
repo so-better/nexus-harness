@@ -3,6 +3,7 @@
  */
 
 import type { EventPayloadMap, NexusEvent } from '@shared/events';
+import { isRecoverableFailure } from '@shared/agent-errors';
 import type {
   ChatAskUser,
   ChatApproval,
@@ -782,7 +783,8 @@ export const projectEvents = (
     if (event.type === 'run.failed') {
       const payload = event.payload as EventPayloadMap['run.failed'];
       running = false;
-      status = 'failed';
+      // 可续跑失败标记为 interrupted（警告色 + 「继续」入口），而非 failed（错误色）
+      status = isRecoverableFailure(payload.error.code) ? 'interrupted' : 'failed';
       error = payload.error.message;
       errorCode = payload.error.code;
       pendingFailure = { event, error: payload.error };
@@ -835,14 +837,16 @@ export const projectEvents = (
     }
   }
 
-  // 兼容旧会话：只有 run.failed、没有错误消息事件的记录
-  if (pendingFailure && status === 'failed') {
+  // 兼容旧会话：只有 run.failed、没有错误消息事件的记录（pendingFailure 仅由 run.failed 设置）
+  if (pendingFailure && (status === 'failed' || status === 'interrupted')) {
     messages.push({
       id: `error-legacy-${pendingFailure.event.id}`,
       role: 'assistant',
-      content: [pendingFailure.error.message, pendingFailure.error.code]
-        .filter(Boolean)
-        .join('\n\n'),
+      content: isRecoverableFailure(pendingFailure.error.code)
+        ? pendingFailure.error.message
+        : [pendingFailure.error.message, pendingFailure.error.code]
+            .filter(Boolean)
+            .join('\n\n'),
       error: true,
       toolCalls: [],
       createdAt: pendingFailure.event.ts

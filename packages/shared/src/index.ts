@@ -6,6 +6,7 @@ export * from './events';
 export * from './ipc/channels';
 export * from './ipc/contracts';
 export * from './ipc/result';
+export * from './agent-errors';
 export * from './usage';
 export * from './files';
 export * from './plugin';

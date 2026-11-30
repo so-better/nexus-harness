@@ -96,7 +96,7 @@
 
       <div class="nh-chat__bottom">
         <MemoryCandidates :running="visualRunning" />
-        <ContinueRunBar v-if="canContinue" @resume="continueRun" />
+        <ContinueRunBar v-if="canContinue" :hint="continueHint" @resume="continueRun" />
         <div v-if="workspaceAuth || pendingApprovals.length" class="nh-chat__interruptions">
           <NButton
             v-if="workspaceAuth"
@@ -182,7 +182,7 @@ import MessageList from '../components/MessageList.vue';
 import SessionEmptyView from '../components/SessionEmptyView.vue';
 import PluginSlot from '@/plugin-runtime/components/PluginSlot.vue';
 import { isAgentThinking } from '../agent-generation';
-import { continuePromptFor, shouldOfferContinue } from '../continue-run';
+import { continueHintFor, continueMessageFor, shouldOfferContinue } from '../continue-run';
 import type { ChatProjection } from '../types';
 
 const props = defineProps<{
@@ -250,8 +250,11 @@ const canContinue = computed(() =>
   })
 );
 
+/** 继续条提示文案：按失败原因区分（步数上限 / 推理超限） */
+const continueHint = computed(() => continueHintFor(props.projection.errorCode));
+
 const continueRun = (): void => {
-  emit('send', continuePromptFor(props.projection.messages));
+  emit('send', continueMessageFor(props.projection));
 };
 const pendingApprovals = computed(() =>
   props.projection.approvals.filter((approval) => approval.status === 'pending')

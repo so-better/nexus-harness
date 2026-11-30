@@ -4,6 +4,7 @@
 
 import { app, BrowserWindow, Notification } from 'electron';
 import type { NexusEvent } from '@shared/events';
+import { isRecoverableFailure } from '@shared/agent-errors';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import type { AppLanguage, NotificationBadgeStyle } from '@shared/ipc/contracts';
 
@@ -19,6 +20,8 @@ const notificationStrings = (): Record<string, string> =>
         completedBody: 'Run completed',
         failed: 'Task failed',
         failedBody: 'Run failed',
+        paused: 'Waiting to continue',
+        pausedBody: 'Run paused; you can continue',
         approval: 'Approval required',
         approvalBody: 'An action needs your confirmation',
         question: 'Answer required',
@@ -29,6 +32,8 @@ const notificationStrings = (): Record<string, string> =>
         completedBody: 'Run 已完成',
         failed: '任务失败',
         failedBody: 'Run 执行失败',
+        paused: '等待继续',
+        pausedBody: 'Run 已暂停，可继续执行',
         approval: '等待审批',
         approvalBody: '有操作需要你确认',
         question: '等待回答',
@@ -112,8 +117,14 @@ const notificationText = (
   switch (event.type) {
     case 'run.completed':
       return { title: strings.completed ?? '', body: `${sessionTitle} · ${strings.completedBody}` };
-    case 'run.failed':
+    case 'run.failed': {
+      // 可续跑失败不算硬失败，提示“等待继续”而不是“失败”
+      const code = (event.payload as { error?: { code?: string } }).error?.code;
+      if (isRecoverableFailure(code)) {
+        return { title: strings.paused ?? '', body: `${sessionTitle} · ${strings.pausedBody}` };
+      }
       return { title: strings.failed ?? '', body: `${sessionTitle} · ${strings.failedBody}` };
+    }
     case 'approval.requested':
       return { title: strings.approval ?? '', body: `${sessionTitle} · ${strings.approvalBody}` };
     case 'ask_user.requested':

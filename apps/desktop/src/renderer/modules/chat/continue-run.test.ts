@@ -1,9 +1,14 @@
 /**
- * 「继续」入口判定：仅步数上限失败、未运行且已配置模型时提供。
+ * 「继续」入口判定：步数上限 / 推理超限失败、未运行且已配置模型时提供。
  */
 import { describe, expect, it } from 'vitest';
 import type { ChatMessageView, ChatProjection } from './types';
-import { continuePromptFor, shouldOfferContinue } from './continue-run';
+import {
+  continueHintFor,
+  continueMessageFor,
+  continuePromptFor,
+  shouldOfferContinue
+} from './continue-run';
 
 const base: ChatProjection = {
   messages: [],
@@ -26,6 +31,23 @@ describe('shouldOfferContinue', () => {
 
   it('hides when no model is configured', () => {
     expect(shouldOfferContinue(base, { running: false, hasModel: false })).toBe(false);
+  });
+
+  it('offers continue for a reasoning-limit failure (interrupted status)', () => {
+    expect(
+      shouldOfferContinue(
+        { ...base, status: 'interrupted', errorCode: 'AGENT_REASONING_LIMIT' },
+        { running: false, hasModel: true }
+      )
+    ).toBe(true);
+  });
+
+  it('hides for an external interruption without a recoverable code', () => {
+    const external: ChatProjection = { ...base };
+    delete external.errorCode;
+    expect(
+      shouldOfferContinue({ ...external, status: 'interrupted' }, { running: false, hasModel: true })
+    ).toBe(false);
   });
 
   it('hides for other failure codes', () => {
@@ -81,5 +103,44 @@ describe('continuePromptFor', () => {
 
   it('defaults to English without a user message', () => {
     expect(continuePromptFor([])).toBe('Continue');
+  });
+});
+
+describe('continueHintFor', () => {
+  it('maps step limit to the max-steps hint', () => {
+    expect(continueHintFor('RUN_MAX_STEPS')).toBe('chat.maxStepsContinueHint');
+  });
+
+  it('maps reasoning limit to the reasoning hint', () => {
+    expect(continueHintFor('AGENT_REASONING_LIMIT')).toBe('chat.reasoningContinueHint');
+  });
+
+  it('falls back to the max-steps hint for a missing/unknown code', () => {
+    expect(continueHintFor(undefined)).toBe('chat.maxStepsContinueHint');
+    expect(continueHintFor('PROVIDER_TIMEOUT')).toBe('chat.maxStepsContinueHint');
+  });
+});
+
+describe('continueMessageFor', () => {
+  it('sends a plain continue for a max-steps failure', () => {
+    expect(continueMessageFor({ ...base, messages: [userMessage('帮我')] })).toBe('继续');
+    expect(continueMessageFor({ ...base, messages: [userMessage('help')] })).toBe('Continue');
+  });
+
+  it('adds the anti-drafting instruction for a reasoning-limit failure', () => {
+    const zh = continueMessageFor({
+      ...base,
+      errorCode: 'AGENT_REASONING_LIMIT',
+      messages: [userMessage('做个动画')]
+    });
+    expect(zh).toContain('不要');
+    expect(zh).toContain('思考');
+
+    const en = continueMessageFor({
+      ...base,
+      errorCode: 'AGENT_REASONING_LIMIT',
+      messages: [userMessage('build an animation')]
+    });
+    expect(en).toContain('Do not expand');
   });
 });
