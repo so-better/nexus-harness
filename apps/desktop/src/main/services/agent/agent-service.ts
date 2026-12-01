@@ -893,6 +893,28 @@ export const buildModelExtraParams = (
 ): Record<string, unknown> | undefined =>
   model.extraParams && Object.keys(model.extraParams).length ? model.extraParams : undefined;
 
+/** 无工作区时对本地文件/命令/脚本工具追加的说明，避免模型盲目调用后拿到 TOOL_WORKSPACE_REQUIRED */
+const NO_WORKSPACE_TOOL_HINT =
+  '（当前无工作区：本地文件/命令/脚本操作需要工作区，仅当提供绝对路径时才会请求目录授权，否则返回 TOOL_WORKSPACE_REQUIRED；生成独立文件请改用 save_file）';
+const NO_WORKSPACE_HINT_TOOLS: ReadonlySet<string> = new Set([
+  'write_file',
+  'apply_patch',
+  'run_command',
+  'run_python'
+]);
+
+/**
+ * 给本地文件/命令工具的描述追加“无工作区”提示；工具集合本身仍按设计注入 schema。
+ */
+const withNoWorkspaceHint = <T extends { name: string; description: string }>(
+  definitions: T[]
+): T[] =>
+  definitions.map((definition) =>
+    NO_WORKSPACE_HINT_TOOLS.has(definition.name)
+      ? { ...definition, description: `${definition.description}${NO_WORKSPACE_TOOL_HINT}` }
+      : definition
+  );
+
 export const createAgentProvider: ProviderFactory = (config) => {
   const shared = {
     baseUrl: config.baseUrl,
@@ -2402,13 +2424,13 @@ ${assistant.slice(0, 3_000)}`;
         description: `${generateImageToolDefinition.description} 有多个启用模型且用户未指定模型时，必须先调用 ask_user 让用户选择；用户选择后再调用本工具，并在 model 参数中传入所选模型的名称或 ID。只有一个启用模型时可直接使用。`
       };
       const allToolDefinitions = [
-        ...(toolset?.definitions ?? fileToolDefinitions),
+        ...(toolset?.definitions ?? withNoWorkspaceHint(fileToolDefinitions)),
         ...mcpTools,
         askUserToolDefinition,
         readArtifactToolDefinition,
         taskToolDefinition,
         openUrlToolDefinition,
-        runPythonToolDefinition,
+        ...(toolset ? [runPythonToolDefinition] : withNoWorkspaceHint([runPythonToolDefinition])),
         ...(this.memory && this.memory.settings().retrieval
           ? [memorySearchToolDefinition, memoryReadToolDefinition]
           : []),
@@ -2673,6 +2695,7 @@ ${assistant.slice(0, 3_000)}`;
           runId: childRunId,
           messages: childMessages,
           tools: childTools,
+          canUseLocalMutationTools: mode !== 'plan' && agent !== 'explore' && Boolean(toolset),
           permissionGateway: new PermissionGateway(
             agent === 'explore' ? ['read'] : ['read', 'write', 'execute', 'network']
           ),
@@ -3049,6 +3072,7 @@ ${assistant.slice(0, 3_000)}`;
                 { role: 'user', content: prompt }
               ],
               tools: childTools,
+              canUseLocalMutationTools: mode !== 'plan' && agent !== 'explore' && Boolean(toolset),
               permissionGateway: new PermissionGateway(
                 agent === 'explore' ? ['read'] : ['read', 'write', 'execute', 'network']
               ),
@@ -3238,6 +3262,7 @@ ${assistant.slice(0, 3_000)}`;
         runId,
         messages,
         tools,
+        canUseLocalMutationTools: mode !== 'plan' && Boolean(toolset),
         ...(mode === 'plan' ? { blockedTools } : {}),
         permissionGateway: new PermissionGateway(
           mode === 'plan' ? ['read'] : ['read', 'write', 'execute', 'network']

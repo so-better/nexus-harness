@@ -551,6 +551,28 @@ describe('AgentLoop', () => {
     );
   });
 
+  it('omits local file/command tools from the correction prompt when unavailable', async () => {
+    const loop = new AgentLoop({
+      provider: new MockProvider([
+        { reasoning: 'x'.repeat(5_000), finishReason: 'stop' },
+        { text: '好的', finishReason: 'stop' }
+      ]),
+      model: 'mock-model',
+      sessionId: 'session-1',
+      messages: [{ role: 'user', content: '生成页面' }],
+      reasoningBudgetChars: 100,
+      canUseLocalMutationTools: false
+    });
+
+    const result = await loop.run();
+
+    const correction = result.messages.find(
+      (message) => message.role === 'system' && message.content.includes('触及预算')
+    );
+    expect(correction?.content).toContain('save_file');
+    expect(correction?.content).not.toContain('write_file');
+  });
+
   it('fails when the model keeps drafting in reasoning after two corrections', async () => {
     const { bus, events } = createCollector();
     const loop = new AgentLoop({

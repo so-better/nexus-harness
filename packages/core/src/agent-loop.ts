@@ -65,6 +65,11 @@ export interface AgentLoopOptions {
   finalStepInstruction?: string;
   /** reasoning 字符预算；超过后中断本步并触发纠正 */
   reasoningBudgetChars?: number;
+  /**
+   * 是否可用本地写/执行工具（有工作区且非 Plan 只读）。默认 true。
+   * 为 false 时，推理超限的纠正提示不引导 write_file / apply_patch / run_command，改为引导 save_file。
+   */
+  canUseLocalMutationTools?: boolean;
   extraParams?: Record<string, unknown>;
   prepareContext?: ContextPreparer;
   permissionGateway?: PermissionGateway;
@@ -115,6 +120,9 @@ const stableStringify = (value: unknown): string => {
 const MAX_REASONING_RETRIES = 2;
 const REASONING_CORRECTION_PROMPT =
   '你刚才在 reasoning 中起草了完整实现并触及预算。立即停止在思考里展开代码或文件内容：需要产出文件就立刻调用相应工具（把完整内容放进工具参数，例如 write_file / apply_patch / plugin_write / save_file），需要命令就调用 run_command；不要在思考中继续书写正文。';
+/** 无工作区版本：不提及本地文件/命令工具，避免暗示模型去尝试它们 */
+const REASONING_CORRECTION_PROMPT_NO_LOCAL =
+  '你刚才在 reasoning 中起草了完整实现并触及预算。立即停止在思考里展开代码或文件内容：当前无工作区，本地文件/命令工具不可用；需要产出文件就立刻调用 save_file / save_* / plugin_write（把完整内容放进工具参数）；不要在思考中继续书写正文。';
 
 /**
  * 执行单次 Run；工具失败会作为 tool 消息回填，让模型自行调整。
@@ -227,7 +235,13 @@ export class AgentLoop {
             messageId: assistantMessageId,
             reason: 'reasoning_limit'
           });
-          this.messages.push({ role: 'system', content: REASONING_CORRECTION_PROMPT });
+          this.messages.push({
+            role: 'system',
+            content:
+              this.options.canUseLocalMutationTools === false
+                ? REASONING_CORRECTION_PROMPT_NO_LOCAL
+                : REASONING_CORRECTION_PROMPT
+          });
           continue;
         }
         const failure = {
