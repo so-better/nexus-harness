@@ -225,14 +225,18 @@ const remove = async (id: string): Promise<void> => {
   flex: 1 1 auto;
 }
 
+// Tab 面板本身作为纵向 flex 容器，让各面板（插件/Skill/MCP）的列表获得确定高度从而可滚动
 .nh-extensions-page__inner :deep(.n-tab-pane) {
+  display: flex;
   height: 100%;
+  min-height: 0;
+  flex-direction: column;
 }
 
 .nh-extensions__pane {
   display: flex;
-  height: 100%;
   min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
 }
 
