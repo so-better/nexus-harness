@@ -81,9 +81,14 @@ export const useMainSessionActions = () => {
     if (!activeId.value || exportBusy.value) return;
     const sessionId = activeId.value;
     confirmingExport.value = true;
+    // JSON 元数据导出不脱敏，与人类可读格式的“自动脱敏/截断”提示互斥，需按格式选择
+    const exportSummary =
+      format === 'json'
+        ? t('session.exportMetadataWarn')
+        : t('session.exportConfirmContent');
     dialog.info({
       title: t('session.exportConfirmTitle'),
-      content: `${t('session.exportConfirmContent')}\n\n${t('session.exportConfirmFormat')}: ${format.toUpperCase()}${format === 'json' ? `\n\n${t('session.exportMetadataWarn')}` : ''}`,
+      content: `${exportSummary}\n\n${t('session.exportConfirmFormat')}: ${format.toUpperCase()}`,
       positiveText: t('session.exportConfirmAction'),
       negativeText: t('settings.cancel'),
       onPositiveClick: async () => {

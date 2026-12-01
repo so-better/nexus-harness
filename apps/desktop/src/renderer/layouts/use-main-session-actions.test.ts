@@ -39,6 +39,7 @@ vi.mock('@/modules/session/api/session.api', () => ({
 }));
 
 import { useMainSessionActions } from './use-main-session-actions';
+import { t } from '@/app/i18n';
 
 describe('useMainSessionActions export', () => {
   beforeEach(() => {
@@ -75,5 +76,23 @@ describe('useMainSessionActions export', () => {
     await options.onPositiveClick();
     expect(state.exportSession).toHaveBeenCalledTimes(1);
     expect(state.exportSession).toHaveBeenCalledWith('session-1', 'markdown');
+  });
+
+  it('warns JSON metadata export is not redacted instead of claiming redaction', async () => {
+    const actions = useMainSessionActions();
+    await actions.exportActiveSession('json');
+
+    const options = state.dialogInfo.mock.calls[0]?.[0] as { content: string };
+    expect(options.content).toContain(t('session.exportMetadataWarn'));
+    expect(options.content).not.toContain(t('session.exportConfirmContent'));
+  });
+
+  it('shows the redaction hint for human-readable exports', async () => {
+    const actions = useMainSessionActions();
+    await actions.exportActiveSession('markdown');
+
+    const options = state.dialogInfo.mock.calls[0]?.[0] as { content: string };
+    expect(options.content).toContain(t('session.exportConfirmContent'));
+    expect(options.content).not.toContain(t('session.exportMetadataWarn'));
   });
 });
