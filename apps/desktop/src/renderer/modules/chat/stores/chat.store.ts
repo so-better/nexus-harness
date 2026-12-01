@@ -67,6 +67,11 @@ export const useChatStore = defineStore('chat', () => {
   };
 
   /**
+   * 会话是否已有事件（历史已加载或后台事件先到），用于判断投影是否代表真实状态。
+   */
+  const hasEvents = (sessionId: string): boolean => eventsBySession[sessionId] !== undefined;
+
+  /**
    * 读取会话历史；已加载的会话直接复用缓存。
    */
   const loadHistory = async (sessionId: string): Promise<void> => {
@@ -232,6 +237,7 @@ export const useChatStore = defineStore('chat', () => {
     error,
     eventsBySession,
     runningBySession,
+    hasEvents,
     initialize,
     refreshProviders,
     dispose,

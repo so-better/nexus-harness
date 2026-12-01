@@ -112,13 +112,18 @@ const projection = computed(() => {
   const id = activeId.value;
   return projectEvents(id ? (chat.eventsBySession[id] ?? []) : []);
 });
+// 当前会话是否已有事件：未有时投影会暂时为空，状态同步需跳过以避免闪烁成空闲
+const activeLoaded = computed(() => {
+  const id = activeId.value;
+  return id !== undefined && chat.hasEvents(id);
+});
 const disabledReason = computed(() => {
   if (!providerId.value) return t('chat.needsProvider');
   if (!modelId.value) return t('chat.needsModel');
   return undefined;
 });
 
-useSessionStatusSync(sessions, projection, activeId);
+useSessionStatusSync(sessions, projection, activeId, activeLoaded);
 
 const {
   exporting,
