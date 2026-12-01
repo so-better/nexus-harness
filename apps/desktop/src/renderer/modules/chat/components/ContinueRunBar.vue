@@ -28,8 +28,10 @@ const emit = defineEmits<{ resume: [] }>();
 <style scoped lang="less">
 .nh-continue-bar {
   display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-self: center;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
   border: 1px solid var(--nh-border-subtle);
