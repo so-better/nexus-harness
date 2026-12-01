@@ -3,8 +3,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
@@ -81,9 +81,35 @@ const toConfig = (id: string, server: McpServerConfig): McpConfig => ({
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const UVX_INSTALL_TIMEOUT_MS = 180_000;
+const NPX_INSTALL_TIMEOUT_MS = 180_000;
 const CALL_TIMEOUT_MS = 60_000;
 const CONNECT_CONCURRENCY = 3;
 const CONNECT_RETRY_COOLDOWN_MS = 60_000;
+
+/** npx（含 Windows 的 npx.cmd）需要为首次安装预留较长窗口，避免安装中途被超时中断。 */
+const isNpxCommand = (command: string): boolean => /^npx(?:\.cmd)?$/i.test(basename(command));
+
+/**
+ * 从 npx 启动错误中解析损坏的 npx 缓存目录：npm 遇到已存在但缺少 package.json 的
+ * `_npx/<hash>` 目录会直接失败且不会自愈，需定位该目录后删除重装。
+ */
+export const extractCorruptedNpxCacheDir = (message: string): string | undefined =>
+  message.match(/((?:[A-Za-z]:)?[/\\][^'"\r\n]*?[\\/]_npx[\\/][0-9a-f]+)[\\/]package\.json/)?.[1];
+
+/**
+ * 若错误来自损坏的 npx 缓存目录则删除，返回被删除的目录；未命中返回 undefined。
+ * 仅处理绝对路径，避免解析异常时误删相对路径。
+ */
+export const healCorruptedNpxCache = async (message: string): Promise<string | undefined> => {
+  const dir = extractCorruptedNpxCacheDir(message);
+  if (!dir || !isAbsolute(dir)) return undefined;
+  try {
+    await rm(dir, { recursive: true, force: true });
+    return dir;
+  } catch {
+    return undefined;
+  }
+};
 
 /** 配置指纹；配置变化后允许立即重试，不受失败冷却影响。 */
 const configKey = (config: McpConfig): string =>
@@ -397,6 +423,21 @@ export class McpService {
         throw new Error(failures.join('；'));
       } finally {
         this.preparing.delete(config.id);
+      }
+    }
+
+    // npx 无内建依赖准备：首次启动可能需下载依赖，用较长窗口避免安装中途被超时中断
+    // 而留下损坏的 _npx 缓存；若缓存已损坏（缺 package.json），删除后重试一次。
+    if (isNpxCommand(config.command)) {
+      const timeoutMs = config.startupTimeoutMs ?? NPX_INSTALL_TIMEOUT_MS;
+      try {
+        return await this.openStdio(config, workdir, env, timeoutMs);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const healed = await healCorruptedNpxCache(message);
+        if (!healed) throw error;
+        console.warn(`MCP Server ${config.id} 的 npx 缓存损坏，已清理并重试：${healed}`);
+        return this.openStdio(config, workdir, env, timeoutMs);
       }
     }
 

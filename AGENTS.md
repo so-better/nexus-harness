@@ -679,6 +679,7 @@ interface ProviderCapabilities {
 
 - 启动时扫描 `<userData>/mcp/mcp.json`，校验 `mcpServers` 配置后在后台预热已启用 Server；配置保存或文件变化后重新预热，后续 Run 复用连接。
 - `uvx` Server 的依赖由宿主自动准备：先尝试应用缓存，再复用本机 uv 缓存，仍缺失时在线下载并使用较长启动窗口；不得要求用户手动执行安装命令，启动失败需保留脱敏后的 stderr 摘要，并在扩展页显示准备状态。
+- `npx` Server 首次启动同样使用较长窗口，避免安装中途被超时中断而留下损坏的 `_npx` 缓存；若 `_npx/<hash>` 缓存目录损坏（缺少 `package.json`）导致启动失败，宿主自动清理该目录并重试一次。
 - `stdio` Server 子进程的 `cwd` 固定为 `<userData>/mcp/workdir`，不得继承应用启动目录；MCP 自动产物统一落在该目录下。
 - 启动时从 `resources/mcp/mcp.json` 补齐 `userData/mcp` 中缺失的内置 Server；已存在的同名 Server 保持用户配置不变。内置模板默认 `enabled: true`，这是产品选择；Run 前可能启动 `npx`/`uvx` 等外部进程，首次使用可能下载依赖或失败，用户需在扩展页查看状态。已有配置的 `enabled` 不自动迁移。用户可通过 `enabled` 字段停用单个 Server，工具调用仍需审批。删除内置 Server 后下次启动会重新补齐，永久停用请设置 `enabled: false`。
 - Server 提供的工具以 `mcp_<serverId>_<toolName>` 命名注册，名称净化到 `[a-zA-Z0-9_-]{1,64}`，权限为 `execute`，始终审批。

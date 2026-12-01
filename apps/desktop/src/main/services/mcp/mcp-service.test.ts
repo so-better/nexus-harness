@@ -2,11 +2,16 @@
  * MCP 配置测试：标准 mcpServers 读取、保存与逐 Server 测试结果。
  */
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { McpService, mcpToolAlias } from './mcp-service';
+import {
+  McpService,
+  extractCorruptedNpxCacheDir,
+  healCorruptedNpxCache,
+  mcpToolAlias
+} from './mcp-service';
 
 describe('McpService config', () => {
   let root = '';
@@ -97,5 +102,49 @@ describe('McpService config', () => {
     expect(mcpToolAlias('filesystem', 'read.file')).toBe('mcp_filesystem_read_file');
     expect(mcpToolAlias('server.with.dot', 'tool:name')).toBe('mcp_server_with_dot_tool_name');
     expect(mcpToolAlias('server', 'x'.repeat(80))).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+  });
+});
+
+describe('McpService npx cache recovery', () => {
+  let root = '';
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'nexus-npx-'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('extracts the corrupted npx cache dir from npm ENOENT errors', () => {
+    const message =
+      "npm error path /Users/x/.npm/_npx/096c425e3a4cd48f/package.json\nnpm error code ENOENT";
+    expect(extractCorruptedNpxCacheDir(message)).toBe('/Users/x/.npm/_npx/096c425e3a4cd48f');
+  });
+
+  it('returns undefined when the error is unrelated to the npx cache', () => {
+    expect(extractCorruptedNpxCacheDir('MCP error -32000: Connection closed')).toBeUndefined();
+  });
+
+  it('extracts Windows absolute npx cache paths', () => {
+    const message = "open 'C:\\Users\\x\\.npm\\_npx\\096c425e3a4cd48f\\package.json'";
+    expect(extractCorruptedNpxCacheDir(message)).toBe(
+      'C:\\Users\\x\\.npm\\_npx\\096c425e3a4cd48f'
+    );
+  });
+
+  it('ignores relative cache paths to avoid deleting the wrong directory', async () => {
+    await expect(
+      healCorruptedNpxCache('open "_npx/096c425e3a4cd48f/package.json"')
+    ).resolves.toBeUndefined();
+  });
+
+  it('removes the corrupted npx cache dir so npx can reinstall', async () => {
+    const dir = join(root, '_npx', '096c425e3a4cd48f');
+    await mkdir(join(dir, 'node_modules'), { recursive: true });
+    const message = `Could not read package.json: ENOENT: no such file or directory, open '${dir}/package.json'`;
+
+    await expect(healCorruptedNpxCache(message)).resolves.toBe(dir);
+    await expect(access(dir)).rejects.toThrow();
   });
 });
