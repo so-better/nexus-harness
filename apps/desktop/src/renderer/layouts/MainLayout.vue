@@ -470,5 +470,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  // 与对话区等内容面一致地使用语义 surface，皮肤激活时同样是半透明，避免插件整页直接透出皮肤
+  background: var(--nh-surface-base);
 }
 </style>
