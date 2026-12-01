@@ -104,6 +104,8 @@ export interface ChatMessageView {
   hidden?: boolean;
   /** 上下文压缩提示，使用系统消息样式 */
   compactionNotice?: boolean;
+  /** 推理超限重试提示，使用系统消息样式 */
+  reasoningRetryNotice?: boolean;
   runId?: string;
   usage?: ChatUsage;
   /** 本条助手消息的模型生成耗时（毫秒），不含工具执行与上下文准备 */

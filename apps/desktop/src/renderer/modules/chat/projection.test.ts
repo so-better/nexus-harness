@@ -418,6 +418,256 @@ describe('projectEvents', () => {
     expect(projection.messages[0]).toMatchObject({ id: 'user-2', content: '新问题' });
   });
 
+  it('inserts a single notice when reasoning is retried after exceeding budget', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-1', text: '思考中' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-1', reason: 'reasoning_limit' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 3,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-2', text: '再次思考' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 4,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-2', reason: 'reasoning_limit' }
+      })
+    ]);
+
+    const notices = projection.messages.filter(
+      (message) => message.role === 'system' && message.content.includes('超出预算')
+    );
+    expect(notices).toHaveLength(1);
+  });
+
+  it('inserts one retry notice per run that retries', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'a1', text: '思考' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 3,
+        type: 'message.superseded',
+        payload: { messageId: 'a1', reason: 'reasoning_limit' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 4,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'a2', text: '重试' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 5,
+        type: 'message.delta',
+        payload: { messageId: 'a2', text: '完成一' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 6,
+        type: 'run.completed',
+        payload: { durationMs: 1 }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 7,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 8,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'a3', text: '再思考' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 9,
+        type: 'message.superseded',
+        payload: { messageId: 'a3', reason: 'reasoning_limit' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 10,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'a4', text: '再次重试' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 11,
+        type: 'message.delta',
+        payload: { messageId: 'a4', text: '完成二' }
+      })
+    ]);
+
+    const notices = projection.messages.filter(
+      (message) => message.role === 'system' && message.content.includes('超出预算')
+    );
+    expect(notices).toHaveLength(2);
+  });
+
+  it('clears the retry notice when the message is edited and resent after completion', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.completed',
+        payload: { messageId: 'user-1', role: 'user', content: '原始需求' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 3,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-1', text: '思考中' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 4,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-1', reason: 'reasoning_limit' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 5,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-2', text: '重试思考' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 6,
+        type: 'message.completed',
+        payload: { messageId: 'assistant-2', role: 'assistant', content: '已完成回答' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 7,
+        type: 'run.completed',
+        payload: { durationMs: 1 }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 8,
+        type: 'message.edited',
+        payload: { messageId: 'user-1', content: '修改后的需求' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 9,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-1', reason: 'edited' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 10,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-2', reason: 'edited' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 11,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 12,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-3', text: '重新回答' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 13,
+        type: 'message.completed',
+        payload: { messageId: 'assistant-3', role: 'assistant', content: '新回答' }
+      })
+    ]);
+
+    const notices = projection.messages.filter(
+      (message) => message.role === 'system' && message.content.includes('超出预算')
+    );
+    expect(notices).toHaveLength(0);
+  });
+
+  it('shows the retry notice immediately, before the retry message streams', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.reasoning.delta',
+        payload: { messageId: 'assistant-1', text: '思考中' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'message.superseded',
+        payload: { messageId: 'assistant-1', reason: 'reasoning_limit' }
+      })
+    ]);
+
+    const notices = projection.messages.filter(
+      (message) => message.role === 'system' && message.content.includes('超出预算')
+    );
+    expect(notices).toHaveLength(1);
+  });
+
   it('attaches tool.progress to the running tool call', () => {
     const events: NexusEvent[] = [
       event({

@@ -4,6 +4,7 @@
 
 import type { EventPayloadMap, NexusEvent } from '@shared/events';
 import { isRecoverableFailure } from '@shared/agent-errors';
+import { t } from '@/app/i18n';
 import type {
   ChatAskUser,
   ChatApproval,
@@ -278,6 +279,8 @@ export const projectEvents = (
   /** 消息完成前到达的 usage.recorded 提供商名，待消息出现时回填 */
   const pendingProvider = new Map<string, string>();
   let compactionNoticeShown = false;
+  /** 推理超限重试提示：每个 Run 最多一条，超限时立即显示，编辑/重新生成时清除 */
+  let reasoningRetryNoticeShown = false;
 
   // 子代理事件按 parentToolCallId 分组，主会话跳过；之后各自递归投影为嵌套时间线
   const childEventsByParent = new Map<string, NexusEvent[]>();
@@ -315,6 +318,15 @@ export const projectEvents = (
     if (provider) {
       message.provider = provider;
       pendingProvider.delete(messageId);
+    }
+  };
+
+  /**
+   * 移除位于指定消息之后的“已重试”提示：编辑/重新生成会丢弃其后的分支。
+   */
+  const removeRetryNoticesAfter = (index: number): void => {
+    for (let cursor = messages.length - 1; cursor > index; cursor -= 1) {
+      if (messages[cursor]?.reasoningRetryNotice) messages.splice(cursor, 1);
     }
   };
 
@@ -470,18 +482,41 @@ export const projectEvents = (
         message.superseded = true;
         if (lastAssistant === message) lastAssistant = undefined;
       }
+      if (payload.reason === 'reasoning_limit' && !reasoningRetryNoticeShown) {
+        // 推理超限：立即给出“已重试”提示，避免思考块被撤下后出现无说明的空档
+        reasoningRetryNoticeShown = true;
+        messages.push({
+          id: `reasoning-retry-${event.id}`,
+          role: 'system',
+          content: t('chat.reasoningRetryNotice'),
+          toolCalls: [],
+          createdAt: event.ts,
+          reasoningRetryNotice: true
+        });
+      }
       continue;
     }
 
     if (event.type === 'message.edited') {
       const payload = event.payload as EventPayloadMap['message.edited'];
-      const message = messages.find((item) => item.id === payload.messageId);
+      const index = messages.findIndex((item) => item.id === payload.messageId);
+      const message = index >= 0 ? messages[index] : undefined;
       if (message) {
         message.content = payload.content;
         message.contentChars = [...payload.content].length;
         if (payload.references) message.references = payload.references;
         if (payload.attachments) message.attachments = payload.attachments;
+        // 编辑丢弃其后分支：同步清理其中的“已重试”提示
+        removeRetryNoticesAfter(index);
       }
+      continue;
+    }
+
+    if (event.type === 'message.regenerated') {
+      const payload = event.payload as EventPayloadMap['message.regenerated'];
+      // 重新生成丢弃源消息之后的分支：同步清理其中的“已重试”提示
+      const sourceIndex = messages.findIndex((item) => item.id === payload.sourceMessageId);
+      if (sourceIndex >= 0) removeRetryNoticesAfter(sourceIndex);
       continue;
     }
 
@@ -735,6 +770,8 @@ export const projectEvents = (
       status = 'running';
       error = undefined;
       errorCode = undefined;
+      // 每个 Run 独立：允许本 Run 再次提示
+      reasoningRetryNoticeShown = false;
       continue;
     }
 
@@ -828,7 +865,7 @@ export const projectEvents = (
         messages.push({
           id: `compaction-${event.id}`,
           role: 'system',
-          content: '会话上下文较长，我已自动整理较早内容，保留关键目标和未完成事项。我们继续。',
+          content: t('chat.compactionNotice'),
           toolCalls: [],
           createdAt: event.ts,
           compactionNotice: true

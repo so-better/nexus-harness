@@ -266,6 +266,8 @@ const zhCN = {
   'chat.user': '你',
   'chat.assistant': 'Nexus',
   'chat.system': '系统',
+  'chat.compactionNotice': '会话上下文较长，我已自动整理较早内容，保留关键目标和未完成事项。我们继续。',
+  'chat.reasoningRetryNotice': '本次思考超出预算，已暂停展开并重试。',
   'chat.composerPlaceholder': '描述任务，Enter 发送，Shift+Enter 换行',
   'chat.composerHint': 'Enter 发送 · Shift + Enter 换行 · @ 引用文件 · Tab 切换模式',
   'chat.composerHintNoFiles': 'Enter 发送 · Shift + Enter 换行 · Tab 切换模式',
@@ -981,6 +983,9 @@ const enUS: Record<MessageKey, string> = {
   'chat.user': 'You',
   'chat.assistant': 'Nexus',
   'chat.system': 'System',
+  'chat.compactionNotice':
+    'This conversation got long, so I summarized the earlier parts, keeping the key goals and open items. Let’s continue.',
+  'chat.reasoningRetryNotice': 'This reasoning pass exceeded its budget, so I paused it and retried.',
   'chat.composerPlaceholder': 'Describe a task. Enter to send, Shift+Enter for a new line',
   'chat.composerHint':
     'Enter to send · Shift + Enter for a new line · @ to reference files · Tab to switch mode',
