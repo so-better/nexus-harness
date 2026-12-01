@@ -567,7 +567,7 @@ describe('AgentLoop', () => {
     const result = await loop.run();
 
     const correction = result.messages.find(
-      (message) => message.role === 'system' && message.content.includes('触及预算')
+      (message) => message.content.includes('触及预算')
     );
     expect(correction?.content).toContain('save_file');
     expect(correction?.content).not.toContain('write_file');

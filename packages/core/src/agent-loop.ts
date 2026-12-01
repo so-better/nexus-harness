@@ -99,7 +99,12 @@ export interface AgentLoopResult {
 }
 
 const DEFAULT_MAX_STEPS = 50;
-const DEFAULT_REASONING_BUDGET_CHARS = 16_000;
+/**
+ * 单步推理字符预算：仅作兜底，正常远不会触发。
+ * 取值故意放大，避免模型“在思考里起草完整实现”时被中途掐断；
+ * 真正的兜底是每步的 maxOutputTokens 与整体步数上限。
+ */
+const DEFAULT_REASONING_BUDGET_CHARS = 200_000;
 /**
  * 连续“同一工具 + 同一参数 + 同一结果”达到该次数即终止，避免无进展烧 token。
  * 只比较结果，不中途跳过，避免误伤 terminal_wait 之类的轮询调用。
@@ -143,6 +148,8 @@ export class AgentLoop {
   private repeatCount = 0;
   /** 是否已在最后一步注入收尾指令，避免重复注入 */
   private finalStepApplied = false;
+  /** 是否已注入推理超限的纠正指令，避免重复注入 */
+  private reasoningCorrectionApplied = false;
 
   constructor(options: AgentLoopOptions) {
     this.options = options;
@@ -193,7 +200,7 @@ export class AgentLoop {
       const isFinalStep = Boolean(finalInstruction) && step === maxSteps;
       if (isFinalStep && !this.finalStepApplied && finalInstruction) {
         this.finalStepApplied = true;
-        this.appendFinalInstruction(finalInstruction);
+        this.appendInstruction(finalInstruction);
       }
 
       try {
@@ -235,13 +242,16 @@ export class AgentLoop {
             messageId: assistantMessageId,
             reason: 'reasoning_limit'
           });
-          this.messages.push({
-            role: 'system',
-            content:
+          // 纠正指令追加到最后一条 user/tool 消息末尾，作为最后、最强的指令；
+          // 中途 system 消息可能被 provider 提升到顶层前缀而失去位置强调。
+          if (!this.reasoningCorrectionApplied) {
+            this.reasoningCorrectionApplied = true;
+            this.appendInstruction(
               this.options.canUseLocalMutationTools === false
                 ? REASONING_CORRECTION_PROMPT_NO_LOCAL
                 : REASONING_CORRECTION_PROMPT
-          });
+            );
+          }
           continue;
         }
         const failure = {
@@ -465,9 +475,10 @@ export class AgentLoop {
   }
 
   /**
-   * 把收尾指令追加到最后一条 user/tool 消息末尾；没有合适的消息时新增一条 user 消息。
+   * 把指令追加到最后一条 user/tool 消息末尾；没有合适的消息时新增一条 user 消息。
+   * 追加到消息文本末尾（而非中途 system 消息），保证指令处于最后、位置强调不被 provider 提升到顶层。
    */
-  private appendFinalInstruction(instruction: string): void {
+  private appendInstruction(instruction: string): void {
     const last = this.messages[this.messages.length - 1];
     if (last && (last.role === 'user' || last.role === 'tool')) {
       last.content = `${last.content}\n\n${instruction}`;
