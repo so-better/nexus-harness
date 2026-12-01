@@ -4,6 +4,12 @@
 
 import type { UsageSummary } from '@nexus/shared';
 import { sanitizeProviderParams } from '@nexus/shared';
+import {
+  DEFAULT_STREAM_TIMEOUTS,
+  providerTimeoutEvent,
+  StreamWatchdog,
+  type StreamTimeoutPhase
+} from './stream-timeout';
 import type {
   ChatMessage,
   ChatProvider,
@@ -24,6 +30,12 @@ export interface AnthropicConfig {
   reasoningAllowUnsigned?: boolean | ((model: string) => boolean);
   /** 提示缓存 TTL：默认 5 分钟；返回 '1h' 时延长稳定前缀缓存（按模型判断） */
   cacheTtl?: '5m' | '1h' | ((model: string) => '5m' | '1h');
+  /** 连接超时（等待响应头）毫秒，默认 30s */
+  connectTimeoutMs?: number;
+  /** 首字节超时（等待首个流式分片）毫秒，默认 5min */
+  firstByteTimeoutMs?: number;
+  /** 流空闲超时（相邻分片最大间隔）毫秒，默认 2min */
+  idleTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -203,6 +215,18 @@ const parseToolArguments = (text: string): unknown => {
   }
 };
 
+/** 单次请求的归一化结果：成功、超时、取消或其它错误 */
+type FetchOutcome =
+  | { kind: 'ok'; response: Response }
+  | { kind: 'timeout'; phase: StreamTimeoutPhase }
+  | { kind: 'aborted' }
+  | { kind: 'error'; error: unknown };
+
+/** 处理完的请求结果：成功取到响应，或需短路（可选携带错误事件） */
+type FetchSettlement =
+  | { kind: 'response'; response: Response }
+  | { kind: 'stop'; event?: ProviderStreamEvent };
+
 /**
  * Anthropic 原生流式实现；只依赖标准 fetch。
  */
@@ -284,22 +308,64 @@ export class AnthropicProvider implements ChatProvider {
       });
     };
 
-    const requestInit = (body: string): RequestInit => ({
-      method: 'POST',
-      headers,
-      body,
-      ...(request.signal ? { signal: request.signal } : {})
-    });
+    // 三阶段超时：连接、首字节、流空闲；任一超时或调用方取消都会中止底层 fetch 与读取
+    const watchdog = new StreamWatchdog(request.signal);
+    const connectTimeout = this.config.connectTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.connectMs;
+    const firstByteTimeout = this.config.firstByteTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.firstByteMs;
+    const idleTimeout = this.config.idleTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.idleMs;
 
-    let response = await fetchImpl(endpointUrl, requestInit(buildBody(true)));
+    /** 单次请求；连接阶段超时或外部取消统一映射为结果，其它错误交由上层抛出 */
+    const runFetch = async (usePromptCache: boolean): Promise<FetchOutcome> => {
+      watchdog.arm(connectTimeout, 'connect');
+      try {
+        const response = await fetchImpl(endpointUrl, {
+          method: 'POST',
+          headers,
+          body: buildBody(usePromptCache),
+          signal: watchdog.controller.signal
+        });
+        return { kind: 'ok', response };
+      } catch (error) {
+        if (watchdog.timedOut) return { kind: 'timeout', phase: watchdog.timedOut };
+        if (watchdog.aborted) return { kind: 'aborted' };
+        return { kind: 'error', error };
+      } finally {
+        watchdog.clear();
+      }
+    };
+
+    /** 把请求结果转为「继续用响应」或「短路」；超时/取消在短路前释放看门狗 */
+    const settleFetch = (outcome: FetchOutcome): FetchSettlement => {
+      if (outcome.kind === 'ok') return { kind: 'response', response: outcome.response };
+      watchdog.dispose();
+      if (outcome.kind === 'timeout') {
+        return { kind: 'stop', event: providerTimeoutEvent(outcome.phase) };
+      }
+      if (outcome.kind === 'aborted') return { kind: 'stop' };
+      throw outcome.error;
+    };
+
+    let settled = settleFetch(await runFetch(true));
+    if (settled.kind === 'stop') {
+      if (settled.event) yield settled.event;
+      return;
+    }
+    let response = settled.response;
+
     if (!response.ok && (response.status === 400 || response.status === 422)) {
       const status = response.status;
       const detail = (await response.text().catch(() => '')).slice(0, 2000);
       // 只在错误明确指向 prompt cache 时才去掉 cache_control 重试，避免对无关 4xx 重复请求
       // 兼顾 1h 扩展缓存（错误常提及 extended-cache-ttl），不匹配无上下文的裸 ttl
       if (/cache[_ ]?control|prompt[ _]?cach|extended[_ -]?cache/i.test(detail)) {
-        response = await fetchImpl(endpointUrl, requestInit(buildBody(false)));
+        settled = settleFetch(await runFetch(false));
+        if (settled.kind === 'stop') {
+          if (settled.event) yield settled.event;
+          return;
+        }
+        response = settled.response;
       } else {
+        watchdog.dispose();
         yield {
           type: 'error',
           code: `PROVIDER_HTTP_${status}`,
@@ -311,6 +377,7 @@ export class AnthropicProvider implements ChatProvider {
 
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 2000);
+      watchdog.dispose();
       yield {
         type: 'error',
         code: `PROVIDER_HTTP_${response.status}`,
@@ -319,6 +386,7 @@ export class AnthropicProvider implements ChatProvider {
       return;
     }
     if (!response.body) {
+      watchdog.dispose();
       yield { type: 'error', code: 'PROVIDER_EMPTY_BODY', message: '模型服务未返回流式响应' };
       return;
     }
@@ -501,11 +569,29 @@ export class AnthropicProvider implements ChatProvider {
       return events;
     };
 
+    watchdog.arm(firstByteTimeout, 'first-byte');
     try {
       while (!done) {
-        const { value, done: streamDone } = await reader.read();
+        let chunk: Uint8Array | undefined;
+        let streamDone = false;
+        try {
+          const readResult = await reader.read();
+          chunk = readResult.value;
+          streamDone = readResult.done;
+        } catch (readError) {
+          const phase = watchdog.timedOut;
+          if (phase) {
+            yield providerTimeoutEvent(phase);
+            return;
+          }
+          if (watchdog.aborted) return;
+          throw readError;
+        }
         if (streamDone) break;
-        buffer += decoder.decode(value, { stream: true });
+
+        // 收到数据即重置空闲计时；处理完再进入下一段空闲
+        watchdog.clear();
+        buffer += decoder.decode(chunk, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
         for (const rawLine of lines) {
@@ -514,9 +600,12 @@ export class AnthropicProvider implements ChatProvider {
           for (const event of processData(line.slice(5).trim())) yield event;
           if (done) break;
         }
+        if (done) break;
+        watchdog.arm(idleTimeout, 'idle');
       }
     } finally {
       reader.releaseLock();
+      watchdog.dispose();
     }
   }
 }

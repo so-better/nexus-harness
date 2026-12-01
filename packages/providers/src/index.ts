@@ -5,4 +5,5 @@
 export * from './anthropic';
 export * from './mock-provider';
 export * from './openai-compatible';
+export * from './stream-timeout';
 export * from './types';

@@ -387,4 +387,136 @@ describe('OpenAICompatibleProvider', () => {
 
     expect(events[0]).toMatchObject({ type: 'error', code: 'PROVIDER_HTTP_401' });
   });
+
+  it('fails with PROVIDER_TIMEOUT when the connection never returns headers', async () => {
+    const fetchImpl: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(new Error('aborted'));
+          return;
+        }
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'secret',
+      connectTimeoutMs: 20,
+      fetchImpl
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider.stream({
+      model: 'mock-model',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { type: 'error', code: 'PROVIDER_TIMEOUT', message: '连接模型服务超时' }
+    ]);
+  });
+
+  it('fails with PROVIDER_TIMEOUT when no first byte arrives', async () => {
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+        }
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' }
+      });
+    };
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'secret',
+      firstByteTimeoutMs: 20,
+      fetchImpl
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider.stream({
+      model: 'mock-model',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      events.push(event);
+    }
+
+    expect(events).toContainEqual({
+      type: 'error',
+      code: 'PROVIDER_TIMEOUT',
+      message: '模型服务响应超时'
+    });
+  });
+
+  it('fails with PROVIDER_TIMEOUT when the stream goes idle mid-response', async () => {
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({ choices: [{ delta: { content: 'Hi' } }] })}\n\n`
+            )
+          );
+          init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+        }
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' }
+      });
+    };
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'secret',
+      idleTimeoutMs: 20,
+      fetchImpl
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider.stream({
+      model: 'mock-model',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      events.push(event);
+    }
+
+    expect(events).toContainEqual({ type: 'text-delta', text: 'Hi' });
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'PROVIDER_TIMEOUT' });
+  });
+
+  it('stops silently when the caller aborts before any output', async () => {
+    const controller = new AbortController();
+    const fetchImpl: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(new Error('aborted'));
+          return;
+        }
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    const provider = new OpenAICompatibleProvider({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'secret',
+      fetchImpl
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    const consume = (async () => {
+      for await (const event of provider.stream({
+        model: 'mock-model',
+        messages: [{ role: 'user', content: 'hi' }],
+        signal: controller.signal
+      })) {
+        events.push(event);
+      }
+    })();
+    controller.abort();
+    await consume;
+
+    expect(events).toEqual([]);
+  });
 });

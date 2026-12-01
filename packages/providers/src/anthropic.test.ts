@@ -593,4 +593,62 @@ describe('AnthropicProvider', () => {
       })
     );
   });
+
+  it('fails with PROVIDER_TIMEOUT when the stream stalls', async () => {
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+        }
+      });
+      return new Response(body, { status: 200 });
+    });
+    const provider = new AnthropicProvider({
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'key',
+      firstByteTimeoutMs: 20,
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider.stream({
+      model: 'claude',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      events.push(event);
+    }
+
+    expect(events.at(-1)).toMatchObject({ type: 'error', code: 'PROVIDER_TIMEOUT' });
+  });
+
+  it('fails with PROVIDER_TIMEOUT when the connection never returns headers', async () => {
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init?.signal?.aborted) {
+            reject(new Error('aborted'));
+            return;
+          }
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+    const provider = new AnthropicProvider({
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'key',
+      connectTimeoutMs: 20,
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider.stream({
+      model: 'claude',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { type: 'error', code: 'PROVIDER_TIMEOUT', message: '连接模型服务超时' }
+    ]);
+  });
 });

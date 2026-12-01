@@ -4,6 +4,11 @@
 
 import type { UsageSummary } from '@nexus/shared';
 import { sanitizeProviderParams } from '@nexus/shared';
+import {
+  DEFAULT_STREAM_TIMEOUTS,
+  providerTimeoutEvent,
+  StreamWatchdog
+} from './stream-timeout';
 import type {
   ChatMessage,
   ChatProvider,
@@ -23,6 +28,12 @@ export interface OpenAICompatibleConfig {
   reasoningPassback?: boolean | ((model: string) => boolean);
   /** 思考内容使用的消息字段名，默认 reasoning_content */
   reasoningField?: string | ((model: string) => string);
+  /** 连接超时（等待响应头）毫秒，默认 30s */
+  connectTimeoutMs?: number;
+  /** 首字节超时（等待首个流式分片）毫秒，默认 5min */
+  firstByteTimeoutMs?: number;
+  /** 流空闲超时（相邻分片最大间隔）毫秒，默认 2min */
+  idleTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -184,30 +195,51 @@ export class OpenAICompatibleProvider implements ChatProvider {
       ? selectReasoningPassbackIndices(request.messages, Boolean(request.tools?.length))
       : new Set<number>();
 
-    const response = await fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.config.apiKey}`,
-        ...this.config.headers
-      },
-      body: JSON.stringify({
-        model: request.model,
-        messages: request.messages.map((message, index) =>
-          toOpenAIMessage(message, reasoningPassbackIndices.has(index), reasoningField)
-        ),
-        ...(request.tools?.length ? { tools: request.tools.map(toOpenAITool) } : {}),
-        stream: true,
-        stream_options: { include_usage: true },
-        ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
-        ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
-        ...sanitizeProviderParams(request.extraParams)
-      }),
-      ...(request.signal ? { signal: request.signal } : {})
-    });
+    // 三阶段超时：连接、首字节、流空闲；任一超时或调用方取消都会中止底层 fetch 与读取
+    const watchdog = new StreamWatchdog(request.signal);
+    const connectTimeout = this.config.connectTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.connectMs;
+    const firstByteTimeout = this.config.firstByteTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.firstByteMs;
+    const idleTimeout = this.config.idleTimeoutMs ?? DEFAULT_STREAM_TIMEOUTS.idleMs;
+
+    let response: Response;
+    try {
+      watchdog.arm(connectTimeout, 'connect');
+      response = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.config.apiKey}`,
+          ...this.config.headers
+        },
+        body: JSON.stringify({
+          model: request.model,
+          messages: request.messages.map((message, index) =>
+            toOpenAIMessage(message, reasoningPassbackIndices.has(index), reasoningField)
+          ),
+          ...(request.tools?.length ? { tools: request.tools.map(toOpenAITool) } : {}),
+          stream: true,
+          stream_options: { include_usage: true },
+          ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+          ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
+          ...sanitizeProviderParams(request.extraParams)
+        }),
+        signal: watchdog.controller.signal
+      });
+      watchdog.clear();
+    } catch (fetchError) {
+      const phase = watchdog.timedOut;
+      watchdog.dispose();
+      if (phase) {
+        yield providerTimeoutEvent(phase);
+        return;
+      }
+      if (watchdog.aborted) return;
+      throw fetchError;
+    }
 
     if (!response.ok) {
       const detail = (await response.text().catch(() => '')).slice(0, 2000);
+      watchdog.dispose();
       yield {
         type: 'error',
         code: `PROVIDER_HTTP_${response.status}`,
@@ -217,6 +249,7 @@ export class OpenAICompatibleProvider implements ChatProvider {
     }
 
     if (!response.body) {
+      watchdog.dispose();
       yield { type: 'error', code: 'PROVIDER_EMPTY_BODY', message: '模型服务未返回流式响应' };
       return;
     }
@@ -333,12 +366,29 @@ export class OpenAICompatibleProvider implements ChatProvider {
       return events;
     };
 
+    watchdog.arm(firstByteTimeout, 'first-byte');
     try {
       while (!done) {
-        const { value, done: streamDone } = await reader.read();
+        let chunk: Uint8Array | undefined;
+        let streamDone = false;
+        try {
+          const readResult = await reader.read();
+          chunk = readResult.value;
+          streamDone = readResult.done;
+        } catch (readError) {
+          const phase = watchdog.timedOut;
+          if (phase) {
+            yield providerTimeoutEvent(phase);
+            return;
+          }
+          if (watchdog.aborted) return;
+          throw readError;
+        }
         if (streamDone) break;
 
-        buffer += decoder.decode(value, { stream: true });
+        // 收到数据即重置空闲计时；处理完再进入下一段空闲
+        watchdog.clear();
+        buffer += decoder.decode(chunk, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
 
@@ -346,6 +396,8 @@ export class OpenAICompatibleProvider implements ChatProvider {
           for (const event of processLine(rawLine)) yield event;
           if (done) break;
         }
+        if (done) break;
+        watchdog.arm(idleTimeout, 'idle');
       }
 
       buffer += decoder.decode();
@@ -356,6 +408,7 @@ export class OpenAICompatibleProvider implements ChatProvider {
       }
     } finally {
       reader.releaseLock();
+      watchdog.dispose();
     }
 
     for (const entry of toolCalls.values()) {
