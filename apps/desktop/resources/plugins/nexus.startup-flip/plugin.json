@@ -1,0 +1,21 @@
+{
+  "id": "nexus.startup-flip",
+  "name": "翻转",
+  "version": "1.0.0",
+  "description": "Nexus 启动时逐字 3D 翻牌升起、光刃扫过、火花迸发与辉光脉冲，使用语义色与系统减少动效偏好。",
+  "engines": {
+    "nexus": ">=0.0.1 <0.1.0"
+  },
+  "renderer": "dist/renderer.mjs",
+  "activationEvents": [],
+  "permissions": ["ui.startup"],
+  "contributes": {
+    "startup": [
+      {
+        "id": "flip",
+        "title": "翻转",
+        "countdownMs": 3100
+      }
+    ]
+  }
+}

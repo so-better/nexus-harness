@@ -25,7 +25,8 @@ const RETIRED_BUILTIN_PLUGINS = [
   { id: 'nexus.skin-bokeh', name: '光斑' },
   { id: 'nexus.skin-riso', name: '孔版' },
   { id: 'nexus.startup-typewriter', name: '打字' },
-  { id: 'nexus.startup-blinds', name: '百叶' }
+  { id: 'nexus.startup-blinds', name: '百叶' },
+  { id: 'nexus.startup-signal', name: '信号' }
 ];
 
 /**
