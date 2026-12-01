@@ -777,7 +777,7 @@ const progressLabel = computed(() => {
   padding: 4px 10px;
   border: 1px solid color-mix(in srgb, var(--nh-border-subtle) 80%, transparent);
   border-radius: 999px;
-  background: var(--nh-color-bg-elevated);
+  background: var(--nh-surface-elevated);
   color: var(--nh-color-text-secondary);
   cursor: pointer;
   font: inherit;

@@ -120,7 +120,8 @@ Nexus 是一个桌面端 AI Agent 工作台：不是聊天框，也不是只服�
 | Workspace 视图 | 当前工作区、会话流与审批详情 |
 | Command Palette | 全局命令、文件跳转、设置入口 |
 | Settings | 提供商、模型、权限、外观、快捷键、高级、关于（弹窗） |
-| Extensions | 插件、Skill、MCP 的扫描结果、启用/禁用与权限查看（弹窗） |
+| Knowledge | 知识库来源、导入与检索（左侧导航整页） |
+| Extensions | 插件、Skill、MCP 的扫描结果、启用/禁用与权限查看（左侧导航整页） |
 | Status Bar | 运行状态、成本、插件贡献项 |
 | Terminal 面板 | 右侧可拖拽面板：多终端标签、运行状态与关闭确认，不使用外部终端 |
 
@@ -134,7 +135,7 @@ Nexus 是一个桌面端 AI Agent 工作台：不是聊天框，也不是只服�
 - 支持同时打开多个会话标签；切换标签不中断后台 Run。
 - 会话支持重命名、置顶、导出与跨会话搜索；搜索入口在侧栏与命令面板。
 - 输入区展示当前 Agent 模式，Plan / Build 切换只能由用户操作。
-- 设置与扩展以弹窗展示，不引入路由；视图切换由导航状态驱动。
+- 设置以弹窗展示；知识库与扩展为左侧导航入口的整页视图（位于会话入口之下），不引入路由，视图切换由导航状态驱动。
 - 插件通过标准插槽注入会话流与输入区，全局背景以 skin 贡献，不改变宿主布局。AI 可通过 `plugin_list`、`plugin_read`、`plugin_write`、`plugin_delete`、`plugin_import`、`plugin_reload`、`plugin_set_enabled` 管理插件；`plugin_write` 统一处理 files 文本/代码、assets 二进制资源和 delete，可用 `fromPluginId` 把内置或用户插件复制成新的用户插件；内置插件只读；一次写入审批覆盖完整变更，插件主进程代码按受信本地代码处理。
 - Agent 提问以行内卡片展示，支持键盘选择、数字键、Enter 提交与 Esc 取消。
 - 用户消息可编辑重发；最后一条 AI 回复可重新生成；流式回复可随时停止。
@@ -1195,7 +1196,7 @@ interface SlotContext {
 - 缓存：统计并清理 AI 输出文件、工具产物、运行日志、MCP 运行缓存与 Electron HTTP 缓存；不得删除会话、事件、检查点、用户工作区文件或 MCP 配置。
 - 设置页有 Run 运行时禁止清理缓存；AI 工具只允许当前 Run 清理，并拒绝其他活跃 Run；MCP 缓存清理前先释放 MCP 连接，清理后后台预热；部分目录清理失败必须返回失败类别并提示用户，不得误报全部成功。
 - 高级：数据目录、日志、遥测开关（默认关闭）。
-- Extensions 弹窗独立管理插件、Skill、MCP，不混入设置；插件自身配置放在插件详情中。
+- 扩展整页（左侧导航入口）独立管理插件、Skill、MCP，不混入设置；插件自身配置放在插件详情中。
 - 设置项必须由 zod schema 定义，未知键忽略；设置变更通过对应设置服务的 IPC 广播或领域服务同步，不写入会话事件流。
 - 入口使用 `Cmd/Ctrl+,` 打开设置弹窗；macOS 与 Windows 使用同一套布局。
 
@@ -1435,6 +1436,7 @@ interface AskUserAnswer {
 
 - 皮肤激活时由宿主在 `<html data-skin="active">` 上统一覆盖 surface token，不能只依赖 `.nh-layout` 局部变量，否则 Teleport 弹层拿不到。
 - 可跟随皮肤的主内容面使用 `--nh-surface-base` / `--nh-surface-elevated` / `--nh-surface-hover` / `--nh-surface-input`；不要再直接使用 `--nh-color-bg-base` 或 `--nh-color-bg-elevated` 作为内容表面。悬浮与选中背景也应优先使用 surface token。
+- surface token 默认即带轻微透明（输入框约 90%，卡片约 92–94%），有无皮肤都保留该透明度；皮肤激活时进一步加深。弹层（modal/dialog/popover/dropdown）仍重置为不透明表面以保证可读性。
 - 弹窗、Popover、Dropdown、Dialog 使用不透明的 `--nh-surface-overlay` / `--nh-surface-popover`，保证可读性；终端、Monaco、启动动画属于固定不透明区域，不跟随皮肤；Markdown 代码块可使用半透明 surface 与适度背景模糊跟随皮肤，但必须保证代码对比度。
 - 层级统一使用 `--nh-z-skin`、`--nh-z-content`、`--nh-z-chrome`、`--nh-z-overlay` / `--nh-z-overlay-raised`，禁止新增散落的 z-index 魔法值。
 
@@ -1603,7 +1605,7 @@ Pinia：
 导航与弹窗：
 
 - 不引入 URL 路由；当前会话、surface、面板与弹窗状态由 Pinia 管理。
-- 设置与扩展以弹窗展示；命令面板、通知与 IPC 只切换状态，不跳转路由。
+- 设置以弹窗展示；知识库与扩展为左侧导航入口的整页视图；命令面板、通知与 IPC 只切换状态，不跳转路由。
 - 深链接通过带 `sessionId` 的 IPC 激活窗口并切换会话。
 - 终端、图表等重面板使用 `defineAsyncComponent` 懒加载。
 - 禁止在组件内维护独立导航状态或硬编码视图字符串。

@@ -34,7 +34,7 @@ const emit = defineEmits<{ resume: [] }>();
   padding: 8px 12px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
-  background: var(--nh-color-bg-elevated);
+  background: var(--nh-surface-elevated);
 }
 
 .nh-continue-bar__hint {

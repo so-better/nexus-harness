@@ -175,6 +175,15 @@ export const agentSettingsSchema = z.object({
 export type AgentSettings = z.infer<typeof agentSettingsSchema>;
 
 /**
+ * 用户自定义快捷键覆盖：命令 id → 快捷键声明；未列出的命令使用默认值。
+ */
+export const shortcutOverridesSchema = z.record(
+  z.string().trim().min(1).max(64),
+  z.string().trim().min(1).max(40)
+);
+export type ShortcutOverrides = z.infer<typeof shortcutOverridesSchema>;
+
+/**
  * 数据迁移备份导出结果。
  */
 export interface BackupExportResult {
@@ -250,6 +259,9 @@ export interface NexusBridge {
     onGeneralChanged: (handler: (state: GeneralSettingsState) => void) => Unsubscribe;
     getAgent: () => Promise<Result<AgentSettings>>;
     setAgent: (input: AgentSettings) => Promise<Result<AgentSettings>>;
+    getShortcuts: () => Promise<Result<ShortcutOverrides>>;
+    setShortcuts: (input: ShortcutOverrides) => Promise<Result<ShortcutOverrides>>;
+    onShortcutsChanged: (handler: (overrides: ShortcutOverrides) => void) => Unsubscribe;
   };
   usage: {
     stats: (input?: UsageStatsInput) => Promise<Result<UsageStats>>;

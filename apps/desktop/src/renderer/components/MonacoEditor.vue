@@ -79,7 +79,23 @@ const applyTheme = (): void => {
     style.getPropertyValue(name).trim() || fallback;
   const dark = document.documentElement.dataset.theme === 'dark';
   const palette = getPalette(dark ? 'dark' : 'light');
-  const bg = read('--nh-color-bg-base', palette.bgBase);
+  // Monaco 主题只接受具体颜色（不认 color-mix）。这里给 editor.background 一个带 alpha 的颜色作兜底，
+  // 实际透明度由下方 CSS 把内部背景层置为 transparent、透出宿主语义 surface 决定。
+  const skinActive = document.documentElement.dataset.skin === 'active';
+  const withAlpha = (color: string, alpha: number): string => {
+    const hex = color.replace('#', '').trim();
+    if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return color;
+    const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+    const channel = (start: number): string =>
+      Math.round(parseInt(full.slice(start, start + 2), 16))
+        .toString(16)
+        .padStart(2, '0');
+    const a = Math.round(alpha * 255)
+      .toString(16)
+      .padStart(2, '0');
+    return `#${channel(0)}${channel(2)}${channel(4)}${a}`;
+  };
+  const bg = withAlpha(read('--nh-color-bg-base', palette.bgBase), skinActive ? 0.44 : 0.94);
   const elevated = read('--nh-color-bg-elevated', palette.bgElevated);
   const hover = read('--nh-color-bg-hover', palette.bgHover);
   const text = read('--nh-color-text-primary', palette.textPrimary);
@@ -90,7 +106,8 @@ const applyTheme = (): void => {
   const idle = read('--nh-color-idle', palette.idle);
   const success = read('--nh-color-success', palette.success);
   const warning = read('--nh-color-warning', palette.warning);
-  const name = `nexus-${dark ? 'dark' : 'light'}`;
+  // 主题名带上皮肤状态，确保切换皮肤时 setTheme 会真正重设（同名不会重渲染）
+  const name = `nexus-${dark ? 'dark' : 'light'}-${skinActive ? 'skin' : 'plain'}`;
   monaco.editor.defineTheme(name, {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -160,7 +177,7 @@ onMounted(() => {
   themeObserver = new MutationObserver(applyTheme);
   themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme']
+    attributeFilter: ['data-theme', 'data-skin']
   });
 });
 
@@ -197,5 +214,14 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 8px;
+  // 编辑器自身提供语义 surface 底色，使三处用法在皮肤下都一致透出
+  background: var(--nh-surface-base);
+}
+
+// 让 Monaco 内部背景透明，透出宿主容器的语义 surface（皮肤下即半透明）
+.nh-monaco-editor :deep(.monaco-editor),
+.nh-monaco-editor :deep(.monaco-editor .monaco-editor-background),
+.nh-monaco-editor :deep(.monaco-editor .margin) {
+  background-color: transparent;
 }
 </style>

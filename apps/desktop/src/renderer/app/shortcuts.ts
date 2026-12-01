@@ -42,12 +42,40 @@ const parseShortcut = (shortcut: string): ParsedShortcut | undefined => {
 };
 
 /**
+ * 把 CmdOrCtrl+K 之类的声明拆成平台相关的键帽，便于展示与快速扫读。
+ */
+export const formatShortcutKeys = (shortcut: string, isMac: boolean): string[] => {
+  const tokens = shortcut
+    .split('+')
+    .map((token) => token.trim())
+    .filter(Boolean);
+  return tokens.map((token, index) => {
+    if (index === tokens.length - 1) return token.length === 1 ? token.toUpperCase() : token;
+    if (token === 'CmdOrCtrl' || token === 'Mod') return isMac ? '⌘' : 'Ctrl';
+    if (token === 'Cmd' || token === 'Command') return isMac ? '⌘' : 'Ctrl';
+    if (token === 'Ctrl' || token === 'Control') return isMac ? '⌃' : 'Ctrl';
+    if (token === 'Shift') return isMac ? '⇧' : 'Shift';
+    if (token === 'Alt' || token === 'Option') return isMac ? '⌥' : 'Alt';
+    return token;
+  });
+};
+
+/**
+ * 取事件主键并归一：字母/数字优先用 event.code，避免 Alt 组合时 event.key 变成符号字符。
+ */
+export const normalizeEventKey = (event: KeyboardEvent): string => {
+  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
+  if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
+  return KEY_ALIASES[event.key.toLowerCase()] ?? event.key.toLowerCase();
+};
+
+/**
  * 判断键盘事件是否与声明快捷键一致；未声明的修饰键必须处于释放状态。
  */
 export const matchesShortcut = (event: KeyboardEvent, shortcut: string): boolean => {
   const parsed = parseShortcut(shortcut);
   if (!parsed) return false;
-  const key = KEY_ALIASES[event.key.toLowerCase()] ?? event.key.toLowerCase();
+  const key = normalizeEventKey(event);
   if (key !== parsed.key) return false;
   if (event.shiftKey !== parsed.shift) return false;
   if (event.altKey !== parsed.alt) return false;

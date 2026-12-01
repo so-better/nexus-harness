@@ -20,7 +20,6 @@
     <NInput
       v-model:value="query"
       class="nh-extension-panel__search"
-      size="small"
       clearable
       :placeholder="t('skills.searchPlaceholder')"
     >
@@ -28,8 +27,21 @@
         <AppIcon name="search" :size="14" />
       </template>
     </NInput>
+    <div v-if="skills.length" class="nh-extension-summary">
+      <span class="nh-extension-summary__title">{{ t('skills.tab') }}</span>
+      <span class="nh-extension-summary__count">{{ skills.length }}</span>
+      <span class="nh-extension-summary__spacer" />
+      <span class="nh-extension-chip">{{ builtinCount }} {{ t('skills.builtin') }}</span>
+      <span class="nh-extension-chip">{{ userCount }} {{ t('skills.user') }}</span>
+    </div>
     <NEmpty v-if="!skills.length" class="nh-extension-empty" :description="t('skills.empty')">
       <template #icon><AppIcon name="spark" :size="30" /></template>
+      <template #extra>
+        <NButton type="primary" :loading="busy" @click="importSkill">
+          <template #icon><AppIcon name="upload" :size="14" /></template>
+          {{ t('skills.import') }}
+        </NButton>
+      </template>
     </NEmpty>
     <NEmpty
       v-else-if="!filteredSkills.length"
@@ -167,19 +179,27 @@ const filteredSkills = computed(() => {
   );
 });
 
+/** 内置 SKILL 数量，用于概览条 */
+const builtinCount = computed(() => skills.value.filter((skill) => skill.source === 'builtin').length);
+/** 用户 SKILL 数量，用于概览条 */
+const userCount = computed(() => skills.value.filter((skill) => skill.source === 'user').length);
+
 onMounted(load);
 </script>
 
 <style scoped lang="less">
 .nh-extension-panel {
   display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 12px;
 }
 
 .nh-extension-empty {
   display: flex;
-  min-height: 280px;
+  min-height: 0;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   padding: 32px;
@@ -206,9 +226,12 @@ onMounted(load);
 
 .nh-extension-panel__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--nh-border-subtle);
 }
 
 .nh-extension-panel__header p {
@@ -224,12 +247,52 @@ onMounted(load);
 }
 
 .nh-extension-panel__search {
+  flex: none;
   margin-bottom: 2px;
+}
+
+// 概览条：SKILL 总数 + 内置/用户
+.nh-extension-summary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--nh-color-text-secondary);
+  font-size: 12px;
+}
+
+.nh-extension-summary__title {
+  font-weight: 600;
+}
+
+.nh-extension-summary__spacer {
+  flex: 1;
+}
+
+.nh-extension-summary__count {
+  color: var(--nh-color-text-disabled);
+  font-family: var(--nh-font-mono);
+  font-size: 10px;
+}
+
+.nh-extension-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--nh-border-subtle);
+  border-radius: 999px;
+  background: var(--nh-surface-elevated);
+  color: var(--nh-color-text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .nh-extension-list {
   display: flex;
-  max-height: min(520px, 58vh);
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
   overflow: auto;
@@ -239,7 +302,15 @@ onMounted(load);
   padding: 12px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 9px;
-  background: var(--nh-color-bg-elevated);
+  background: var(--nh-surface-elevated);
+  transition:
+    border-color var(--nh-duration-fast) var(--nh-ease-standard),
+    box-shadow var(--nh-duration-fast) var(--nh-ease-standard);
+}
+
+.nh-extension-item:hover {
+  border-color: color-mix(in srgb, var(--nh-color-accent) 20%, var(--nh-border-subtle));
+  box-shadow: var(--nh-shadow-card);
 }
 
 .nh-extension-item__top {

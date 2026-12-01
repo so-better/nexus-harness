@@ -23,12 +23,34 @@ const NAV_ICON_SIZE = 20;
 /** 默认（内置）区块 id：会话 */
 export const SESSIONS_NAV_ID = 'sessions';
 
+/** 内置区块 id：知识库整页 */
+export const KNOWLEDGE_NAV_ID = 'knowledge';
+
+/** 内置区块 id：扩展管理整页 */
+export const EXTENSIONS_NAV_ID = 'extensions';
+
+/** 导航项快捷键上限：默认 Cmd/Ctrl+1..9 */
+export const NAV_SHORTCUT_LIMIT = 9;
+
+/** 插件导航项 key；与 useRailNav 的 key、快捷键覆盖 id（`nav:<key>`）保持一致 */
+export const pluginNavKey = (pluginId: string, id: string): string => `plugin:${pluginId}:${id}`;
+
 /** 导航菜单清单；数组顺序即展示顺序，首项作为默认区块 */
 export const NAV_ITEMS: NavItem[] = [
   {
     id: SESSIONS_NAV_ID,
     labelKey: 'nav.sessions',
     icon: () => h(AppIcon, { name: 'message', size: NAV_ICON_SIZE })
+  },
+  {
+    id: KNOWLEDGE_NAV_ID,
+    labelKey: 'knowledge.open',
+    icon: () => h(AppIcon, { name: 'database', size: NAV_ICON_SIZE })
+  },
+  {
+    id: EXTENSIONS_NAV_ID,
+    labelKey: 'plugins.open',
+    icon: () => h(AppIcon, { name: 'plug', size: NAV_ICON_SIZE })
   }
 ];
 

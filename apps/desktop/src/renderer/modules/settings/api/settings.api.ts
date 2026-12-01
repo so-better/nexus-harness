@@ -21,7 +21,7 @@ import type {
   ThemeSource
 } from '@shared/ipc/contracts';
 import { unwrap } from '@/app/ipc';
-import type { AgentSettings, GeneralSettingsState } from '@shared/ipc/contracts';
+import type { AgentSettings, GeneralSettingsState, ShortcutOverrides } from '@shared/ipc/contracts';
 
 /**
  * 读取应用版本信息。
@@ -92,6 +92,26 @@ export const getAgentSettings = async (): Promise<AgentSettings> =>
  */
 export const setAgentSettings = async (value: AgentSettings): Promise<AgentSettings> =>
   unwrap(await nexus.settings.setAgent(value));
+
+/**
+ * 读取快捷键覆盖。
+ */
+export const getShortcutOverrides = async (): Promise<ShortcutOverrides> =>
+  unwrap(await nexus.settings.getShortcuts());
+
+/**
+ * 保存快捷键覆盖。
+ */
+export const setShortcutOverrides = async (
+  value: ShortcutOverrides
+): Promise<ShortcutOverrides> => unwrap(await nexus.settings.setShortcuts(value));
+
+/**
+ * 订阅快捷键覆盖变化。
+ */
+export const onShortcutOverridesChanged = (
+  handler: (overrides: ShortcutOverrides) => void
+): (() => void) => nexus.settings.onShortcutsChanged(handler);
 
 /**
  * 读取开机自启设置。

@@ -49,7 +49,7 @@ const handleClick = async (event: MouseEvent): Promise<void> => {
 
 <style lang="less">
 .nh-markdown {
-  --md-code-surface: color-mix(in srgb, var(--nh-surface-elevated) 82%, transparent);
+  --md-code-surface: color-mix(in srgb, var(--nh-surface-elevated) 89%, transparent);
   --md-code-head-bg: color-mix(in srgb, var(--nh-color-text-primary) 4%, transparent);
   --md-code-fg: var(--nh-color-text-primary);
   --md-code-muted: var(--nh-color-text-secondary);
@@ -135,7 +135,7 @@ const handleClick = async (event: MouseEvent): Promise<void> => {
   padding: 6px 12px;
   border-left: 3px solid var(--nh-color-accent);
   color: var(--nh-color-text-secondary);
-  background: color-mix(in srgb, var(--nh-surface-elevated) 65%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-elevated) 71%, transparent);
 }
 
 .nh-markdown a {

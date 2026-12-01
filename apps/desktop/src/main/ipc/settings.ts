@@ -10,10 +10,12 @@ import {
   languageSchema,
   notificationBadgeStyleSchema,
   agentSettingsSchema,
+  shortcutOverridesSchema,
   type AgentSettings,
   type AppLanguage,
   type CacheInfo,
-  type NotificationBadgeStyle
+  type NotificationBadgeStyle,
+  type ShortcutOverrides
 } from '@shared/ipc/contracts';
 import {
   pluginSkinSelectionSchema,
@@ -31,6 +33,10 @@ import {
 } from '../services/settings/startup-settings';
 import { loadLanguage, saveLanguage } from '../services/settings/language-settings';
 import { loadAgentSettings, saveAgentSettings } from '../services/settings/agent-settings';
+import {
+  loadShortcutOverrides,
+  saveShortcutOverrides
+} from '../services/settings/shortcut-settings';
 import {
   setNotificationLanguage,
   setNotificationBadgeStyle
@@ -109,6 +115,40 @@ export const registerSettingsIpc = (): void => {
         return fail(
           'SETTINGS_WRITE_FAILED',
           error instanceof Error ? error.message : '保存 Agent 设置失败'
+        );
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.settingsGetShortcuts,
+    async (): Promise<Result<ShortcutOverrides>> => {
+      try {
+        return ok(await loadShortcutOverrides());
+      } catch (error) {
+        return fail(
+          'SETTINGS_READ_FAILED',
+          error instanceof Error ? error.message : '读取快捷键设置失败'
+        );
+      }
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.settingsSetShortcuts,
+    async (_event, rawInput: unknown): Promise<Result<ShortcutOverrides>> => {
+      const parsed = shortcutOverridesSchema.safeParse(rawInput);
+      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '快捷键设置不合法');
+      try {
+        const saved = await saveShortcutOverrides(parsed.data);
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send(IPC_CHANNELS.settingsShortcutsChanged, saved);
+        }
+        return ok(saved);
+      } catch (error) {
+        return fail(
+          'SETTINGS_WRITE_FAILED',
+          error instanceof Error ? error.message : '保存快捷键设置失败'
         );
       }
     }

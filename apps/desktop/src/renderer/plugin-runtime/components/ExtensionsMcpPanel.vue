@@ -341,9 +341,12 @@ onMounted(async () => {
 
 .nh-extension-panel__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--nh-border-subtle);
 }
 
 .nh-extension-panel__header p {
@@ -376,7 +379,7 @@ onMounted(async () => {
   overflow: hidden;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 12px;
-  background: var(--nh-color-bg-base);
+  background: var(--nh-surface-base);
 }
 
 // server 卡片撑满剩余高度，列表自身滚动；JSON 编辑器卡片保持自身滚动

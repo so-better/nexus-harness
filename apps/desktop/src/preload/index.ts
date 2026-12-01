@@ -13,6 +13,7 @@ import type { GeneralSettingsState } from '@shared/ipc/contracts';
 import type {
   NexusBridge,
   SessionSummary,
+  ShortcutOverrides,
   TerminalEvent,
   TerminalSettings,
   ThemeInfo,
@@ -89,6 +90,14 @@ const bridge: NexusBridge = {
     backupStatus: () => ipcRenderer.invoke(IPC_CHANNELS.settingsBackupStatus),
     getAgent: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetAgent),
     setAgent: (input) => ipcRenderer.invoke(IPC_CHANNELS.settingsSetAgent, input),
+    getShortcuts: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetShortcuts),
+    setShortcuts: (input) => ipcRenderer.invoke(IPC_CHANNELS.settingsSetShortcuts, input),
+    onShortcutsChanged: (handler) => {
+      const listener = (_event: unknown, overrides: unknown) =>
+        handler(overrides as ShortcutOverrides);
+      ipcRenderer.on(IPC_CHANNELS.settingsShortcutsChanged, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.settingsShortcutsChanged, listener);
+    },
     onGeneralChanged: (handler) => {
       const listener = (_event: unknown, state: unknown) => handler(state as GeneralSettingsState);
       ipcRenderer.on(IPC_CHANNELS.settingsGeneralChanged, listener);

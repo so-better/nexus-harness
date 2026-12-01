@@ -100,7 +100,7 @@ watch(
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--nh-border-subtle) 80%, transparent);
   border-radius: 9px;
-  background: var(--nh-color-bg-base);
+  background: var(--nh-surface-base);
 }
 
 // 嵌套内容降一级：更紧凑的正文、推理与工具，避免抢占父会话视觉权重

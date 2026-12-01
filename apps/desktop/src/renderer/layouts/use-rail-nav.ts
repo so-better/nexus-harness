@@ -8,7 +8,7 @@ import { computed, h, ref, watch, type Component, type ComputedRef, type Ref } f
 import AppIcon, { APP_ICON_NAMES, type AppIconName } from '@/components/AppIcon.vue';
 import { t } from '@/app/i18n';
 import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
-import { NAV_ITEMS, SESSIONS_NAV_ID, type RailNavItem } from './nav-items';
+import { NAV_ITEMS, SESSIONS_NAV_ID, pluginNavKey, type RailNavItem } from './nav-items';
 
 const NAV_ICON_SIZE = 20;
 
@@ -73,7 +73,7 @@ export const useRailNav = (): RailNav => {
       icon: item.icon
     })),
     ...runtime.navigationEntries.map((entry) => ({
-      key: `plugin:${entry.pluginId}:${entry.id}`,
+      key: pluginNavKey(entry.pluginId, entry.id),
       label: entry.title,
       icon: pluginIcon(entry),
       pluginId: entry.pluginId,

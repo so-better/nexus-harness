@@ -194,7 +194,7 @@ const relativeTime = computed(() => {
   padding: 11px 12px;
   border: 1px solid color-mix(in srgb, var(--nh-border-subtle) 82%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--nh-surface-base) 72%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-base) 77%, transparent);
   color: var(--nh-color-text-primary);
   cursor: pointer;
   text-align: left;
@@ -205,7 +205,7 @@ const relativeTime = computed(() => {
 
 .nh-session-item:hover {
   border-color: color-mix(in srgb, var(--nh-color-accent) 26%, var(--nh-border-subtle));
-  background: color-mix(in srgb, var(--nh-surface-hover) 72%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-hover) 82%, transparent);
 }
 
 .nh-session-item:focus-visible {
@@ -217,7 +217,7 @@ const relativeTime = computed(() => {
   border-color: color-mix(in srgb, var(--nh-color-accent) 50%, var(--nh-border-subtle));
   background: color-mix(in srgb,
       var(--nh-color-accent) 14%,
-      color-mix(in srgb, var(--nh-surface-base) 72%, transparent));
+      color-mix(in srgb, var(--nh-surface-base) 77%, transparent));
   box-shadow: var(--nh-highlight);
 }
 

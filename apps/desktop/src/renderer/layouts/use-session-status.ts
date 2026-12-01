@@ -30,6 +30,8 @@ export const useSessionStatusSync = (
     () => projection.value.status,
     (status) => {
       if (activeId.value) sessions.setLocalStatus(activeId.value, statusMap[status] ?? 'idle');
-    }
+    },
+    // immediate 保证区块视图重新挂载时立即按当前投影同步一次侧栏状态
+    { immediate: true }
   );
 };

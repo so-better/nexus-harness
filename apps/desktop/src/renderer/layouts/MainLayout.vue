@@ -6,7 +6,7 @@
   >
     <PluginSkinLayer />
     <AppTitleBar :title="activeNavLabel" :platform="platform" />
-    <div class="nh-layout__body" :class="{ 'nh-layout__body--plugin': isPluginSection }">
+    <div class="nh-layout__body" :class="{ 'nh-layout__body--main': isMainSection }">
       <NavRail
         :collapsed="railCollapsed"
         :items="railNavItems"
@@ -14,61 +14,22 @@
         @select="selectSection"
         @toggle="railCollapsed = !railCollapsed"
       />
-      <template v-if="!isPluginSection">
-        <SessionSidebar
-          ref="sidebarRef"
-          :sessions="sessions.sessions"
-          :active-id="sessions.activeId"
-          :loading="sessions.loading"
-          @create="createSession"
-          @select="selectSession"
-          @remove="removeSession"
-          @rename="renameSession"
-          @clear-all="clearAllSessions"
-          @open-message="openSearchMessage"
-          @toggle-pin="sessions.togglePinned"
-        />
-
-        <ChatView
-          :session="sessions.activeSession"
-          :projection="projection"
-          :running="activeRunning"
-          :roots="roots"
-          :providers="providers"
-          :models="models"
-          :mode="activeMode"
-          :provider-id="providerId"
-          :model-id="modelId"
-          :disabled-reason="disabledReason"
-          :focus-message-id="focusMessage?.id"
-          :focus-token="focusMessage?.token"
-          :focus-session-id="focusMessage?.sessionId"
-          :exporting="exporting"
-          :workspace-auth="workspaceAuthRequest"
-          :ensure-session="ensureSession"
-          @choose-root="chooseRoot"
-          @remove-root="removeRoot"
-          @request-root="authorizeRootAndRetry"
-          @allow-workspace="allowWorkspace"
-          @reject-workspace="rejectWorkspace"
-          @update-provider="updateProvider"
-          @update-model="updateModel"
-          @update-mode="changeMode"
-          @open-settings="settingsOpen = true"
-          @send="send"
-          @stop="stop"
-          @approve="(id) => chat.decideApproval(id, true)"
-          @reject="(id) => chat.decideApproval(id, false)"
-          @answer-user="answerUser"
-          @edit-message="editMessage"
-          @regenerate-message="regenerateMessage"
-          @export="(format) => exportActiveSession(format)"
-          @update-approval-policy="changeApprovalPolicy"
-        />
-        <TerminalPanel :session-id="activeId ?? undefined" :shortcut-enabled="!settingsOpen" />
-      </template>
+      <SessionsView
+        v-if="!isMainSection"
+        ref="sessionsViewRef"
+        :settings-open="settingsOpen"
+        :workspace-auth="workspaceAuthRequest"
+        @choose-root="chooseRoot"
+        @remove-root="removeRoot"
+        @request-root="authorizeRootAndRetry"
+        @allow-workspace="allowWorkspace"
+        @reject-workspace="rejectWorkspace"
+        @open-settings="settingsOpen = true"
+      />
       <div v-else class="nh-layout__plugin">
-        <PluginViewHost :view="pluginRuntime.mainView" />
+        <PluginViewHost v-if="isPluginSection" :view="pluginRuntime.mainView" />
+        <KnowledgePage v-else-if="activeSection === KNOWLEDGE_NAV_ID" />
+        <ExtensionsPage v-else-if="activeSection === EXTENSIONS_NAV_ID" />
       </div>
     </div>
 
@@ -77,16 +38,12 @@
       :version="version"
       :terminal-open="terminal.open"
       :session-id="activeId ?? undefined"
-      @open-knowledge="knowledgeOpen = true"
-      @open-extensions="extensionsOpen = true"
       @toggle-terminal="terminal.togglePanel"
       @update-theme="setTheme"
       @open-settings="settingsOpen = true"
       @open-changelog="changelogOpen = true"
     />
 
-    <KnowledgeModal :show="knowledgeOpen" @update:show="knowledgeOpen = $event" />
-    <ExtensionsModal :show="extensionsOpen" @update:show="extensionsOpen = $event" />
     <PluginViewModal />
     <ChangelogModal :show="changelogOpen" @update:show="changelogOpen = $event" />
     <CommandPalette
@@ -111,19 +68,16 @@
  */
 
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useDialog, useMessage } from 'naive-ui';
+import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
-import type { ApprovalPolicy, ProviderPublic, SessionSummary } from '@shared/ipc/contracts';
+import type { ProviderPublic, SessionSummary } from '@shared/ipc/contracts';
 import { setLocale, t } from '@/app/i18n';
 import { effectiveTheme } from '@/app/theme';
-import ChatView from '@/modules/chat/views/ChatView.vue';
 import {
   onWorkspaceAuthorization,
   onWorkspaceAuthorizationSettled
 } from '@/modules/chat/api/workspace.api';
-import { projectEvents } from '@/modules/chat/projection';
 import { useChatStore } from '@/modules/chat/stores/chat.store';
-import SessionSidebar from '@/modules/session/components/SessionSidebar.vue';
 import {
   consumePendingSession,
   onSessionActivate,
@@ -132,10 +86,9 @@ import {
 } from '@/modules/session/api/session.api';
 import { useSessionStore } from '@/modules/session/stores/session.store';
 import { getLanguage, onGeneralSettingsChanged } from '@/modules/settings/api/settings.api';
+import { useShortcutsStore } from '@/modules/settings/stores/shortcuts.store';
 import SettingsModal from '@/modules/settings/views/SettingsModal.vue';
 import { useTerminalStore } from '@/modules/terminal/stores/terminal.store';
-import ExtensionsModal from '@/plugin-runtime/components/ExtensionsModal.vue';
-import KnowledgeModal from '@/modules/knowledge/views/KnowledgeModal.vue';
 import ChangelogModal from '@/components/ChangelogModal.vue';
 import CommandPalette from '@/components/CommandPalette.vue';
 import PluginSkinLayer from '@/plugin-runtime/components/PluginSkinLayer.vue';
@@ -146,30 +99,36 @@ import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
 import AppStatusbar from './AppStatusbar.vue';
 import AppTitleBar from './AppTitleBar.vue';
 import NavRail from './NavRail.vue';
+import SessionsView from './SessionsView.vue';
+import {
+  EXTENSIONS_NAV_ID,
+  KNOWLEDGE_NAV_ID,
+  NAV_SHORTCUT_LIMIT,
+  SESSIONS_NAV_ID
+} from './nav-items';
 import { useRailNav } from './use-rail-nav';
 import { useAppMeta } from './use-app-meta';
-import { useSessionStatusSync } from './use-session-status';
 import { useAppCommands } from './use-app-commands';
 import { useMainSessionActions } from './use-main-session-actions';
-import { useMainChatActions } from './use-main-chat-actions';
 import { useWorkspaceAuthorization } from './use-workspace-authorization';
 
 const sessions = useSessionStore();
 const chat = useChatStore();
 const terminal = useTerminalStore();
 const pluginRuntime = usePluginRuntimeStore();
-const knowledgeOpen = ref(false);
-const extensionsOpen = ref(false);
+const shortcuts = useShortcutsStore();
 const changelogOpen = ref(false);
-const sidebarRef = ref<{ openSearch: () => Promise<void> } | null>(null);
-const TerminalPanel = defineAsyncComponent(
-  () => import('@/modules/terminal/components/TerminalPanel.vue')
+const sessionsViewRef = ref<InstanceType<typeof SessionsView> | null>(null);
+const KnowledgePage = defineAsyncComponent(
+  () => import('@/modules/knowledge/views/KnowledgePage.vue')
+);
+const ExtensionsPage = defineAsyncComponent(
+  () => import('@/plugin-runtime/components/ExtensionsPage.vue')
 );
 const message = useMessage();
 setAppMessageApi(message);
-const dialog = useDialog();
 const { sessions: sessionList, activeId } = storeToRefs(sessions);
-const { providers, providerId, modelId, models, roots, runningBySession } = storeToRefs(chat);
+const { providers, models, runningBySession } = storeToRefs(chat);
 
 const { version, platform, settingsOpen, themeSource, load: loadAppMeta, setTheme } = useAppMeta();
 
@@ -186,6 +145,11 @@ const {
   select: selectSection
 } = useRailNav();
 
+// 非会话区块（知识库 / 扩展 / 插件）在主区整页展示，隐藏会话侧栏与对话区
+const isMainSection = computed(() => activeSection.value !== SESSIONS_NAV_ID);
+const openKnowledgePage = (): void => selectSection(KNOWLEDGE_NAV_ID);
+const openExtensionsPage = (): void => selectSection(EXTENSIONS_NAV_ID);
+
 watch(
   () => Boolean(pluginRuntime.activeSkinMount),
   (active) => {
@@ -194,18 +158,42 @@ watch(
   },
   { immediate: true }
 );
-const {
-  exporting,
-  focusMessage,
-  createSession,
-  selectSession,
-  openSearchMessage,
-  ensureSession,
-  removeSession,
-  exportActiveSession,
-  renameSession,
-  clearAllSessions
-} = useMainSessionActions();
+// 命令面板与启动流程需要的会话动作：复用会话动作组合子，避免与 SessionsView 逻辑漂移
+const { createSession: baseCreateSession, ensureSession } = useMainSessionActions();
+// 视图尚未挂载时置位，等 SessionsView 就绪后补触发一次跨会话搜索
+let pendingSearch = false;
+
+const createSession = async (): Promise<void> => {
+  selectSection(SESSIONS_NAV_ID);
+  await baseCreateSession();
+};
+
+const openSession = (id: string): void => {
+  selectSection(SESSIONS_NAV_ID);
+  sessions.select(id);
+};
+
+const openSearch = async (): Promise<void> => {
+  selectSection(SESSIONS_NAV_ID);
+  if (sessionsViewRef.value) {
+    await sessionsViewRef.value.openSearch();
+    return;
+  }
+  pendingSearch = true;
+};
+
+// 与 SessionsView 同源：停止直接调用 chat store
+const stop = async (): Promise<void> => {
+  if (activeId.value) await chat.stop(activeId.value);
+};
+
+watch(sessionsViewRef, (view) => {
+  if (view && pendingSearch) {
+    pendingSearch = false;
+    view.openSearch().catch(() => undefined);
+  }
+});
+
 let unsubscribeSessionChanges: (() => void) | undefined;
 let unsubscribeSessionActivate: (() => void) | undefined;
 let unsubscribeSessionRoots: (() => void) | undefined;
@@ -213,25 +201,10 @@ let unsubscribeWorkspaceAuth: (() => void) | undefined;
 let unsubscribeWorkspaceSettled: (() => void) | undefined;
 let unsubscribeGeneralSettings: (() => void) | undefined;
 
-const activeMode = computed(
-  () => sessionList.value.find((session) => session.id === activeId.value)?.mode ?? 'build'
-);
-
-const projection = computed(() => {
-  const id = activeId.value;
-  return projectEvents(id ? (chat.eventsBySession[id] ?? []) : []);
-});
-
 const runningCount = computed(() => Object.values(runningBySession.value).filter(Boolean).length);
 const activeRunning = computed(() =>
   activeId.value ? Boolean(runningBySession.value[activeId.value]) : false
 );
-const disabledReason = computed(() => {
-  if (!providerId.value) return t('chat.needsProvider');
-  if (!modelId.value) return t('chat.needsModel');
-  return undefined;
-});
-useSessionStatusSync(sessions, projection, activeId);
 
 const {
   workspaceAuthRequests,
@@ -243,46 +216,6 @@ const {
   rejectWorkspace,
   clearWorkspaceRequest
 } = useWorkspaceAuthorization();
-
-/**
- * 切换会话审批策略；工作区信任必须有 workspace，始终信任需要二次确认。
- */
-const changeApprovalPolicy = async (policy: ApprovalPolicy): Promise<void> => {
-  if (!activeId.value) return;
-  if (policy === 'workspace' && roots.value.length === 0) {
-    message.warning(t('approval.workspaceRequired'));
-    return;
-  }
-  if (policy === 'always') {
-    dialog.warning({
-      title: t('approval.alwaysConfirmTitle'),
-      content: t('approval.alwaysConfirm'),
-      positiveText: t('approval.enable'),
-      negativeText: t('approval.cancel'),
-      autoFocus: false,
-      onPositiveClick: () => {
-        if (!activeId.value) return;
-        sessions.updateApprovalPolicy(activeId.value, 'always').then((updated) => {
-          if (!updated) message.error(sessions.error ?? t('approval.workspaceRequired'));
-        });
-      }
-    });
-    return;
-  }
-  const updated = await sessions.updateApprovalPolicy(activeId.value, policy);
-  if (!updated) message.error(sessions.error ?? t('approval.workspaceRequired'));
-};
-
-const {
-  send,
-  updateProvider,
-  updateModel,
-  answerUser,
-  editMessage,
-  regenerateMessage,
-  changeMode,
-  stop
-} = useMainChatActions({ activeRunning, projection });
 
 watch(activeId, (id) => pluginRuntime.setActiveSession(id), { immediate: true });
 
@@ -316,18 +249,16 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
   pluginRuntime,
   activeRunning,
   sessions: sessionList,
-  openSession: (id) => sessions.select(id),
+  navItems: railNavItems,
+  openNav: selectSection,
+  openSession,
   createSession,
-  openSearch: () => sidebarRef.value?.openSearch(),
+  openSearch,
   openSettings: () => {
     settingsOpen.value = true;
   },
-  openExtensions: () => {
-    extensionsOpen.value = true;
-  },
-  openKnowledge: () => {
-    knowledgeOpen.value = true;
-  },
+  openExtensions: openExtensionsPage,
+  openKnowledge: openKnowledgePage,
   toggleTerminal: () => terminal.togglePanel(),
   openChangelog: () => {
     changelogOpen.value = true;
@@ -343,6 +274,22 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
 
 onMounted(async () => {
   terminal.init();
+  shortcuts
+    .load()
+    .then(() => {
+      const navShortcutEntries = railNavItems.value
+        .slice(0, NAV_SHORTCUT_LIMIT)
+        .map((item, index) => ({
+          id: `nav:${item.key}`,
+          defaultShortcut: `CmdOrCtrl+${index + 1}`
+        }));
+      const conflicts = shortcuts.conflictingIds(navShortcutEntries);
+      if (conflicts.length) {
+        message.warning(t('settings.shortcutConflictOnLoad', { count: conflicts.length }));
+      }
+    })
+    .catch((error: unknown) => console.error('读取快捷键设置失败', error));
+  shortcuts.subscribe();
   await pluginRuntime.init();
   unsubscribeSessionChanges = subscribeSessionChanges((session) => sessions.applyUpdate(session));
   unsubscribeSessionActivate = onSessionActivate((sessionId) => sessions.select(sessionId));
@@ -397,6 +344,7 @@ onBeforeUnmount(() => {
   unsubscribeGeneralSettings?.();
   unsubscribeGeneralSettings = undefined;
   delete document.documentElement.dataset.skin;
+  shortcuts.dispose();
   setAppMessageApi(undefined);
   chat.dispose();
   pluginRuntime.dispose().catch(() => undefined);
@@ -461,8 +409,8 @@ onBeforeUnmount(() => {
   }
 }
 
-// 插件区块：隐藏会话侧栏与对话区，主区整页渲染插件视图
-.nh-layout__body--plugin {
+// 主区整页区块（知识库 / 扩展 / 插件）：隐藏会话侧栏与对话区，由主区整页渲染
+.nh-layout__body--main {
   grid-template-columns: var(--nh-rail-w, 176px) minmax(0, 1fr);
 }
 

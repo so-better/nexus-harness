@@ -35,6 +35,10 @@
         <TerminalSettingsPanel />
       </NTabPane>
 
+      <NTabPane name="shortcuts" :tab="t('settings.shortcuts')">
+        <ShortcutsSettings />
+      </NTabPane>
+
       <NTabPane name="cache" :tab="t('settings.cache')">
         <CacheSettings :busy="busy" />
       </NTabPane>
@@ -61,6 +65,7 @@ import ProviderSettingsPanel from './ProviderSettingsPanel.vue';
 import TerminalSettingsPanel from './TerminalSettingsPanel.vue';
 import ImageSettingsPanel from './ImageSettingsPanel.vue';
 import MigrationSettings from './MigrationSettings.vue';
+import ShortcutsSettings from './ShortcutsSettings.vue';
 
 defineProps<{
   show: boolean;

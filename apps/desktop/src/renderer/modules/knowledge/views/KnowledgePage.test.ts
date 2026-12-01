@@ -3,7 +3,7 @@ vi.hoisted(() => {
   (window as unknown as { takeNexusBridge: () => object }).takeNexusBridge = () => ({});
 });
 /**
- * 知识库弹窗：加载来源、空态与检索结果。
+ * 知识库整页：加载来源、空态与检索结果。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
@@ -26,7 +26,7 @@ import {
   listKnowledge,
   scanKnowledgeDirectory
 } from '../api/knowledge.api';
-import KnowledgeModal from './KnowledgeModal.vue';
+import KnowledgePage from './KnowledgePage.vue';
 
 const source: KnowledgeSource = {
   id: 'source-1',
@@ -52,16 +52,13 @@ const mount = (): HTMLElement => {
   createApp({
     render: () =>
       h(NMessageProvider, null, {
-        default: () =>
-          h(NDialogProvider, null, {
-            default: () => h(KnowledgeModal, { show: true, 'onUpdate:show': () => undefined })
-          })
+        default: () => h(NDialogProvider, null, { default: () => h(KnowledgePage) })
       })
   }).mount(host);
   return host;
 };
 
-describe('KnowledgeModal', () => {
+describe('KnowledgePage', () => {
   afterEach(() => {
     document.body.innerHTML = '';
     vi.mocked(listKnowledge).mockReset();

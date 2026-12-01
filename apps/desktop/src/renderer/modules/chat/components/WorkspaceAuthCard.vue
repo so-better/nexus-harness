@@ -35,7 +35,7 @@ const emit = defineEmits<{ allow: []; reject: [] }>();
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--nh-color-accent) 16%, var(--nh-border-subtle));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--nh-surface-elevated) 86%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-elevated) 94%, transparent);
   color: var(--nh-color-text-primary);
   font-family: var(--nh-font-mono);
   font-size: 12px;

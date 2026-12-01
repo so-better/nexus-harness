@@ -7,14 +7,21 @@ import type { AppIconName } from '@/components/AppIcon.vue';
 import { t } from '@/app/i18n';
 import { CommandRegistry, type CommandDefinition } from '@/app/command-registry';
 import type { PaletteCommand } from '@/app/commands';
+import { shortcutFor } from '@/app/default-shortcuts';
 import { matchesShortcut } from '@/app/shortcuts';
+import { useShortcutsStore } from '@/modules/settings/stores/shortcuts.store';
 import { nexus } from '@/app/nexus-bridge';
 import type { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
+import { NAV_SHORTCUT_LIMIT, type RailNavItem } from './nav-items';
 
 interface AppCommandOptions {
   pluginRuntime: ReturnType<typeof usePluginRuntimeStore>;
   activeRunning: Ref<boolean>;
   sessions: Ref<SessionSummary[]>;
+  /** 当前导航项（内置 + 插件），用于生成 Cmd/Ctrl+数字 快捷键 */
+  navItems: Ref<RailNavItem[]>;
+  /** 打开指定导航项 */
+  openNav: (key: string) => void;
   openSession: (id: string) => void;
   createSession: () => Promise<void>;
   openSearch: () => void | Promise<void>;
@@ -36,6 +43,7 @@ const resolveTitle = (command: CommandDefinition): string =>
  */
 export const useAppCommands = (options: AppCommandOptions) => {
   const commandPaletteOpen = ref(false);
+  const shortcuts = useShortcutsStore();
   const registry = new CommandRegistry();
   const recentCommands = new Map<string, number>();
   const dynamicCommands = ref<PaletteCommand[]>([]);
@@ -85,6 +93,10 @@ export const useAppCommands = (options: AppCommandOptions) => {
         options.openSession(id.slice('session.open:'.length));
         return;
       }
+      if (id.startsWith('nav:')) {
+        options.openNav(id.slice('nav:'.length));
+        return;
+      }
       if (id.startsWith('plugin:')) {
         const commandId = id.slice('plugin:'.length);
         await options.pluginRuntime.activateForCommand(commandId);
@@ -107,25 +119,25 @@ export const useAppCommands = (options: AppCommandOptions) => {
     {
       id: 'session.new',
       title: () => t('app.newSession'),
-      shortcut: 'CmdOrCtrl+N',
+      shortcut: shortcutFor('session.new'),
       handler: options.createSession
     },
     {
       id: 'session.search',
       title: () => t('search.open'),
-      shortcut: 'CmdOrCtrl+Shift+F',
+      shortcut: shortcutFor('session.search'),
       handler: options.openSearch
     },
     {
       id: 'settings.open',
       title: () => t('app.settings'),
-      shortcut: 'CmdOrCtrl+,',
+      shortcut: shortcutFor('settings.open'),
       handler: options.openSettings
     },
     {
       id: 'extensions.open',
       title: () => t('plugins.open'),
-      shortcut: 'CmdOrCtrl+Shift+E',
+      shortcut: shortcutFor('extensions.open'),
       handler: options.openExtensions
     },
     {
@@ -136,7 +148,7 @@ export const useAppCommands = (options: AppCommandOptions) => {
     {
       id: 'terminal.toggle',
       title: () => t('terminal.title'),
-      shortcut: 'CmdOrCtrl+J',
+      shortcut: shortcutFor('terminal.toggle'),
       handler: options.toggleTerminal
     },
     {
@@ -147,7 +159,7 @@ export const useAppCommands = (options: AppCommandOptions) => {
     {
       id: 'theme.toggle',
       title: () => t('commands.toggleTheme'),
-      shortcut: 'CmdOrCtrl+Shift+L',
+      shortcut: shortcutFor('theme.toggle'),
       handler: options.toggleTheme
     },
     {
@@ -177,13 +189,24 @@ export const useAppCommands = (options: AppCommandOptions) => {
       ...registry
         .list()
         .filter((command) => (command.isEnabled ? command.isEnabled() : true))
-        .map((command) => ({
-          id: command.id,
-          title: resolveTitle(command),
-          ...(command.shortcut ? { shortcut: command.shortcut } : {}),
-          source: t('commands.builtin'),
-          ...(commandIcons[command.id] ? { icon: commandIcons[command.id] } : {})
-        })),
+        .map((command) => {
+          // 有效快捷键：用户覆盖优先，否则用命令声明的默认值
+          const shortcut = shortcuts.resolve(command.id) ?? command.shortcut;
+          return {
+            id: command.id,
+            title: resolveTitle(command),
+            ...(shortcut ? { shortcut } : {}),
+            source: t('commands.builtin'),
+            ...(commandIcons[command.id] ? { icon: commandIcons[command.id] } : {})
+          };
+        }),
+      // 导航入口快捷键：默认 Cmd/Ctrl+1..9，可通过快捷键设置覆盖
+      ...options.navItems.value.slice(0, NAV_SHORTCUT_LIMIT).map((item, index) => ({
+        id: `nav:${item.key}`,
+        title: item.label,
+        shortcut: shortcuts.resolve(`nav:${item.key}`) ?? `CmdOrCtrl+${index + 1}`,
+        source: t('nav.label')
+      })),
       ...options.sessions.value.slice(0, 8).map((session) => ({
         id: `session.open:${session.id}`,
         title: session.title,

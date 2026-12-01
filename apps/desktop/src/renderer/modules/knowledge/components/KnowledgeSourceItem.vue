@@ -97,15 +97,18 @@ const formatBytes = (bytes: number): string => {
   padding: 11px 12px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
-  background: var(--nh-color-bg-elevated);
+  // 使用语义 surface：皮肤激活时自动半透明，避免纯白卡片突兀
+  background: var(--nh-surface-elevated);
   transition:
     border-color var(--nh-duration-fast) var(--nh-ease-standard),
-    background var(--nh-duration-fast) var(--nh-ease-standard);
+    background var(--nh-duration-fast) var(--nh-ease-standard),
+    box-shadow var(--nh-duration-fast) var(--nh-ease-standard);
 }
 
 .nh-knowledge-source:hover {
   border-color: color-mix(in srgb, var(--nh-color-accent) 20%, var(--nh-border-subtle));
-  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-color-bg-elevated));
+  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-surface-elevated));
+  box-shadow: var(--nh-shadow-card);
 }
 
 .nh-knowledge-source--error {

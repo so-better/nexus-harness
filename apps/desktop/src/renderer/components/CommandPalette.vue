@@ -81,6 +81,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { NEmpty, NInput, NModal, type InputInst } from 'naive-ui';
 import { t } from '@/app/i18n';
 import type { PaletteCommand } from '@/app/commands';
+import { formatShortcutKeys } from '@/app/shortcuts';
 import AppIcon from './AppIcon.vue';
 
 const props = defineProps<{ show: boolean; commands: PaletteCommand[] }>();
@@ -119,24 +120,8 @@ const groups = computed(() => {
   }));
 });
 
-/**
- * 把 CmdOrCtrl+K 之类的声明拆成平台相关的键帽，便于快速扫读。
- */
-const shortcutKeys = (shortcut: string): string[] => {
-  const tokens = shortcut
-    .split('+')
-    .map((token) => token.trim())
-    .filter(Boolean);
-  return tokens.map((token, index) => {
-    if (index === tokens.length - 1) return token.length === 1 ? token.toUpperCase() : token;
-    if (token === 'CmdOrCtrl' || token === 'Mod') return isMac ? '⌘' : 'Ctrl';
-    if (token === 'Cmd' || token === 'Command') return isMac ? '⌘' : 'Ctrl';
-    if (token === 'Ctrl' || token === 'Control') return isMac ? '⌃' : 'Ctrl';
-    if (token === 'Shift') return isMac ? '⇧' : 'Shift';
-    if (token === 'Alt' || token === 'Option') return isMac ? '⌥' : 'Alt';
-    return token;
-  });
-};
+/** 把快捷键声明拆成平台相关的键帽 */
+const shortcutKeys = (shortcut: string): string[] => formatShortcutKeys(shortcut, isMac);
 
 watch(
   () => props.show,

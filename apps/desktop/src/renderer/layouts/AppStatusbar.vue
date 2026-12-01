@@ -67,16 +67,6 @@
         {{ t('terminal.title') }}
       </NButton>
 
-      <NButton text size="tiny" @click="emit('open-knowledge')">
-        <template #icon><AppIcon name="database" :size="14" /></template>
-        {{ t('knowledge.open') }}
-      </NButton>
-
-      <NButton text size="tiny" @click="emit('open-extensions')">
-        <template #icon><AppIcon name="plug" :size="14" /></template>
-        {{ t('plugins.open') }}
-      </NButton>
-
       <NButton text size="tiny" @click="emit('open-settings')">
         <template #icon>
           <AppIcon name="settings" :size="14" />
@@ -134,8 +124,6 @@ watch(
 const emit = defineEmits<{
   'update-theme': [source: ThemeSource];
   'open-settings': [];
-  'open-knowledge': [];
-  'open-extensions': [];
   'toggle-terminal': [];
   'open-changelog': [];
 }>();

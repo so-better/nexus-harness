@@ -23,7 +23,11 @@ export const useThemeMode = () => {
   return mode;
 };
 
-/** 由调色板派生 Naive 覆盖：只用具体色值（不含 var()），避免 seemly 解析报错 */
+/**
+ * 由调色板派生 Naive 覆盖。
+ * 文字与品牌色用具体色值；内容面（输入框、悬浮、边框）引用宿主语义 surface 变量，
+ * 以便皮肤激活时与宿主其它界面一致地半透明。
+ */
 const overrides = (mode) => {
   const p = getPalette(mode);
   return {
@@ -32,6 +36,17 @@ const overrides = (mode) => {
       primaryColorHover: p.accentHover,
       primaryColorPressed: p.accentPressed,
       primaryColorSuppl: p.accentHover,
+      bodyColor: p.bgBase,
+      cardColor: p.bgElevated,
+      modalColor: p.bgModal,
+      popoverColor: p.bgPopover,
+      inputColor: 'var(--nh-input-bg)',
+      actionColor: p.bgElevated,
+      // hover / border / divider 会被 Naive 的 composite()/changeColor() 解析颜色，
+      // 不能传 var()，否则深色主题（如日期选择器日历）会解析失败；这里用具体色值。
+      hoverColor: p.bgHover,
+      borderColor: p.border,
+      dividerColor: p.border,
       borderRadius: '10px',
       borderRadiusSmall: '6px',
       textColorBase: p.textPrimary,
@@ -55,7 +70,23 @@ const overrides = (mode) => {
       titleFontSizeSmall: '14px',
       titleFontWeight: '600'
     },
-    Button: { borderRadiusMedium: '10px', borderRadiusSmall: '8px' }
+    Button: { borderRadiusMedium: '10px', borderRadiusSmall: '8px' },
+    Input: {
+      color: 'var(--nh-input-bg)',
+      colorHover: 'var(--nh-input-bg)',
+      colorFocus: 'var(--nh-input-bg)',
+      colorDisabled: 'var(--nh-input-bg)'
+    },
+    // 日期范围的分段控件（NRadioButton）：默认底色取 baseColor（纯白，深色下选中文字取 baseColor 会变黑），
+    // 这里显式改用语义输入底色，并固定文字/选中文字色，深浅主题都清晰。
+    Radio: {
+      color: 'transparent',
+      buttonColor: 'var(--nh-input-bg)',
+      buttonColorActive: 'var(--nh-input-bg)',
+      buttonTextColor: p.textPrimary,
+      buttonTextColorActive: p.accent,
+      buttonTextColorHover: p.accent
+    }
   };
 };
 
@@ -89,7 +120,7 @@ export const ensureBaseStyles = () => {
     .nu-title { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
     .nu-sub { margin-top: 6px; color: var(--nh-color-text-secondary); font-size: 14px; }
 
-    .nu-hero { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 22px 26px; border-radius: 16px; border: 1px solid var(--nh-border-subtle); background: color-mix(in srgb, var(--nh-color-accent) 7%, var(--nh-color-bg-elevated)); }
+    .nu-hero { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 22px 26px; border-radius: 16px; border: 1px solid var(--nh-border-subtle); background: color-mix(in srgb, var(--nh-color-accent) 7%, var(--nh-surface-elevated)); }
     .nu-hero__copy { display: flex; flex-direction: column; gap: 8px; }
     .nu-hero__eyebrow { color: var(--nh-color-text-secondary); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
     .nu-hero__main { display: flex; align-items: baseline; gap: 12px; }
@@ -135,7 +166,7 @@ export const ensureBaseStyles = () => {
     .nu-rank--empty { color: var(--nh-color-text-disabled); font-size: 12px; }
     .nu-rank__row { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 10px; }
     .nu-rank__row--clickable { cursor: pointer; }
-    .nu-rank__row--clickable:hover { background: var(--nh-color-bg-hover); }
+    .nu-rank__row--clickable:hover { background: var(--nh-surface-hover); }
     .nu-rank__row--clickable:focus-visible { outline: 2px solid var(--nh-color-accent); outline-offset: 2px; }
     .nu-rank__idx { width: 20px; text-align: center; color: var(--nh-color-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
     .nu-rank__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }

@@ -124,7 +124,16 @@ const askRemove = async (): Promise<void> => {
   padding: 12px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 9px;
-  background: var(--nh-color-bg-elevated);
+  // 使用语义 surface：皮肤激活时自动半透明
+  background: var(--nh-surface-elevated);
+  transition:
+    border-color var(--nh-duration-fast) var(--nh-ease-standard),
+    box-shadow var(--nh-duration-fast) var(--nh-ease-standard);
+}
+
+.nh-plugin-card:hover {
+  border-color: color-mix(in srgb, var(--nh-color-accent) 20%, var(--nh-border-subtle));
+  box-shadow: var(--nh-shadow-card);
 }
 
 .nh-plugin-card__identity {

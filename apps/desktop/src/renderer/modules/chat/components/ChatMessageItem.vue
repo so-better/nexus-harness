@@ -286,7 +286,7 @@ const timeLabel = computed(() =>
 }
 
 .nh-message__bubble {
-  --bubble-bg: color-mix(in srgb, var(--nh-surface-elevated) 72%, transparent);
+  --bubble-bg: color-mix(in srgb, var(--nh-surface-elevated) 78%, transparent);
   --bubble-border: var(--nh-border-subtle);
 
   position: relative;
