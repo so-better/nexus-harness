@@ -2,6 +2,7 @@
  * 主进程插件宿主：扫描、校验、加载主进程入口并维护插件状态。
  */
 
+import { mt } from '../../i18n';
 import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { watch, type FSWatcher } from 'node:fs';
@@ -146,14 +147,19 @@ export class PluginHost {
       try {
         const raw = JSON.parse(await readFile(join(directory, 'plugin.json'), 'utf8')) as unknown;
         const manifest = pluginManifestSchema.parse(raw);
-        if (manifest.id !== entry.name) throw new Error('插件 id 与目录名不一致');
+        if (manifest.id !== entry.name)
+          throw new Error('Plugin id does not match the directory name');
         if (!satisfies(this.hostVersion, manifest.engines.nexus, { includePrerelease: true })) {
           throw new Error(
-            `插件要求 Nexus ${manifest.engines.nexus}，当前宿主版本 ${this.hostVersion}`
+            mt('ipc.pluginEngineMismatch', {
+              engines: manifest.engines.nexus,
+              host: this.hostVersion
+            })
           );
         }
         const mainPath = await resolveEntry(directory, manifest.main);
-        if (manifest.main && !mainPath) throw new Error('主进程入口不存在或越界');
+        if (manifest.main && !mainPath)
+          throw new Error('Main-process entry does not exist or is out of bounds');
         const row = this.options.db
           .prepare('SELECT enabled, error, source FROM plugins WHERE id = ?')
           .get(manifest.id) as PluginRow | undefined;
@@ -345,7 +351,8 @@ export class PluginHost {
   }
 
   setSecret(pluginId: string, key: string, value: string): void {
-    if (!safeStorage?.isEncryptionAvailable?.()) throw new Error('系统不支持安全存储');
+    if (!safeStorage?.isEncryptionAvailable?.())
+      throw new Error('Secure storage is not supported by the system');
     const encrypted = safeStorage.encryptString(value).toString('base64');
     this.setStorage(pluginId, this.secretKey(key), encrypted);
   }
@@ -373,20 +380,20 @@ export class PluginHost {
     values: Record<string, PluginSettingValue>
   ): Record<string, PluginSettingValue> {
     const record = this.records.get(pluginId);
-    if (!record) throw new Error('插件不存在');
+    if (!record) throw new Error('Plugin not found');
     const definitions = new Map(
       record.manifest.contributes.settings.map((setting) => [setting.key, setting])
     );
     const next = this.getSettings(pluginId);
     for (const [key, value] of Object.entries(values)) {
       const definition = definitions.get(key);
-      if (!definition) throw new Error(`未声明的设置项：${key}`);
+      if (!definition) throw new Error(`Undeclared setting: ${key}`);
       const valid =
         value === null ||
         (definition.type === 'string' && typeof value === 'string') ||
         (definition.type === 'number' && typeof value === 'number') ||
         (definition.type === 'boolean' && typeof value === 'boolean');
-      if (!valid) throw new Error(`设置项类型不匹配：${key}`);
+      if (!valid) throw new Error(`Setting type mismatch: ${key}`);
       next[key] = value;
     }
     this.setStorage(pluginId, '__settings__', next);
@@ -399,7 +406,8 @@ export class PluginHost {
   async uninstall(id: string): Promise<PluginPublic[]> {
     const record = this.records.get(id);
     if (!record) return this.list();
-    if (record.source === 'builtin') throw new Error('内置插件不能卸载，只能禁用');
+    if (record.source === 'builtin')
+      throw new Error('Built-in plugins can only be disabled, not uninstalled');
     await this.deactivate(record);
     await rm(record.directory, { recursive: true, force: true });
     this.options.db.prepare('DELETE FROM plugins WHERE id = ?').run(id);
@@ -451,23 +459,24 @@ export class PluginHost {
         activate?: (ctx: MainPluginContext) => void | Promise<void>;
         deactivate?: () => void | Promise<void>;
       };
-      if (typeof module.activate !== 'function') throw new Error('主进程入口缺少 activate');
+      if (typeof module.activate !== 'function')
+        throw new Error('Main-process entry is missing activate');
       const ctx: MainPluginContext = {
         pluginId: record.manifest.id,
         storage: {
           get: <T>(key: string): T | undefined => {
             if (!record.manifest.permissions.includes('storage'))
-              throw new Error('缺少 storage 权限');
+              throw new Error('Missing storage permission');
             return this.getStorage(record.manifest.id, key) as T | undefined;
           },
           set: <T>(key: string, value: T): void => {
             if (!record.manifest.permissions.includes('storage'))
-              throw new Error('缺少 storage 权限');
+              throw new Error('Missing storage permission');
             this.setStorage(record.manifest.id, key, value);
           },
           delete: (key: string): void => {
             if (!record.manifest.permissions.includes('storage'))
-              throw new Error('缺少 storage 权限');
+              throw new Error('Missing storage permission');
             this.deleteStorage(record.manifest.id, key);
           }
         },
@@ -481,7 +490,7 @@ export class PluginHost {
         notifications: {
           show: (message) => {
             if (!record.manifest.permissions.includes('ui.notification')) {
-              throw new Error('缺少 ui.notification 权限');
+              throw new Error('Missing ui.notification permission');
             }
             if (Notification?.isSupported?.())
               new Notification({ title: record.manifest.name, body: message }).show();
@@ -493,7 +502,7 @@ export class PluginHost {
               !record.manifest.permissions.includes(`events:${event}`) &&
               !record.manifest.permissions.includes('events:*')
             ) {
-              throw new Error(`缺少事件权限：${event}`);
+              throw new Error(`Missing event permission: ${event}`);
             }
             const handlers = this.eventListeners.get(event) ?? new Set();
             handlers.add(handler);
@@ -508,22 +517,22 @@ export class PluginHost {
         secrets: {
           get: (key) => {
             if (!record.manifest.permissions.includes('secrets'))
-              throw new Error('缺少 secrets 权限');
+              throw new Error('Missing secrets permission');
             return this.getSecret(record.manifest.id, key);
           },
           set: (key, value) => {
             if (!record.manifest.permissions.includes('secrets'))
-              throw new Error('缺少 secrets 权限');
+              throw new Error('Missing secrets permission');
             this.setSecret(record.manifest.id, key, value);
           },
           delete: (key) => {
             if (!record.manifest.permissions.includes('secrets'))
-              throw new Error('缺少 secrets 权限');
+              throw new Error('Missing secrets permission');
             this.deleteSecret(record.manifest.id, key);
           }
         }
       };
-      await withTimeout(Promise.resolve(module.activate(ctx)), '插件主进程激活超时');
+      await withTimeout(Promise.resolve(module.activate(ctx)), mt('ipc.pluginActivateTimeout'));
       record.mainModule = module;
       record.error = undefined;
       this.options.db

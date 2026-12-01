@@ -163,9 +163,7 @@ describe('AgentLoop', () => {
       (event): event is NexusEvent<'message.completed'> => event.type === 'message.completed'
     );
     expect(completed?.payload.reasoningBlocks).toEqual([{ text: '思考', signature: 'sig-1' }]);
-    expect(result.messages.at(-1)?.reasoningBlocks).toEqual([
-      { text: '思考', signature: 'sig-1' }
-    ]);
+    expect(result.messages.at(-1)?.reasoningBlocks).toEqual([{ text: '思考', signature: 'sig-1' }]);
   });
 
   it('feeds tool failures back to the model', async () => {
@@ -535,13 +533,7 @@ describe('AgentLoop', () => {
 
     expect(result.finishReason).toBe('stop');
     expect(executeTool).toHaveBeenCalledTimes(1);
-    expect(
-      result.messages.some(
-        (message) =>
-          (message.role === 'system' && message.content.includes('thinking')) ||
-          message.content.includes('思考')
-      )
-    ).toBe(true);
+    expect(result.messages.some((message) => message.content.includes('thinking'))).toBe(true);
     expect(events.some((event) => event.type === 'run.failed')).toBe(false);
     expect(events).toContainEqual(
       expect.objectContaining({
@@ -566,8 +558,8 @@ describe('AgentLoop', () => {
 
     const result = await loop.run();
 
-    const correction = result.messages.find(
-      (message) => message.content.includes('触及预算')
+    const correction = result.messages.find((message) =>
+      message.content.includes('hit the budget')
     );
     expect(correction?.content).toContain('save_file');
     expect(correction?.content).not.toContain('write_file');
@@ -602,7 +594,10 @@ describe('AgentLoop', () => {
     const { bus, events } = createCollector();
     const approveTool = vi.fn().mockResolvedValue(true);
     const provider = new MockProvider([
-      { toolCalls: [{ id: 'call-1', name: 'write_file', arguments: {} }], finishReason: 'tool_calls' }
+      {
+        toolCalls: [{ id: 'call-1', name: 'write_file', arguments: {} }],
+        finishReason: 'tool_calls'
+      }
     ]);
     const loop = new AgentLoop({
       provider,
@@ -643,7 +638,7 @@ describe('AgentLoop', () => {
     expect(result.finishReason).toBe('failed');
     const failure = events.find((event) => event.type === 'run.failed');
     expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_EMPTY_RESPONSE', message: expect.stringContaining('未生成有效回复') }
+      error: { code: 'AGENT_EMPTY_RESPONSE', message: expect.stringContaining('no valid reply') }
     });
     expect(events.some((event) => event.type === 'run.completed')).toBe(false);
   });
@@ -663,7 +658,7 @@ describe('AgentLoop', () => {
     expect(result.finishReason).toBe('failed');
     const failure = events.find((event) => event.type === 'run.failed');
     expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_OUTPUT_LIMIT', message: expect.stringContaining('输出达到上限') }
+      error: { code: 'AGENT_OUTPUT_LIMIT', message: expect.stringContaining('output limit') }
     });
     expect(events.some((event) => event.type === 'run.completed')).toBe(false);
   });
@@ -696,7 +691,7 @@ describe('AgentLoop', () => {
     expect(failure?.payload).toMatchObject({
       error: {
         code: 'RUN_MAX_STEPS',
-        message: expect.stringContaining('已达到最大执行步骤')
+        message: expect.stringContaining('Reached the maximum steps')
       }
     });
   });
@@ -704,7 +699,10 @@ describe('AgentLoop', () => {
   it('injects the final instruction and withholds tools on the last allowed step', async () => {
     const { bus, events } = createCollector();
     const inner = new MockProvider([
-      { toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }], finishReason: 'tool_calls' },
+      {
+        toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }],
+        finishReason: 'tool_calls'
+      },
       { text: '最终结论', finishReason: 'stop' }
     ]);
     const requests: ProviderRequest[] = [];
@@ -748,7 +746,10 @@ describe('AgentLoop', () => {
   it('fails with a reasoning limit on the forced final step instead of max steps', async () => {
     const { bus, events } = createCollector();
     const provider = new MockProvider([
-      { toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }], finishReason: 'tool_calls' },
+      {
+        toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }],
+        finishReason: 'tool_calls'
+      },
       { reasoning: 'x'.repeat(50), finishReason: 'stop' }
     ]);
 

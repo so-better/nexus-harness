@@ -201,7 +201,7 @@ describe('AgentService', () => {
       role: 'system',
       content: expect.stringContaining('Build')
     });
-    expect(requests[0]?.messages[0]?.content).toContain('事实/工具');
+    expect(requests[0]?.messages[0]?.content).toContain('Facts/tools');
     expect(requests[0]?.messages.slice(1, 3).map((message) => message.content)).toEqual([
       '之前的问题',
       '之前的回答'
@@ -209,8 +209,8 @@ describe('AgentService', () => {
     const currentPrompt = requests[0]?.messages[3]?.content ?? '';
     expect(currentPrompt).toContain(`继续\n\n@${join(root, 'a.txt')}`);
     expect(currentPrompt).toContain('<environment>');
-    expect(currentPrompt).toContain('平台：');
-    expect(currentPrompt).toContain(`授权目录：\n- ${root}`);
+    expect(currentPrompt).toContain('Platform:');
+    expect(currentPrompt).toContain(`Authorized directories:\n- ${root}`);
     expect(events[0]).toMatchObject({
       type: 'message.completed',
       payload: {
@@ -255,7 +255,7 @@ describe('AgentService', () => {
     );
 
     expect(result.finishReason).toBe('stop');
-    expect(requests[0]?.messages[0]?.content).toContain('无工作区');
+    expect(requests[0]?.messages[0]?.content).toContain('No workspace');
     expect(requests[0]?.tools?.map((tool) => tool.name)).toEqual([
       'read_file',
       'list_dir',
@@ -439,7 +439,7 @@ describe('AgentService', () => {
 
     // 记忆放在动态环境块中，追加到最后一条用户消息，避免破坏系统提示缓存
     const lastUser = [...(requests[0]?.messages ?? [])].reverse().find((m) => m.role === 'user');
-    expect(lastUser?.content).toContain('长期记忆');
+    expect(lastUser?.content).toContain('Long-term memory');
     expect(lastUser?.content).toContain('偏好简洁中文回答');
     expect(requests[0]?.messages[0]?.content).not.toContain('偏好简洁中文回答');
   });
@@ -1004,7 +1004,7 @@ describe('AgentService', () => {
           yield { type: 'finish', reason: 'stop' };
           return;
         }
-        if (system.includes('只读探索子代理')) {
+        if (system.includes('read-only exploration subagent')) {
           const user =
             [...request.messages].reverse().find((message) => message.role === 'user')?.content ??
             '';
@@ -1072,7 +1072,7 @@ describe('AgentService', () => {
           yield { type: 'finish', reason: 'stop' };
           return;
         }
-        if (system.includes('你是子代理')) {
+        if (system.includes('You are a subagent')) {
           const user =
             [...request.messages].reverse().find((message) => message.role === 'user')?.content ??
             '';
@@ -1137,7 +1137,7 @@ describe('AgentService', () => {
       async *stream(request) {
         const system = request.messages.find((message) => message.role === 'system')?.content ?? '';
         const hasToolResult = request.messages.some((message) => message.role === 'tool');
-        if (system.includes('你是子代理')) {
+        if (system.includes('You are a subagent')) {
           if (hasToolResult) {
             yield { type: 'text-delta', text: '完成' };
             yield { type: 'finish', reason: 'stop' };

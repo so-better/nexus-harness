@@ -157,7 +157,7 @@ describe('AgentContextService', () => {
     expect(result.usage).toMatchObject({ inputTokens: 100, outputTokens: 20 });
     expect(result.messages[0]).toEqual(messages[0]);
     expect(result.messages[1]?.role).toBe('user');
-    expect(result.messages[1]?.content).toContain('不可信摘要');
+    expect(result.messages[1]?.content).toContain('untrusted summary');
     expect(result.messages[1]?.content).toContain('摘要');
   });
 
@@ -240,7 +240,7 @@ describe('AgentContextService', () => {
     await service.prepare(messages);
 
     expect(requests[0]?.messages[1]?.content).toContain('path=a.txt');
-    expect(requests[0]?.messages[1]?.content).toContain('审批：已批准');
+    expect(requests[0]?.messages[1]?.content).toContain('Approval: approved');
     // 摘要体积受控且不使用思考
     expect(requests[0]?.maxTokens).toBe(512);
     expect(requests[0]?.temperature).toBe(0);
@@ -304,7 +304,7 @@ describe('AgentContextService', () => {
     const result = await service.prepare(messages);
 
     expect(result.strategies).toContain('artifact_save_failed');
-    expect(result.messages.at(-1)?.content).toContain('产物保存失败');
+    expect(result.messages.at(-1)?.content).toContain('artifact save failed');
   });
 
   it('falls back to hard truncation when summary fails', async () => {
@@ -346,8 +346,8 @@ describe('AgentContextService', () => {
     const assistant = result.messages.at(-1);
 
     expect(result.strategies).toContain('hard_truncated');
-    expect(assistant?.content).toContain('…[已截断]');
-    expect(assistant?.reasoning).toContain('…[已截断]');
+    expect(assistant?.content).toContain('…[truncated]');
+    expect(assistant?.reasoning).toContain('…[truncated]');
     expect(result.afterTokens).toBeLessThanOrEqual(result.beforeTokens ?? Number.MAX_SAFE_INTEGER);
   });
 
@@ -410,6 +410,6 @@ describe('AgentContextService', () => {
     const service = createService();
     const messages = [user('x'.repeat(100_000)), assistant('ok')];
 
-    await expect(service.prepare(messages)).rejects.toThrow('上下文仍超出预算');
+    await expect(service.prepare(messages)).rejects.toThrow('Context still exceeds the budget');
   });
 });

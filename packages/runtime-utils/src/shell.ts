@@ -59,7 +59,15 @@ export const tokenizeShellCommand = (command: string): string[] => {
       index += 1;
       continue;
     }
-    if (char === '|' || char === '&' || char === ';' || char === '<' || char === '>' || char === '(' || char === ')') {
+    if (
+      char === '|' ||
+      char === '&' ||
+      char === ';' ||
+      char === '<' ||
+      char === '>' ||
+      char === '(' ||
+      char === ')'
+    ) {
       flush();
       tokens.push(char);
       continue;
@@ -185,7 +193,8 @@ const isProtectedDeleteTarget = (raw: string): boolean => {
   const target = raw.replace(/[\\/]+$/, '');
   if (target === '' || target === '*' || target === '/*') return true;
   if (target === '.' || target === '..' || target === '~' || target.startsWith('~/')) return true;
-  if (/^\/(Users|home|var|etc|System|private|bin|usr|opt|Library|Volumes)$/.test(target)) return true;
+  if (/^\/(Users|home|var|etc|System|private|bin|usr|opt|Library|Volumes)$/.test(target))
+    return true;
   if (target === '/') return true;
   return false;
 };
@@ -197,36 +206,39 @@ const evaluateSegment = (segment: CommandSegment): string | undefined => {
   const { short, long } = optionFlags(argv);
   const args = argv.slice(1).filter((token) => !token.startsWith('-'));
 
-  if (name === 'sudo' || name === 'su' || name === 'doas') return '禁止提权命令';
-  if (name.startsWith('mkfs')) return '禁止磁盘操作';
-  if (name === 'dd' && argv.some((token) => token.startsWith('if=/dev/'))) return '禁止磁盘操作';
+  if (name === 'sudo' || name === 'su' || name === 'doas')
+    return 'Privilege-escalation commands are not allowed';
+  if (name.startsWith('mkfs')) return 'Disk-wiping operations are not allowed';
+  if (name === 'dd' && argv.some((token) => token.startsWith('if=/dev/')))
+    return 'Disk-wiping operations are not allowed';
   if (name === 'shutdown' || name === 'reboot' || name === 'halt' || name === 'poweroff') {
-    return '禁止关机/重启';
+    return 'Shutdown/reboot is not allowed';
   }
   if (name === 'chmod' && args.some((token) => token === '777' || token === '0777')) {
-    return '禁止全开放权限';
+    return 'World-writable permissions are not allowed';
   }
   if (name === 'git') {
-    if (argv[1] === 'reset' && long.has('hard')) return '禁止硬重置仓库';
+    if (argv[1] === 'reset' && long.has('hard'))
+      return 'Hard-resetting the repository is not allowed';
     if (argv[1] === 'clean' && (short.has('f') || long.has('force'))) {
-      return '禁止强制清理未跟踪文件';
+      return 'Force-cleaning untracked files is not allowed';
     }
   }
-  if (name === 'find' && argv.includes('-delete')) return '禁止批量删除文件';
+  if (name === 'find' && argv.includes('-delete')) return 'Bulk file deletion is not allowed';
   if (name === 'rm') {
     const recursive = short.has('r') || short.has('R') || long.has('recursive');
     const force = short.has('f') || long.has('force');
     if (!recursive && !force) return undefined;
     for (const target of args) {
       if (isProtectedDeleteTarget(target)) {
-        return '禁止删除根/主目录、系统目录或通配符';
+        return 'Deleting root/home, system directories, or wildcards is not allowed';
       }
     }
     if (recursive && force) {
       for (const target of args) {
         const base = basename(target.replace(/[\\/]+$/, ''));
         if (!SAFE_DELETE_NAMES.has(base)) {
-          return `禁止递归强制删除非构建目录：${target}`;
+          return `Recursive force deletion of non-build directories is not allowed: ${target}`;
         }
       }
     }
@@ -240,7 +252,7 @@ const evaluateSegment = (segment: CommandSegment): string | undefined => {
  */
 export const detectDangerousCommand = (command: string): string | undefined => {
   // fork 炸弹难以分词，保留正则兜底
-  if (/:\(\)\s*\{\s*:\|:&\s*\}\s*;:/.test(command)) return '禁止 fork 炸弹';
+  if (/:\(\)\s*\{\s*:\|:&\s*\}\s*;:/.test(command)) return 'Fork bombs are not allowed';
 
   const segments = splitCommandSegments(tokenizeShellCommand(command));
   for (const segment of segments) {
@@ -261,14 +273,16 @@ export const detectDangerousCommand = (command: string): string | undefined => {
   if (pipeline.length) pipelines.push(pipeline);
   for (const stages of pipelines) {
     const names = stages.map((stage) => commandName(stage.argv));
-    if (names.some((item) => DOWNLOADERS.has(item)) && names.some((item) => INTERPRETERS.has(item))) {
-      return '禁止管道执行远程脚本';
+    if (
+      names.some((item) => DOWNLOADERS.has(item)) &&
+      names.some((item) => INTERPRETERS.has(item))
+    ) {
+      return 'Piping a remote script into a shell is not allowed';
     }
   }
 
   return undefined;
 };
-
 
 /**
  * 按可执行文件名推断非交互式调用参数；无法识别时回退到 POSIX 风格 `-c`。

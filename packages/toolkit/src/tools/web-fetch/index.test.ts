@@ -49,8 +49,10 @@ describe('fetchWeb', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(fetchWeb('file:///tmp/page.html')).rejects.toThrow('只支持 http/https');
-    await expect(fetchWeb('http://127.0.0.1/private')).rejects.toThrow('禁止访问本机地址');
+    await expect(fetchWeb('file:///tmp/page.html')).rejects.toThrow('Only http/https');
+    await expect(fetchWeb('http://127.0.0.1/private')).rejects.toThrow(
+      'Access to localhost is not allowed'
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

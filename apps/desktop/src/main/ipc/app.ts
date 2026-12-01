@@ -2,6 +2,7 @@
  * 应用级 IPC：返回运行时基础信息。
  */
 
+import { mt } from '../i18n';
 import { app, ipcMain, shell } from 'electron';
 import { realpath, stat } from 'node:fs/promises';
 import { consumePendingSession } from '../services/notifications/notification-service';
@@ -26,7 +27,7 @@ export const registerAppIpc = (): void => {
       if (typeof rawUrl !== 'string' || !/^(https?:\/\/|mailto:)/i.test(rawUrl)) {
         return {
           ok: false,
-          error: { code: 'INVALID_URL', message: '只允许打开 HTTP/HTTPS 或 mailto 链接' }
+          error: { code: 'INVALID_URL', message: mt('ipc.onlyHttpLinks') }
         };
       }
       await shell.openExternal(rawUrl);
@@ -38,7 +39,7 @@ export const registerAppIpc = (): void => {
     IPC_CHANNELS.appOpenPath,
     async (_event, rawPath: unknown): Promise<Result<{ opened: boolean }>> => {
       if (typeof rawPath !== 'string' || !rawPath) {
-        return { ok: false, error: { code: 'INVALID_PATH', message: '路径不合法' } };
+        return { ok: false, error: { code: 'INVALID_PATH', message: mt('ipc.invalidPath') } };
       }
       const error = await shell.openPath(rawPath);
       return error
@@ -52,7 +53,7 @@ export const registerAppIpc = (): void => {
     async (_event, rawTarget: unknown): Promise<Result<{ opened: boolean }>> => {
       const parsed = openDataLocationSchema.safeParse(rawTarget);
       if (!parsed.success) {
-        return fail('INVALID_DATA_LOCATION', '不支持的数据目录');
+        return fail('INVALID_DATA_LOCATION', mt('ipc.invalidDataLocation'));
       }
       const paths = getAppDataPaths();
       const target: OpenDataLocation = parsed.data;
@@ -81,11 +82,12 @@ export const registerAppIpc = (): void => {
   ipcMain.handle(
     IPC_CHANNELS.appShowItemInFolder,
     async (_event, rawPath: unknown): Promise<Result<{ shown: boolean }>> => {
-      if (typeof rawPath !== 'string' || !rawPath) return fail('INVALID_PATH', '路径不合法');
+      if (typeof rawPath !== 'string' || !rawPath)
+        return fail('INVALID_PATH', mt('ipc.invalidPath'));
       const target = await realpath(rawPath).catch(() => undefined);
-      if (!target) return fail('PATH_NOT_FOUND', '路径不存在');
+      if (!target) return fail('PATH_NOT_FOUND', mt('ipc.pathNotFound'));
       const info = await stat(target).catch(() => undefined);
-      if (!info) return fail('PATH_NOT_FOUND', '路径不存在');
+      if (!info) return fail('PATH_NOT_FOUND', mt('ipc.pathNotFound'));
       shell.showItemInFolder(target);
       return ok({ shown: true });
     }

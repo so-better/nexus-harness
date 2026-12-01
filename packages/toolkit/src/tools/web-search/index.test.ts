@@ -71,7 +71,7 @@ describe('searchWeb', () => {
       )
     );
 
-    await expect(searchWeb('limited', 1)).rejects.toThrow('请在 12 秒后重试');
+    await expect(searchWeb('limited', 1)).rejects.toThrow('please retry after 12 seconds');
   });
 
   it('sends the optional API key and reports API errors', async () => {

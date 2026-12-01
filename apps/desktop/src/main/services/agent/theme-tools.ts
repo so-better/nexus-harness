@@ -34,10 +34,12 @@ const tool = (
 });
 
 export const themeToolDefinitions: AgentToolDefinition[] = [
-  tool('theme_get', '读取当前主题来源与生效主题。', {}, [], false),
+  // 工具说明（英文）：读取当前主题来源与生效主题
+  tool('theme_get', 'Read the current theme source and the effective theme.', {}, [], false),
+  // 工具说明（英文）：切换主题为 light、dark 或 system
   tool(
     'theme_update',
-    '切换主题为 light、dark 或 system；system 跟随操作系统。',
+    'Switch the theme to light, dark, or system; system follows the OS.',
     {
       source: { type: 'string', enum: ['light', 'dark', 'system'] }
     },
@@ -66,19 +68,22 @@ export const executeThemeTool = async (
   options: ThemeToolOptions = {}
 ): Promise<ToolExecutionResult> => {
   if (name === 'theme_get') {
+    // 错误信息（英文）：参数不合法
     if (!themeGetSchema.safeParse(input).success) {
-      return failure('THEME_INVALID_INPUT', '参数不合法');
+      return failure('THEME_INVALID_INPUT', 'Invalid parameters');
     }
     return success(getThemeInfo());
   }
 
+  // 错误信息（英文）：未知主题操作
   if (name !== 'theme_update') {
-    return failure('THEME_UNKNOWN_ACTION', `未知主题操作：${name}`);
+    return failure('THEME_UNKNOWN_ACTION', `Unknown theme action: ${name}`);
   }
 
   const parsed = themeUpdateSchema.safeParse(input);
+  // 错误信息（英文）：主题来源不合法
   if (!parsed.success) {
-    return failure('THEME_INVALID_INPUT', '主题来源不合法');
+    return failure('THEME_INVALID_INPUT', 'Invalid theme source');
   }
 
   try {
@@ -86,9 +91,10 @@ export const executeThemeTool = async (
     options.onChange?.(info);
     return success(info);
   } catch (error) {
+    // 错误信息（英文）：切换主题失败
     return failure(
       'THEME_UPDATE_FAILED',
-      error instanceof Error ? error.message : '切换主题失败'
+      error instanceof Error ? error.message : 'Failed to switch theme'
     );
   }
 };

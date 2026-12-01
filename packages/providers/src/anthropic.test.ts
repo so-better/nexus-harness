@@ -648,7 +648,11 @@ describe('AnthropicProvider', () => {
     }
 
     expect(events).toEqual([
-      { type: 'error', code: 'PROVIDER_TIMEOUT', message: '连接模型服务超时' }
+      {
+        type: 'error',
+        code: 'PROVIDER_TIMEOUT',
+        message: 'Timed out connecting to the model service'
+      }
     ]);
   });
 });

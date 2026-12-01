@@ -388,7 +388,7 @@ export const initDatabase = (): DatabaseSync => {
  * 获取已初始化的主库；未初始化时抛错，避免静默使用临时库。
  */
 export const getDatabase = (): DatabaseSync => {
-  if (!database) throw new Error('数据库尚未初始化');
+  if (!database) throw new Error('Database is not initialized');
   return database;
 };
 

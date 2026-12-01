@@ -12,14 +12,16 @@ const openUrlSchema = z.object({ url: z.string().min(1).max(4_096) }).strict();
 
 export const openUrlToolDefinition: AgentToolDefinition = {
   name: 'open_url',
+  // 工具说明（英文，注入模型 schema）：用系统默认浏览器打开 http(s) 网页
   description:
-    '用系统默认浏览器打开 http(s) 网页。用户要求“打开/查看网页”时优先使用；只有需要点击、登录、抓取或自动化页面时才使用浏览器 MCP。',
+    'Open an http(s) page in the system default browser. Prefer this when the user asks to "open/view a web page"; use the browser MCP only when clicking, logging in, scraping, or automating the page is required.',
   permission: 'network',
   requiresApproval: true,
   inputSchema: {
     type: 'object',
     properties: {
-      url: { type: 'string', description: '要打开的 http 或 https 网页地址' }
+      // 参数说明（英文）：要打开的网页地址
+      url: { type: 'string', description: 'The http or https page URL to open' }
     },
     required: ['url'],
     additionalProperties: false
@@ -57,7 +59,8 @@ export const executeOpenUrlTool = async (
   options: OpenUrlToolOptions = {}
 ): Promise<ToolExecutionResult> => {
   const url = normalizeUrl(input);
-  if (!url) return failure('OPEN_URL_INVALID_INPUT', '只允许打开有效的 HTTP/HTTPS 网页');
+  // 错误信息（英文）：只允许打开有效的 HTTP/HTTPS 网页
+  if (!url) return failure('OPEN_URL_INVALID_INPUT', 'Only valid HTTP/HTTPS URLs can be opened');
 
   try {
     let openExternal = options.openExternal;
@@ -68,9 +71,10 @@ export const executeOpenUrlTool = async (
     await openExternal(url);
     return { ok: true, output: JSON.stringify({ opened: true, url }) };
   } catch (error) {
+    // 错误信息（英文）：打开默认浏览器失败
     return failure(
       'OPEN_URL_FAILED',
-      error instanceof Error ? error.message : '打开默认浏览器失败'
+      error instanceof Error ? error.message : 'Failed to open the default browser'
     );
   }
 };

@@ -16,18 +16,20 @@ const inputSchema = z.object({
   limit: z.number().int().positive().max(MAX_SEARCH_RESULTS).optional()
 });
 
+// 工具说明与参数注入模型：按 glob 模式查找文件返回相对路径，结果过多用 offset 分页
 export const globToolDefinition: FileToolDefinition = {
   name: 'glob',
-  description: '按 glob 模式查找授权目录内文件，返回相对路径；结果过多时用 offset 继续。',
+  description:
+    'Find files matching a glob pattern inside the authorized roots and return relative paths; use offset to continue when there are too many results.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      pattern: { type: 'string', description: '例如 **/*.ts' },
-      path: { type: 'string', description: '搜索起点，默认为 root' },
-      offset: { type: 'number', description: '跳过前若干个结果，默认 0' },
-      limit: { type: 'number', description: '本次最多返回的结果数' }
+      pattern: { type: 'string', description: 'For example **/*.ts' },
+      path: { type: 'string', description: 'Search starting point, defaults to the root' },
+      offset: { type: 'number', description: 'Number of results to skip, default 0' },
+      limit: { type: 'number', description: 'Maximum number of results to return' }
     },
     required: ['pattern']
   }
@@ -73,14 +75,15 @@ export const runGlobTool = async (
     });
   }
   if (matched === 0) {
-    return { ok: true, output: '', error: { code: 'NO_MATCHES', message: '没有匹配的文件' } };
+    // 没有匹配的文件；还有更多文件的续读 offset
+    return { ok: true, output: '', error: { code: 'NO_MATCHES', message: 'No matching files' } };
   }
   const more = capped || matched > offset + matches.length;
   const output = matches.join('\n');
   return {
     ok: true,
     output: more
-      ? `${output}${output ? '\n' : ''}...[还有更多文件，可用 offset=${offset + matches.length} 继续]`
+      ? `${output}${output ? '\n' : ''}...[more files available, continue with offset=${offset + matches.length}]`
       : output
   };
 };

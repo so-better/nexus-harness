@@ -2,6 +2,7 @@
  * 自定义插件导入：校验插件目录并复制到 userData/plugins。
  */
 
+import { mt } from '../../i18n';
 import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { satisfies } from 'semver';
@@ -27,12 +28,12 @@ const ensureEntry = async (source: string, entry: string | undefined): Promise<v
   if (!entry) return;
   const root = await realpath(source);
   const target = await realpath(join(source, entry)).catch(() => undefined);
-  if (!target) throw new PluginImportError(`插件入口文件不存在：${entry}`);
+  if (!target) throw new PluginImportError(mt('ipc.pluginEntryMissing', { entry }));
   if (target !== root && !target.startsWith(`${root}/`)) {
-    throw new PluginImportError(`插件入口路径不合法：${entry}`);
+    throw new PluginImportError(mt('ipc.pluginEntryInvalid', { entry }));
   }
   if (!(await stat(target)).isFile()) {
-    throw new PluginImportError(`插件入口不是文件：${entry}`);
+    throw new PluginImportError(mt('ipc.pluginEntryNotFile', { entry }));
   }
 };
 
@@ -44,18 +45,18 @@ export const inspectPluginDirectory = async (
   hostVersion?: string
 ): Promise<PluginManifest> => {
   const info = await stat(sourceDir).catch(() => undefined);
-  if (!info?.isDirectory()) throw new PluginImportError('请选择一个有效的插件文件夹');
+  if (!info?.isDirectory()) throw new PluginImportError(mt('ipc.pluginFolderInvalid'));
 
   const rawText = await readFile(join(sourceDir, 'plugin.json'), 'utf8').catch(() => undefined);
   if (rawText === undefined) {
-    throw new PluginImportError('所选文件夹不是插件目录：缺少 plugin.json');
+    throw new PluginImportError(mt('ipc.pluginMissingManifest'));
   }
 
   let raw: unknown;
   try {
     raw = JSON.parse(rawText);
   } catch {
-    throw new PluginImportError('plugin.json 格式错误，请检查 JSON 语法');
+    throw new PluginImportError(mt('ipc.pluginManifestSyntax'));
   }
 
   const parsed = pluginManifestSchema.safeParse(raw);
@@ -63,14 +64,14 @@ export const inspectPluginDirectory = async (
     const fields = [
       ...new Set(parsed.error.issues.map((issue) => issue.path.join('.') || 'manifest'))
     ];
-    throw new PluginImportError(`plugin.json 缺少或错误的字段：${fields.join('、')}`);
+    throw new PluginImportError(mt('ipc.pluginManifestFields', { fields: fields.join(', ') }));
   }
   if (
     hostVersion &&
     !satisfies(hostVersion, parsed.data.engines.nexus, { includePrerelease: true })
   ) {
     throw new PluginImportError(
-      `插件要求 Nexus ${parsed.data.engines.nexus}，当前宿主版本 ${hostVersion}`
+      mt('ipc.pluginEngineMismatch', { engines: parsed.data.engines.nexus, host: hostVersion })
     );
   }
   await ensureEntry(sourceDir, parsed.data.main);
@@ -89,7 +90,7 @@ export const importPluginDirectory = async (
   const source = await realpath(options.sourceDir);
   const target = join(options.pluginsDir, manifest.id);
   if (source === target) {
-    throw new PluginImportError('该插件已经安装，请直接点击重新扫描');
+    throw new PluginImportError(mt('ipc.pluginAlreadyInstalled'));
   }
 
   const staging = await mkdtemp(join(options.pluginsDir, '.import-'));
@@ -101,6 +102,6 @@ export const importPluginDirectory = async (
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     if (error instanceof PluginImportError) throw error;
-    throw new PluginImportError('复制插件文件失败，请检查目录权限和磁盘空间');
+    throw new PluginImportError(mt('ipc.pluginCopyFailed'));
   }
 };

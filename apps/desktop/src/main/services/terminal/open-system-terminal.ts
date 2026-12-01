@@ -76,5 +76,5 @@ export const openSystemTerminal = async ({
     return;
   }
 
-  throw new Error('当前平台不支持打开系统终端');
+  throw new Error('Opening the system terminal is not supported on this platform');
 };

@@ -2,6 +2,7 @@
  * 设置 IPC：开机自启、缓存统计与清理。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, dialog, ipcMain, session } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -69,7 +70,10 @@ export const registerSettingsIpc = (): void => {
     try {
       return ok(await loadAutoLaunch());
     } catch (error) {
-      return fail('SETTINGS_READ_FAILED', error instanceof Error ? error.message : '读取设置失败');
+      return fail(
+        'SETTINGS_READ_FAILED',
+        error instanceof Error ? error.message : mt('ipc.settingsReadFailed')
+      );
     }
   });
 
@@ -77,7 +81,7 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetAutoLaunch,
     async (_event, rawEnabled: unknown): Promise<Result<boolean>> => {
       if (typeof rawEnabled !== 'boolean') {
-        return fail('SETTINGS_INVALID_INPUT', '开机自启参数不合法');
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsAutoLaunchInvalid'));
       }
 
       try {
@@ -87,7 +91,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsWriteFailed')
         );
       }
     }
@@ -99,7 +103,7 @@ export const registerSettingsIpc = (): void => {
     } catch (error) {
       return fail(
         'SETTINGS_READ_FAILED',
-        error instanceof Error ? error.message : '读取 Agent 设置失败'
+        error instanceof Error ? error.message : mt('ipc.settingsReadAgentFailed')
       );
     }
   });
@@ -108,13 +112,13 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetAgent,
     async (_event, rawInput: unknown): Promise<Result<AgentSettings>> => {
       const parsed = agentSettingsSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', 'Agent 设置不合法');
+      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsAgentInvalid'));
       try {
         return ok(await saveAgentSettings(parsed.data));
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存 Agent 设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveAgentFailed')
         );
       }
     }
@@ -128,7 +132,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_READ_FAILED',
-          error instanceof Error ? error.message : '读取快捷键设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsReadShortcutsFailed')
         );
       }
     }
@@ -138,7 +142,8 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetShortcuts,
     async (_event, rawInput: unknown): Promise<Result<ShortcutOverrides>> => {
       const parsed = shortcutOverridesSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '快捷键设置不合法');
+      if (!parsed.success)
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsShortcutsInvalid'));
       try {
         const saved = await saveShortcutOverrides(parsed.data);
         for (const window of BrowserWindow.getAllWindows()) {
@@ -148,7 +153,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存快捷键设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveShortcutsFailed')
         );
       }
     }
@@ -158,7 +163,10 @@ export const registerSettingsIpc = (): void => {
     try {
       return ok(await loadLanguage());
     } catch (error) {
-      return fail('SETTINGS_READ_FAILED', error instanceof Error ? error.message : '读取语言失败');
+      return fail(
+        'SETTINGS_READ_FAILED',
+        error instanceof Error ? error.message : mt('ipc.settingsReadLanguageFailed')
+      );
     }
   });
 
@@ -166,7 +174,7 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetLanguage,
     async (_event, rawLanguage: unknown): Promise<Result<AppLanguage>> => {
       const parsed = languageSchema.safeParse(rawLanguage);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '语言参数不合法');
+      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsLanguageInvalid'));
 
       try {
         await saveLanguage(parsed.data);
@@ -175,7 +183,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存语言失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveLanguageFailed')
         );
       }
     }
@@ -189,7 +197,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_READ_FAILED',
-          error instanceof Error ? error.message : '读取通知设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsReadNotificationFailed')
         );
       }
     }
@@ -199,7 +207,8 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetNotificationBadge,
     async (_event, rawStyle: unknown): Promise<Result<NotificationBadgeStyle>> => {
       const parsed = notificationBadgeStyleSchema.safeParse(rawStyle);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '通知角标参数不合法');
+      if (!parsed.success)
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsNotificationBadgeInvalid'));
       try {
         const saved = await saveNotificationBadge(parsed.data);
         setNotificationBadgeStyle(saved);
@@ -207,7 +216,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存通知设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveNotificationFailed')
         );
       }
     }
@@ -219,7 +228,7 @@ export const registerSettingsIpc = (): void => {
     } catch (error) {
       return fail(
         'SETTINGS_READ_FAILED',
-        error instanceof Error ? error.message : '读取图像模型配置失败'
+        error instanceof Error ? error.message : mt('ipc.settingsReadImageFailed')
       );
     }
   });
@@ -228,13 +237,13 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetImage,
     async (_event, rawValue: unknown): Promise<Result<ImageSettings>> => {
       const parsed = imageSettingsSchema.safeParse(rawValue);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '图像模型配置不合法');
+      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsImageInvalid'));
       try {
         return ok(await saveImageSettings(parsed.data));
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存图像模型配置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveImageFailed')
         );
       }
     }
@@ -248,7 +257,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_READ_FAILED',
-          error instanceof Error ? error.message : '读取搜索配置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsReadSearchFailed')
         );
       }
     }
@@ -258,13 +267,13 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetSearch,
     async (_event, rawValue: unknown): Promise<Result<SearchSettings>> => {
       const parsed = searchSettingsSchema.safeParse(rawValue);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', '搜索配置不合法');
+      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsSearchInvalid'));
       try {
         return ok(await saveSearchSettings(parsed.data));
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存搜索配置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveSearchFailed')
         );
       }
     }
@@ -278,7 +287,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_READ_FAILED',
-          error instanceof Error ? error.message : '读取皮肤设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsReadSkinFailed')
         );
       }
     }
@@ -288,14 +297,14 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetSkin,
     async (_event, rawSelection: unknown): Promise<Result<PluginSkinSelection | null>> => {
       if (rawSelection !== null && !pluginSkinSelectionSchema.safeParse(rawSelection).success) {
-        return fail('SETTINGS_INVALID_INPUT', '皮肤参数不合法');
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsSkinInvalid'));
       }
       try {
         return ok(await applySkinSelection(rawSelection as PluginSkinSelection | null));
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存皮肤设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveSkinFailed')
         );
       }
     }
@@ -309,7 +318,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'SETTINGS_READ_FAILED',
-          error instanceof Error ? error.message : '读取启动动画设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsReadStartupFailed')
         );
       }
     }
@@ -319,14 +328,14 @@ export const registerSettingsIpc = (): void => {
     IPC_CHANNELS.settingsSetStartup,
     async (_event, rawSelection: unknown): Promise<Result<PluginStartupSelection | null>> => {
       if (rawSelection !== null && !pluginStartupSelectionSchema.safeParse(rawSelection).success) {
-        return fail('SETTINGS_INVALID_INPUT', '启动动画参数不合法');
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsStartupInvalid'));
       }
       try {
         return ok(await applyStartupSelection(rawSelection as PluginStartupSelection | null));
       } catch (error) {
         return fail(
           'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存启动动画设置失败'
+          error instanceof Error ? error.message : mt('ipc.settingsSaveStartupFailed')
         );
       }
     }
@@ -335,19 +344,19 @@ export const registerSettingsIpc = (): void => {
   ipcMain.handle(
     IPC_CHANNELS.settingsExportBackup,
     async (event): Promise<Result<{ path: string } | null>> => {
-      if (hasActiveRuns()) return fail('BACKUP_BUSY', '有运行中的任务，暂不能导出数据');
+      if (hasActiveRuns()) return fail('BACKUP_BUSY', mt('ipc.backupBusyExport'));
       const window = BrowserWindow.fromWebContents(event.sender);
       const defaultPath = `nexus-backup-${new Date().toISOString().slice(0, 10)}.zip`;
       const selected = window
         ? await dialog.showSaveDialog(window, {
-            title: '导出 Nexus 数据备份',
+            title: mt('dialog.exportBackup'),
             defaultPath,
-            filters: [{ name: 'Nexus 备份', extensions: ['zip'] }]
+            filters: [{ name: mt('dialog.backupFilterName'), extensions: ['zip'] }]
           })
         : await dialog.showSaveDialog({
-            title: '导出 Nexus 数据备份',
+            title: mt('dialog.exportBackup'),
             defaultPath,
-            filters: [{ name: 'Nexus 备份', extensions: ['zip'] }]
+            filters: [{ name: mt('dialog.backupFilterName'), extensions: ['zip'] }]
           });
       if (selected.canceled || !selected.filePath) {
         return ok(null);
@@ -360,7 +369,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'BACKUP_EXPORT_FAILED',
-          error instanceof Error ? error.message : '导出数据失败'
+          error instanceof Error ? error.message : mt('ipc.backupExportFailed')
         );
       }
     }
@@ -374,7 +383,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'BACKUP_STATUS_FAILED',
-          error instanceof Error ? error.message : '读取备份状态失败'
+          error instanceof Error ? error.message : mt('ipc.backupStatusFailed')
         );
       }
     }
@@ -383,18 +392,18 @@ export const registerSettingsIpc = (): void => {
   ipcMain.handle(
     IPC_CHANNELS.settingsImportBackup,
     async (event): Promise<Result<{ path: string; restartRequired: true } | null>> => {
-      if (hasActiveRuns()) return fail('BACKUP_BUSY', '有运行中的任务，暂不能导入数据');
+      if (hasActiveRuns()) return fail('BACKUP_BUSY', mt('ipc.backupBusyImport'));
       const window = BrowserWindow.fromWebContents(event.sender);
       const selected = window
         ? await dialog.showOpenDialog(window, {
-            title: '选择 Nexus 数据备份',
+            title: mt('dialog.selectBackup'),
             properties: ['openFile'],
-            filters: [{ name: 'Nexus 备份', extensions: ['zip'] }]
+            filters: [{ name: mt('dialog.backupFilterName'), extensions: ['zip'] }]
           })
         : await dialog.showOpenDialog({
-            title: '选择 Nexus 数据备份',
+            title: mt('dialog.selectBackup'),
             properties: ['openFile'],
-            filters: [{ name: 'Nexus 备份', extensions: ['zip'] }]
+            filters: [{ name: mt('dialog.backupFilterName'), extensions: ['zip'] }]
           });
       if (selected.canceled || !selected.filePaths[0]) {
         return ok(null);
@@ -405,7 +414,7 @@ export const registerSettingsIpc = (): void => {
       } catch (error) {
         return fail(
           'BACKUP_IMPORT_FAILED',
-          error instanceof Error ? error.message : '导入数据失败'
+          error instanceof Error ? error.message : mt('ipc.backupImportFailed')
         );
       }
     }
@@ -422,7 +431,10 @@ export const registerSettingsIpc = (): void => {
         })
       );
     } catch (error) {
-      return fail('CACHE_INFO_FAILED', error instanceof Error ? error.message : '读取缓存失败');
+      return fail(
+        'CACHE_INFO_FAILED',
+        error instanceof Error ? error.message : mt('ipc.cacheInfoFailed')
+      );
     }
   });
 
@@ -431,10 +443,10 @@ export const registerSettingsIpc = (): void => {
     async (_event, rawTarget: unknown): Promise<Result<CacheInfo>> => {
       const parsed = cacheTargetSchema.safeParse(rawTarget);
       if (!parsed.success) {
-        return fail('CACHE_INVALID_TARGET', '缓存清理参数不合法', parsed.error.flatten());
+        return fail('CACHE_INVALID_TARGET', mt('ipc.cacheInvalidTarget'), parsed.error.flatten());
       }
       if (hasActiveRuns()) {
-        return fail('CACHE_BUSY', '有运行中的任务，暂不能清理缓存');
+        return fail('CACHE_BUSY', mt('ipc.cacheBusy'));
       }
 
       try {
@@ -473,7 +485,10 @@ export const registerSettingsIpc = (): void => {
         }
         return ok(cacheInfoSchema.parse(info));
       } catch (error) {
-        return fail('CACHE_CLEAR_FAILED', error instanceof Error ? error.message : '清理缓存失败');
+        return fail(
+          'CACHE_CLEAR_FAILED',
+          error instanceof Error ? error.message : mt('ipc.cacheClearFailed')
+        );
       }
     }
   );

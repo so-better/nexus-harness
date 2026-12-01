@@ -150,10 +150,11 @@ const parseSse = (text: string): unknown[] => {
 };
 
 const readLimited = async (response: Response, limit: number, label: string): Promise<Buffer> => {
+  // 响应体超过大小上限（label 为调用方传入的资源名）
   const declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > limit) throw new Error(`${label}超过大小上限`);
+  if (declared > limit) throw new Error(`${label} exceeds the size limit`);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.byteLength > limit) throw new Error(`${label}超过大小上限`);
+  if (bytes.byteLength > limit) throw new Error(`${label} exceeds the size limit`);
   return bytes;
 };
 
@@ -177,14 +178,18 @@ const request = async (url: string, init: RequestInit, label: string): Promise<R
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch (error) {
+    // 请求超时或失败
     const message =
-      error instanceof Error && error.name === 'TimeoutError' ? `${label}超时` : `${label}请求失败`;
+      error instanceof Error && error.name === 'TimeoutError'
+        ? `${label} timed out`
+        : `${label} request failed`;
     throw new Error(message, { cause: error });
   }
   if (!response.ok) {
+    // 非 2xx 响应，附带响应体片段
     const detail = await response.text().catch(() => '');
     throw new Error(
-      `${label}返回 HTTP ${response.status}${detail ? `：${detail.slice(0, 500)}` : ''}`
+      `${label} returned HTTP ${response.status}${detail ? `: ${detail.slice(0, 500)}` : ''}`
     );
   }
   return response;
@@ -205,7 +210,8 @@ const loadImage = async (
   if (mode === 'base64') {
     const match = /^data:([^;,]+);base64,(.*)$/s.exec(value);
     const buffer = Buffer.from(match?.[2] ?? value.replace(/^data:[^;]+;base64,/, ''), 'base64');
-    if (buffer.byteLength > MAX_IMAGE_BYTES) throw new Error('图像超过大小上限');
+    // 解码后的图像超过大小上限
+    if (buffer.byteLength > MAX_IMAGE_BYTES) throw new Error('Image exceeds the size limit');
     return { mime: match?.[1] ?? 'image/png', buffer };
   }
   if (mode !== 'url' && mode !== 'binary' && isBase64Like(value)) {
@@ -216,8 +222,9 @@ const loadImage = async (
   if (target.startsWith('data:')) return loadImage(target, 'base64', baseUrl);
   if (target.startsWith('//')) target = `https:${target}`;
   if (!/^https?:\/\//i.test(target)) target = new URL(target, baseUrl).toString();
-  const response = await request(target, { method: 'GET' }, '下载图像');
-  const buffer = await readLimited(response, MAX_IMAGE_BYTES, '图像');
+  // label 参与错误文案：下载图像 / 图像
+  const response = await request(target, { method: 'GET' }, 'image download');
+  const buffer = await readLimited(response, MAX_IMAGE_BYTES, 'image');
   return {
     mime: response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/png',
     buffer
@@ -251,7 +258,8 @@ const pollTask = async (
   apiKey: string | undefined
 ): Promise<GeneratedImage> => {
   const poll = template.poll;
-  if (!poll) throw new Error('异步生图配置缺少 poll');
+  // 异步生图配置缺少 poll 段
+  if (!poll) throw new Error('Async image generation config is missing poll');
   const success = new Set(
     (poll.success ?? ['succeeded', 'success', 'completed']).map((value) => value.toLowerCase())
   );
@@ -270,28 +278,31 @@ const pollTask = async (
 
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(interval, deadline - Date.now())));
+    // label 参与错误文案：查询生图任务
     const response = await request(
       url,
       { method: (poll.method ?? 'GET').toUpperCase(), headers },
-      '查询生图任务'
+      'image generation task query'
     );
     const payload: unknown = await response.json();
     const status = firstPathValue(
       payload,
       poll.status_paths?.length ? poll.status_paths : [poll.status_path]
     ).toLowerCase();
-    if (failed.has(status)) throw new Error(`生图任务失败：${status}`);
+    // 生图任务失败 / 已完成但未取到图片
+    if (failed.has(status)) throw new Error(`Image generation task failed: ${status}`);
     if (!success.has(status)) continue;
     const value = firstPathValue(
       payload,
       poll.result_paths?.length ? poll.result_paths : [poll.result_path]
     );
-    if (!value) throw new Error('生图任务已完成但未取到图片');
+    if (!value) throw new Error('Image generation task completed but no image was found');
     const encoding =
       template.result?.encoding === 'binary' ? 'auto' : (template.result?.encoding ?? 'auto');
     return loadImage(value, encoding, template.url);
   }
-  throw new Error('生图任务超时');
+  // 生图任务轮询超时
+  throw new Error('Image generation task timed out');
 };
 
 /**
@@ -329,7 +340,8 @@ export const generateImages = async (
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) })
       },
-      '生图服务'
+      // label 参与错误文案：生图服务
+      'image generation service'
     );
 
     if (template.poll) {
@@ -338,21 +350,27 @@ export const generateImages = async (
         payload,
         template.poll.id_paths?.length ? template.poll.id_paths : [template.poll.id_path]
       );
-      if (!taskId) throw new Error('未能从生图提交结果中解析出任务 ID');
+      // 未能从生图提交结果中解析出任务 ID
+      if (!taskId)
+        throw new Error('Failed to parse task ID from image generation submission response');
       images.push(await pollTask(template, taskId, requestInput.apiKey));
       continue;
     }
 
     const encoding = template.result?.encoding ?? 'auto';
     if (encoding === 'binary') {
+      // label 参与错误文案：图像
       images.push({
         mime: response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/png',
-        buffer: await readLimited(response, MAX_IMAGE_BYTES, '图像')
+        buffer: await readLimited(response, MAX_IMAGE_BYTES, 'image')
       });
       continue;
     }
 
-    const text = (await readLimited(response, MAX_TEXT_BYTES, '生图响应')).toString('utf8');
+    // label 参与错误文案：生图响应
+    const text = (
+      await readLimited(response, MAX_TEXT_BYTES, 'image generation response')
+    ).toString('utf8');
     const format =
       template.result?.format ??
       (/event-stream/.test(response.headers.get('content-type') ?? '') ? 'sse' : 'json');
@@ -366,7 +384,11 @@ export const generateImages = async (
       }
     }
     const value = resultValue(payloads, template, text);
-    if (!value) throw new Error(`未能从生图响应中解析出图片：${text.slice(0, 500)}`);
+    // 未能从生图响应中解析出图片，附响应片段
+    if (!value)
+      throw new Error(
+        `Failed to parse image from image generation response: ${text.slice(0, 500)}`
+      );
     images.push(await loadImage(value, encoding, template.url));
   }
   return images;

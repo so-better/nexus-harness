@@ -3,6 +3,7 @@
  * JSON 元数据导出（供 AI 分析或结构化沉淀）。
  */
 
+import { mt } from '../../i18n';
 import type { NexusEvent } from '@shared/events';
 import type { SessionSummary } from '@shared/ipc/contracts';
 import {
@@ -29,7 +30,9 @@ const redact = (value: string): string =>
     .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s"'`,]+/gi, '$1[REDACTED]');
 
 const truncate = (value: string): string =>
-  value.length > MAX_BLOCK_CHARS ? `${value.slice(0, MAX_BLOCK_CHARS)}\n…[已截断]` : value;
+  value.length > MAX_BLOCK_CHARS
+    ? `${value.slice(0, MAX_BLOCK_CHARS)}\n${mt('export.truncated')}`
+    : value;
 
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -56,7 +59,7 @@ const collectUsageTotals = (
 
 const collectUsage = (events: readonly NexusEvent[]): string => {
   const { inputTokens, outputTokens, cost } = collectUsageTotals(events);
-  return `输入 token：${inputTokens}\n输出 token：${outputTokens}\n费用：$${cost.toFixed(4)}`;
+  return mt('export.usage', { input: inputTokens, output: outputTokens, cost: cost.toFixed(4) });
 };
 
 const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
@@ -93,14 +96,14 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
           .join('\n');
         blocks.push({
           role: payload.role,
-          label: payload.role === 'user' ? '用户' : 'Agent',
+          label: payload.role === 'user' ? mt('export.roleUser') : 'Agent',
           text: redact(truncate(text)),
           ts: event.ts
         });
         if (payload.role === 'assistant' && payload.reasoning?.trim()) {
           blocks.push({
             role: 'assistant',
-            label: '思考过程',
+            label: mt('export.reasoning'),
             text: redact(truncate(payload.reasoning)),
             ts: event.ts
           });
@@ -113,7 +116,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       if (typeof payload.name !== 'string') continue;
       blocks.push({
         role: 'tool',
-        label: `工具：${payload.name}`,
+        label: mt('export.tool', { name: payload.name }),
         text: redact(truncate(JSON.stringify(payload.input ?? {}, null, 2))),
         ts: event.ts
       });
@@ -124,7 +127,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       if (typeof payload.output !== 'string') continue;
       blocks.push({
         role: 'tool',
-        label: '工具结果',
+        label: mt('export.toolResult'),
         text: redact(truncate(payload.output)),
         ts: event.ts
       });
@@ -134,7 +137,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       const payload = event.payload as { error?: { code?: string; message?: string } };
       blocks.push({
         role: 'system',
-        label: '工具失败',
+        label: mt('export.toolFailed'),
         text: redact(
           truncate(`${payload.error?.code ?? 'TOOL_FAILED'}: ${payload.error?.message ?? ''}`)
         ),
@@ -146,7 +149,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       const payload = event.payload as { label?: string; path?: string; checkpointId?: string };
       blocks.push({
         role: 'system',
-        label: '检查点',
+        label: mt('export.checkpoint'),
         text: redact(
           [payload.label ?? payload.checkpointId ?? 'checkpoint', payload.path]
             .filter(Boolean)
@@ -160,7 +163,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       const payload = event.payload as { checkpointId?: string };
       blocks.push({
         role: 'system',
-        label: '检查点恢复',
+        label: mt('export.checkpointRestored'),
         text: redact(payload.checkpointId ?? 'checkpoint'),
         ts: event.ts
       });
@@ -170,7 +173,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       const payload = event.payload as { scope?: string };
       blocks.push({
         role: 'system',
-        label: '审批请求',
+        label: mt('export.approvalRequest'),
         text: redact(payload.scope ?? ''),
         ts: event.ts
       });
@@ -180,7 +183,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       const payload = event.payload as { decision?: string; reason?: string };
       blocks.push({
         role: 'system',
-        label: '审批结果',
+        label: mt('export.approvalResolved'),
         text: redact(
           truncate(
             `${payload.decision ?? 'rejected'}${payload.reason ? ` · ${payload.reason}` : ''}`
@@ -200,7 +203,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
       if (typeof payload.name !== 'string') continue;
       blocks.push({
         role: 'system',
-        label: '文件',
+        label: mt('export.file'),
         text: redact(
           `${payload.name}${payload.mime ? ` · ${payload.mime}` : ''}${payload.bytes ? ` · ${payload.bytes} bytes` : ''}${payload.source ? ` · ${payload.source}` : ''}`
         ),
@@ -213,7 +216,7 @@ const collectBlocks = (events: readonly NexusEvent[]): ExportBlock[] => {
 };
 
 const metadata = (session: SessionSummary, events: readonly NexusEvent[]): string =>
-  `创建时间：${new Date(session.createdAt).toLocaleString()}\n更新时间：${new Date(session.updatedAt).toLocaleString()}\n模式：${session.mode === 'plan' ? 'Plan' : 'Build'}\n\n用量：\n${collectUsage(events)}`;
+  `${mt('export.metaCreated', { time: new Date(session.createdAt).toLocaleString() })}\n${mt('export.metaUpdated', { time: new Date(session.updatedAt).toLocaleString() })}\n${mt('export.metaMode', { mode: session.mode === 'plan' ? 'Plan' : 'Build' })}\n\n${mt('export.usageHeader')}\n${collectUsage(events)}`;
 
 /**
  * 生成 Markdown 导出内容。
@@ -228,7 +231,7 @@ export const buildSessionMarkdown = (
       (block) => `## ${block.label}\n\n_${new Date(block.ts).toLocaleString()}_\n\n${block.text}`
     )
     .join('\n\n---\n\n');
-  return `# ${redact(session.title)}\n\n${metadata(session, events)}\n\n${body || '_没有可导出的消息_'}\n`;
+  return `# ${redact(session.title)}\n\n${metadata(session, events)}\n\n${body || `_${mt('export.noMessages')}_`}\n`;
 };
 
 /**
@@ -254,7 +257,7 @@ body{margin:40px auto;max-width:900px;padding:0 24px;color:#1f2937;font:14px/1.7
 h1{font-size:24px}.meta{color:#6b7280;white-space:pre-line;margin-bottom:28px}.block{margin:18px 0;border:1px solid #e5e7eb;border-radius:8px;padding:12px;break-inside:avoid}
 .block header{display:flex;justify-content:space-between;color:#6b7280;font-size:12px}.block--user{border-color:#bfdbfe;background:#eff6ff}.block--tool{background:#f8fafc}.block--system{border-color:#fecaca;background:#fff7f7}
 pre{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,monospace}
-</style></head><body><h1>${escapeHtml(session.title)}</h1><div class="meta">${escapeHtml(metadata(session, events))}</div>${body || '<p>没有可导出的消息</p>'}</body></html>`;
+</style></head><body><h1>${escapeHtml(session.title)}</h1><div class="meta">${escapeHtml(metadata(session, events))}</div>${body || `<p>${mt('export.noMessages')}</p>`}</body></html>`;
 };
 
 /**

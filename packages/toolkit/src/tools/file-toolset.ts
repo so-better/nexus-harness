@@ -45,14 +45,16 @@ export const createFileToolset = async (
   rootPaths: readonly string[],
   options: { shell?: string | null } = {}
 ): Promise<FileToolset> => {
-  if (rootPaths.length === 0) throw new Error('至少需要一个授权 root');
+  // 至少需要一个授权 root
+  if (rootPaths.length === 0) throw new Error('At least one authorized root is required');
   const settled = await Promise.allSettled(rootPaths.map((root) => realpath(root)));
   const roots = settled
     .filter((item): item is PromiseFulfilledResult<string> => item.status === 'fulfilled')
     .map((item) => item.value)
     .filter((root) => !isSensitivePath(root));
   const primaryRoot = roots[0];
-  if (!primaryRoot) throw new Error('没有可用的授权 root');
+  // 没有可用的授权 root
+  if (!primaryRoot) throw new Error('No usable authorized root');
 
   const context: FileToolContext = {
     roots,
@@ -64,10 +66,11 @@ export const createFileToolset = async (
   const execute = async (name: string, input: unknown): Promise<FileToolResult> => {
     const tool = tools[name as keyof typeof tools];
     if (!tool) {
+      // 未知工具
       return {
         ok: false,
         output: '',
-        error: { code: 'TOOL_NOT_FOUND', message: `未知工具：${name}` }
+        error: { code: 'TOOL_NOT_FOUND', message: `Unknown tool: ${name}` }
       };
     }
     try {

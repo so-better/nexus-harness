@@ -413,7 +413,11 @@ describe('OpenAICompatibleProvider', () => {
     }
 
     expect(events).toEqual([
-      { type: 'error', code: 'PROVIDER_TIMEOUT', message: '连接模型服务超时' }
+      {
+        type: 'error',
+        code: 'PROVIDER_TIMEOUT',
+        message: 'Timed out connecting to the model service'
+      }
     ]);
   });
 
@@ -447,7 +451,7 @@ describe('OpenAICompatibleProvider', () => {
     expect(events).toContainEqual({
       type: 'error',
       code: 'PROVIDER_TIMEOUT',
-      message: '模型服务响应超时'
+      message: 'Timed out waiting for the model response'
     });
   });
 

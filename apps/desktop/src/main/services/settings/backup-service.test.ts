@@ -142,6 +142,8 @@ describe('backup service', () => {
     archive.addFile('nexus.db', Buffer.from('db'));
     await archive.writeZipPromise(source);
 
-    await expect(stageBackup(source, paths)).rejects.toThrow('不能导入应用数据目录内部的备份');
+    await expect(stageBackup(source, paths)).rejects.toThrow(
+      'Cannot import a backup located inside the app data directory'
+    );
   });
 });

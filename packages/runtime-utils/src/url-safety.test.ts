@@ -25,11 +25,13 @@ describe('assertPublicUrl', () => {
   it('rejects private network addresses', async () => {
     lookupMock.mockResolvedValue([{ address: '192.168.1.10' }] as never);
     await expect(assertPublicUrl('https://internal.example.com')).rejects.toThrow(
-      '禁止访问私网地址'
+      'Access to private network addresses is not allowed'
     );
   });
 
   it('rejects non-http protocols', async () => {
-    await expect(assertPublicUrl('file:///etc/passwd')).rejects.toThrow('只支持 http/https URL');
+    await expect(assertPublicUrl('file:///etc/passwd')).rejects.toThrow(
+      'Only http/https URLs are supported'
+    );
   });
 });

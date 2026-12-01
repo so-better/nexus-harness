@@ -24,8 +24,7 @@ const INSTALL_MARKER = '.nexus-python.json';
 const DETECT_TTL_MS = 5_000;
 
 /** 按 5% 粒度取整进度比例，减少无意义的事件抖动。 */
-const roundRatio = (value: number): number =>
-  Math.min(1, Math.max(0, Math.round(value * 20) / 20));
+const roundRatio = (value: number): number => Math.min(1, Math.max(0, Math.round(value * 20) / 20));
 
 export interface PythonRuntime {
   /** 解释器可执行文件 */
@@ -94,9 +93,7 @@ export const selectPythonAsset = (
 
 /** userData 下解释器相对 runtime 目录的路径（python-build-standalone 解压后自带 python/ 顶层目录）。 */
 const interpreterRelative = (platform: NodeJS.Platform): string[] =>
-  platform === 'win32'
-    ? ['python', 'python.exe']
-    : ['python', 'bin', 'python3'];
+  platform === 'win32' ? ['python', 'python.exe'] : ['python', 'bin', 'python3'];
 
 const runtimeDirectory = (root: string): string => join(root, 'python', RUNTIME_DIR);
 
@@ -203,7 +200,8 @@ const fetchReleases = async (signal?: AbortSignal): Promise<Release[]> => {
       'User-Agent': 'Nexus-Harness'
     }
   });
-  if (!response.ok) throw new Error(`获取 Python 发行列表失败：HTTP ${response.status}`);
+  if (!response.ok)
+    throw new Error(`Failed to fetch the Python release list: HTTP ${response.status}`);
   const data: unknown = await response.json();
   if (!Array.isArray(data)) return [];
   return data
@@ -216,7 +214,10 @@ const fetchReleases = async (signal?: AbortSignal): Promise<Release[]> => {
               (entry): entry is { name: string; browser_download_url: string } =>
                 typeof entry.name === 'string' && typeof entry.browser_download_url === 'string'
             )
-            .map((entry) => ({ name: entry.name, browser_download_url: entry.browser_download_url }))
+            .map((entry) => ({
+              name: entry.name,
+              browser_download_url: entry.browser_download_url
+            }))
         : [];
       return { tag_name: typeof record.tag_name === 'string' ? record.tag_name : '', assets };
     })
@@ -227,7 +228,9 @@ const fetchReleases = async (signal?: AbortSignal): Promise<Release[]> => {
  * 计算文件 SHA256 十六进制摘要。
  */
 const hashFile = async (file: string): Promise<string> =>
-  createHash('sha256').update(await readFile(file)).digest('hex');
+  createHash('sha256')
+    .update(await readFile(file))
+    .digest('hex');
 
 /**
  * 校验下载文件 SHA256；checksum 文件内容形如 `<hex>  <filename>`。
@@ -235,9 +238,9 @@ const hashFile = async (file: string): Promise<string> =>
 const verifyChecksum = async (file: string, checksumPath: string): Promise<void> => {
   const raw = await readFile(checksumPath, 'utf8');
   const expected = raw.trim().split(/\s+/)[0]?.toLowerCase();
-  if (!expected) throw new Error('校验和文件内容无效');
+  if (!expected) throw new Error('Checksum file content is invalid');
   if ((await hashFile(file)) !== expected) {
-    throw new Error('下载文件校验失败：SHA256 不匹配');
+    throw new Error('Download verification failed: SHA256 mismatch');
   }
 };
 
@@ -262,7 +265,7 @@ const extractArchive = async (archive: string, destination: string): Promise<voi
     });
   } catch (error) {
     throw new Error(
-      `解压失败，请确认系统 tar 可用：${error instanceof Error ? error.message : String(error)}`,
+      `Extraction failed; make sure the system tar is available: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error }
     );
   }
@@ -293,10 +296,14 @@ export const installPython = async (
 ): Promise<PythonRuntime> => {
   const report = options.onProgress ?? ((): void => undefined);
   report({ phase: 'fetch' });
-  const asset = selectPythonAsset(await fetchReleases(options.signal), process.platform, process.arch);
-  if (!asset) throw new Error('未找到匹配当前平台的 Python 发行资产');
+  const asset = selectPythonAsset(
+    await fetchReleases(options.signal),
+    process.platform,
+    process.arch
+  );
+  if (!asset) throw new Error('No Python release asset matches the current platform');
   if (!asset.sha256Url && !asset.sha256SumsUrl) {
-    throw new Error('发行资产缺少 SHA256 校验和，已拒绝安装');
+    throw new Error('Release asset is missing its SHA256 checksum; installation refused');
   }
 
   const staging = await mkdtemp(join(tmpdir(), 'nexus-python-'));
@@ -328,9 +335,9 @@ export const installPython = async (
         ...(options.signal ? { signal: options.signal } : {})
       });
       const expected = checksumFromSums(await readFile(checksum, 'utf8'), asset.name);
-      if (!expected) throw new Error('SHA256SUMS 中缺少目标文件校验和');
+      if (!expected) throw new Error('SHA256SUMS is missing the target file checksum');
       if ((await hashFile(archive)) !== expected) {
-        throw new Error('下载文件校验失败：SHA256 不匹配');
+        throw new Error('Download verification failed: SHA256 mismatch');
       }
     }
 
@@ -341,7 +348,7 @@ export const installPython = async (
 
     const file = userDataInterpreter(root);
     if (!existsSync(file) || !(await probePython(file, []))) {
-      throw new Error('安装后解释器不可用');
+      throw new Error('The interpreter is unavailable after installation');
     }
     await writeFile(
       join(target, INSTALL_MARKER),

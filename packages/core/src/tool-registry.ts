@@ -20,7 +20,7 @@ export interface ToolDefinition {
  */
 export class DuplicateToolError extends Error {
   constructor(name: string) {
-    super(`工具已注册：${name}`);
+    super(`Tool already registered: ${name}`);
     this.name = 'DuplicateToolError';
   }
 }

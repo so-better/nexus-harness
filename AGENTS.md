@@ -529,7 +529,7 @@ interface ProviderCapabilities {
 
 上下文是核心成本，也是产品竞争力的一部分。所有上下文组装都必须以“完成当前任务所需的最少信息”为目标，不能因为实现简单就注入全量内容。
 
-系统提示由宿主统一组装：身份与安全约束、工具使用规则、工作区规则与当前任务；提供商适配层只做格式转换，不允许各提供商各自实现一套。
+系统提示由宿主统一组装：身份与安全约束、工具使用规则、工作区规则与当前任务；提供商适配层只做格式转换，不允许各提供商各自实现一套。**语言策略**：给模型的一切硬编码文本一律用**英文**——包括系统提示、环境块、纠正/收尾指令、子代理提示、工具 `description` 与参数 `description`、工具结果与错误消息、持久化进会话的失败消息；理由是模型多语言、语言对模型无差别，单一语言便于维护、对弱模型更稳、避免语言泄漏。这些英文文案旁应保留**中文注释**便于维护。用户与助手的对话内容保持原样、不做处理；面向用户的界面文案（chrome、提示条、会话流里由渲染层展示的消息）走 **i18n**，按 UI 语言展示。
 
 模型配置由结构化字段（`contextWindow`、`maxOutputTokens`、`reasoningPassback`、`reasoningField`、`reasoningAllowUnsigned`、`cacheTtl`、可选 `role`）与一个额外请求参数 JSON 组成。`contextWindow` 用于上下文预算与压缩；`maxOutputTokens` 作为 `max_tokens` 下发并用于输出预算；`reasoningPassback` 是模型级开关，控制携带 tools 时是否回传历史思考内容（默认关闭）；`reasoningField` 指定 OpenAI 兼容端点回传时的消息字段名（默认 `reasoning_content`）；Anthropic 兼容端点固定使用 `thinking` content block，并原样回传带 `signature` 的 thinking block（签名来自流式 `signature_delta`，随 `message.completed` 持久化并在会话历史中恢复）；`reasoningAllowUnsigned` 控制 Anthropic 无签名时是否也回传（best-effort，默认关闭）；`cacheTtl`（`5m`/`1h`，默认 `5m`）仅用于 Anthropic，`1h` 时给 system、最后一个工具块与最后一条 user 消息的 `cache_control` 加 `ttl: '1h'`，延长稳定前缀缓存。额外参数 JSON **原样并入请求体**透传给模型，宿主不解析或改写 `thinking` / `reasoning_effort` 等具体字段。新建模型默认 `contextWindow = 1M`、`maxOutputTokens = 128K`，不区分厂商，由用户按实际网关调整。透传参数不得覆盖 `model`、`messages`、`stream`、`tools`、`max_tokens` 等协议保留字段，也不得写入密钥。
 
@@ -606,7 +606,7 @@ interface ProviderCapabilities {
 - **反幻觉**：不得编造数据、事实、引用、链接、文件名、命令或 API；信息只能来自用户、工具返回或可靠常识，不确定时明确说明。
 - **工具诚实**：没有实际调用工具时不得声称已调用或已执行；工具失败时如实说明，不编造结果。
 - **产物与预览**：明确要求保存/下载的文件与长代码通过文件工具生成；只要求预览/渲染 HTML 时直接输出 ```iframe 完整 HTML```，不调用文件工具。iframe 使用 sandbox，不授予宿主同源权限；文件卡片仍只提供另存为，不内联预览。插件开发完成后默认不输出 iframe 预览，交用户重启在 设置 → 外观 中确认真实效果，仅用户明确要求时才做最小等效预览。reasoning 只写计划与验证，禁止在思考中起草完整代码块或整份文件。
-- **reasoning 预算**：默认 16,000 字符；仅在本步尚未产生正文和工具调用时触发，宿主中断、标记当前消息 superseded、注入纠正提示并重试（最多两次）；仍超限则以 `AGENT_REASONING_LIMIT` 结束该 Run（标记为 `interrupted` 而非 `failed`），并在输入区提供「继续」入口（与步数上限一致），用户可点击续跑或直接说明要生成的文件。错误消息只展示友好文案，不向用户暴露内部错误码。
+- **reasoning 预算**：默认 200,000 字符，仅作兜底、正常远不会触发（真正的兜底是每步 `maxOutputTokens` 与步数上限）；仅在本步尚未产生正文和工具调用时触发，宿主中断、标记当前消息 superseded、注入纠正提示并重试（最多两次）；仍超限则以 `AGENT_REASONING_LIMIT` 结束该 Run（标记为 `interrupted` 而非 `failed`），并在输入区提供「继续」入口（与步数上限一致），用户可点击续跑或直接说明要生成的文件。错误消息只展示友好文案，不向用户暴露内部错误码。
 - **链接真实性**：只使用用户提供或工具返回的链接，不自行构造或猜测 URL。
 - **文件生成自检**：生成或修改文件前核对需求，内容必须基于用户资料或已读取的原文；数据不全时先说明缺口，不用占位符凑数。
 - **命令自检**：执行前确认平台、路径与参数；失败时依据真实错误调整，不假装成功。

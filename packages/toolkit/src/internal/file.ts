@@ -50,8 +50,9 @@ export class FileToolError extends Error {
 export const validateInput = <T>(schema: z.ZodType<T>, input: unknown): T => {
   const result = schema.safeParse(input);
   if (!result.success) {
+    // 工具参数不合法
     const message = result.error.issues.map((issue) => issue.message).join('; ');
-    throw new FileToolError('INVALID_INPUT', message || '工具参数不合法');
+    throw new FileToolError('INVALID_INPUT', message || 'Invalid tool arguments');
   }
   return result.data;
 };
@@ -72,11 +73,12 @@ export const resolveWithinRoots = async (
     const parent = await realpath(dirname(absolute));
     return join(parent, basename(absolute));
   });
+  // 路径越界与敏感路径提示
   if (!isInsideRoots(roots, resolved)) {
-    throw new FileToolError('PATH_OUTSIDE_ROOT', `路径不在授权范围内：${target}`);
+    throw new FileToolError('PATH_OUTSIDE_ROOT', `Path is outside the authorized roots: ${target}`);
   }
   if (isSensitivePath(resolved)) {
-    throw new FileToolError('PATH_SENSITIVE', `敏感路径不可访问：${target}`);
+    throw new FileToolError('PATH_SENSITIVE', `Sensitive path is not accessible: ${target}`);
   }
   return resolved;
 };
@@ -97,7 +99,10 @@ export const resolveForWrite = async (
     try {
       const real = await realpath(current);
       if (!isInsideRoots(roots, real)) {
-        throw new FileToolError('PATH_OUTSIDE_ROOT', `路径不在授权范围内：${target}`);
+        throw new FileToolError(
+          'PATH_OUTSIDE_ROOT',
+          `Path is outside the authorized roots: ${target}`
+        );
       }
       if (createDirs) {
         await mkdir(parentDir, { recursive: true });
@@ -105,7 +110,7 @@ export const resolveForWrite = async (
         // 父目录层级不存在且不允许创建：给出可操作提示，避免上游只看到裸 ENOENT
         throw new FileToolError(
           'FILE_NOT_FOUND',
-          `目标目录不存在：${parentDir}；如需自动创建父目录，请设置 createDirs 为 true。`
+          `Target directory does not exist: ${parentDir}; set createDirs to true to create parent directories automatically.`
         );
       }
       return resolveWithinRoots(roots, primaryRoot, absolute);

@@ -85,7 +85,7 @@ const isPositiveFinite = (value: number): boolean => Number.isFinite(value) && v
  */
 export const createContextBudget = (options: ContextBudgetOptions): ContextBudget => {
   if (!isPositiveFinite(options.contextWindow)) {
-    throw new Error('contextWindow 必须为正数');
+    throw new Error('contextWindow must be a positive number');
   }
 
   const contextWindow = Math.floor(options.contextWindow);

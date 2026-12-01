@@ -49,7 +49,7 @@ describe('downloadToFile', () => {
 
     await expect(
       downloadToFile('https://example.com/file', join(directory, 'big.bin'), { maxBytes: 1024 })
-    ).rejects.toThrow(/大小上限/);
+    ).rejects.toThrow(/size limit/);
   });
 
   it('follows a redirect and revalidates the target', async () => {
@@ -57,7 +57,10 @@ describe('downloadToFile', () => {
     globalThis.fetch = vi.fn(async (url: string | URL) => {
       calls.push(String(url));
       if (String(url) === 'https://example.com/start') {
-        return new Response(null, { status: 302, headers: { location: 'https://cdn.example.com/x' } });
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://cdn.example.com/x' }
+        });
       }
       return new Response('data', { status: 200 });
     }) as unknown as typeof fetch;

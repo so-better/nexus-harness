@@ -95,7 +95,7 @@ describe('MemoryService', () => {
         content: 'api_key = sk-abcdefghijklmnopqrstuvwxyz123456',
         kind: 'fact'
       })
-    ).toThrow('疑似密钥或密码');
+    ).toThrow('secret or password');
   });
 
   it('rebuilds missing FTS database and keeps search working', () => {

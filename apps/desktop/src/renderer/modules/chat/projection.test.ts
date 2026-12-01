@@ -418,7 +418,7 @@ describe('projectEvents', () => {
     expect(projection.messages[0]).toMatchObject({ id: 'user-2', content: '新问题' });
   });
 
-  it('inserts a single notice when reasoning is retried after exceeding budget', () => {
+  it('inserts a notice for each reasoning-limit retry', () => {
     const projection = projectEvents([
       event({
         sessionId: 'session-1',
@@ -450,10 +450,11 @@ describe('projectEvents', () => {
       })
     ]);
 
-    const notices = projection.messages.filter(
-      (message) => message.role === 'system' && message.content.includes('超出预算')
-    );
-    expect(notices).toHaveLength(1);
+    const notices = projection.messages.filter((message) => message.reasoningRetryNotice);
+    expect(notices.map((message) => message.content)).toEqual([
+      '本次思考超出预算，已暂停展开并重试。',
+      '思考再次超出预算，已继续重试。'
+    ]);
   });
 
   it('inserts one retry notice per run that retries', () => {
@@ -537,9 +538,7 @@ describe('projectEvents', () => {
       })
     ]);
 
-    const notices = projection.messages.filter(
-      (message) => message.role === 'system' && message.content.includes('超出预算')
-    );
+    const notices = projection.messages.filter((message) => message.reasoningRetryNotice);
     expect(notices).toHaveLength(2);
   });
 
@@ -638,9 +637,7 @@ describe('projectEvents', () => {
       })
     ]);
 
-    const notices = projection.messages.filter(
-      (message) => message.role === 'system' && message.content.includes('超出预算')
-    );
+    const notices = projection.messages.filter((message) => message.reasoningRetryNotice);
     expect(notices).toHaveLength(0);
   });
 
@@ -662,9 +659,7 @@ describe('projectEvents', () => {
       })
     ]);
 
-    const notices = projection.messages.filter(
-      (message) => message.role === 'system' && message.content.includes('超出预算')
-    );
+    const notices = projection.messages.filter((message) => message.reasoningRetryNotice);
     expect(notices).toHaveLength(1);
   });
 
@@ -865,7 +860,7 @@ describe('projectEvents', () => {
         payload: {
           messageId: 'error-1',
           role: 'assistant',
-          content: '认证失败\n\nPROVIDER_UNAUTHORIZED',
+          content: '模型服务出错，请检查提供商配置或稍后重试。',
           error: true
         }
       })
@@ -874,7 +869,7 @@ describe('projectEvents', () => {
     expect(projection.status).toBe('failed');
     expect(projection.messages[0]).toMatchObject({
       role: 'assistant',
-      content: '认证失败\n\nPROVIDER_UNAUTHORIZED'
+      content: '模型服务出错，请检查提供商配置或稍后重试。'
     });
   });
 

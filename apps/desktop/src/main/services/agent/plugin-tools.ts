@@ -46,7 +46,8 @@ const updateSchema = z
   })
   .strict()
   .refine((value) => Boolean(Object.keys(value.files ?? {}).length || value.delete?.length), {
-    message: '至少需要 files 或 delete'
+    // 校验信息（英文）：至少需要 files 或 delete
+    message: 'At least one of files or delete is required'
   });
 const pluginWriteSchema = z
   .object({
@@ -68,7 +69,8 @@ const pluginWriteSchema = z
         value.delete?.length ||
         value.fromPluginId
       ),
-    { message: '至少需要 files、assets、delete 或 fromPluginId' }
+    // 校验信息（英文）：至少需要 files、assets、delete 或 fromPluginId
+    { message: 'At least one of files, assets, delete, or fromPluginId is required' }
   );
 const createSchema = z
   .object({
@@ -79,7 +81,8 @@ const createSchema = z
   })
   .strict()
   .refine((value) => Boolean(value.files || value.fromPluginId), {
-    message: '至少需要 files 或 fromPluginId'
+    // 校验信息（英文）：至少需要 files 或 fromPluginId
+    message: 'At least one of files or fromPluginId is required'
   });
 
 const MAX_FILES = 200;
@@ -102,10 +105,18 @@ const tool = (
 });
 
 export const pluginToolDefinitions: AgentToolDefinition[] = [
-  tool('plugin_list', '列出已发现插件的来源、启用状态和错误。', {}, [], false),
+  // 工具说明（英文）：列出已发现插件的来源、启用状态和错误
+  tool(
+    'plugin_list',
+    'List discovered plugins with their source, enablement, and errors.',
+    {},
+    [],
+    false
+  ),
+  // 工具说明（英文）：读取已安装插件的契约与实现文件
   tool(
     'plugin_read',
-    '读取已安装插件的 plugin.json 或指定文件，用作插件契约与实现参考；不默认复制内置插件，不依赖工作区授权。',
+    'Read an installed plugin\u2019s plugin.json or a specified file as a plugin contract and implementation reference; does not copy built-in plugins by default and does not depend on workspace authorization.',
     {
       id: { type: 'string' },
       path: { type: 'string' }
@@ -113,37 +124,42 @@ export const pluginToolDefinitions: AgentToolDefinition[] = [
     ['id'],
     false
   ),
+  // 工具说明（英文）：重新扫描插件目录并热重载插件
   tool(
     'plugin_reload',
-    '重新扫描插件目录并热重载插件；可能执行已启用插件的主进程代码。',
+    'Rescan the plugin directory and hot-reload plugins; may execute the main-process code of enabled plugins.',
     {},
     [],
     true
   ),
+  // 工具说明（英文）：启用或停用指定插件，内置插件只能停用
   tool(
     'plugin_set_enabled',
-    '启用或停用指定插件；内置插件只能停用，不能卸载。',
+    'Enable or disable the specified plugin; built-in plugins can only be disabled, not uninstalled.',
     { id: { type: 'string' }, enabled: { type: 'boolean' } },
     ['id', 'enabled'],
     true
   ),
+  // 工具说明（英文）：删除用户插件并清理插件存储
   tool(
     'plugin_delete',
-    '删除用户插件并清理插件存储；内置插件不能删除。',
+    'Delete a user plugin and clear its storage; built-in plugins cannot be deleted.',
     { id: { type: 'string' } },
     ['id'],
     true
   ),
+  // 工具说明（英文）：从指定目录导入插件
   tool(
     'plugin_import',
-    '从指定目录导入插件，校验 manifest 与入口后重新扫描。',
+    'Import a plugin from the given directory, validating the manifest and entry, then rescan.',
     { sourceDir: { type: 'string' } },
     ['sourceDir'],
     true
   ),
+  // 工具说明（英文）：统一创建或修改用户插件
   tool(
     'plugin_write',
-    '统一创建或修改用户插件：files 写文本/代码，assets 从 save_file/generate_image 的 fileId 写入 assets/，delete 删除文件；按 plugin-development Skill 设计，不默认复制内置插件，只有用户明确要求复制或定制现有插件时才使用 fromPluginId；一次审批覆盖完整变更。',
+    'Create or modify a user plugin in one call: files writes text/code, assets writes assets/ from a save_file/generate_image fileId, delete removes files; design per the plugin-development Skill, do not copy built-in plugins by default, only use fromPluginId when the user explicitly asks to copy or customize an existing plugin; one approval covers the whole change.',
     {
       id: { type: 'string' },
       files: { type: 'object', additionalProperties: { type: 'string' } },
@@ -210,40 +226,51 @@ const writePluginFiles = async (
   fromPluginId?: string
 ): Promise<{ path: string; manifest: unknown }> => {
   const entries = Object.entries(files);
-  if (!entries.length && !fromPluginId) throw new Error('files 或 fromPluginId 至少需要一项');
-  if (entries.length > MAX_FILES) throw new Error(`插件文件不能超过 ${MAX_FILES} 个`);
-  if (!fromPluginId && !files['plugin.json']) throw new Error('files 必须包含 plugin.json');
+  // 错误信息（英文）：files 或 fromPluginId 至少需要一项
+  if (!entries.length && !fromPluginId)
+    throw new Error('At least one of files or fromPluginId is required');
+  // 错误信息（英文）：插件文件不能超过上限
+  if (entries.length > MAX_FILES) throw new Error(`Plugin files cannot exceed ${MAX_FILES}`);
+  // 错误信息（英文）：files 必须包含 plugin.json
+  if (!fromPluginId && !files['plugin.json']) throw new Error('files must contain plugin.json');
   let totalBytes = 0;
   for (const [file, content] of entries) {
-    if (!safePluginFile(file)) throw new Error(`插件路径不合法：${file}`);
-    if (content.includes('\0')) throw new Error(`插件文件包含空字符：${file}`);
+    // 错误信息（英文）：插件路径不合法
+    if (!safePluginFile(file)) throw new Error(`Invalid plugin path: ${file}`);
+    // 错误信息（英文）：插件文件包含空字符
+    if (content.includes('\0')) throw new Error(`Plugin file contains a null character: ${file}`);
     totalBytes += Buffer.byteLength(content, 'utf8');
     if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
-      throw new Error(`插件文件过大：${file}`);
+      // 错误信息（英文）：插件文件过大
+      throw new Error(`Plugin file too large: ${file}`);
     }
   }
-  if (totalBytes > MAX_TOTAL_BYTES) throw new Error('插件总大小超过 5MB');
+  // 错误信息（英文）：Total plugin size exceeds 5MB
+  if (totalBytes > MAX_TOTAL_BYTES) throw new Error('Total plugin size exceeds 5MB');
 
   await mkdir(pluginsDir, { recursive: true });
   const target = join(pluginsDir, id);
   if (!overwrite) {
     try {
       await stat(target);
-      throw new Error('插件目录已存在；如需覆盖请传 overwrite: true');
+      // 错误信息（英文）：插件目录已存在
+      throw new Error('Plugin directory already exists; pass overwrite: true to overwrite');
     } catch (error) {
-      if (error instanceof Error && error.message.includes('已存在')) throw error;
+      // 上方抛出的“已存在”错误含 overwrite 提示，这里按关键字重新抛出
+      if (error instanceof Error && error.message.includes('already exists')) throw error;
     }
   }
   const staging = await mkdtemp(join(pluginsDir, '.create-'));
   try {
     if (fromPluginId) {
       const source = host?.list().find((plugin) => plugin.id === fromPluginId);
-      if (!source) throw new Error('要复制的插件不存在');
+      if (!source) throw new Error('The plugin to copy does not exist');
       let sourceDir = join(pluginsDir, fromPluginId);
       try {
         await stat(sourceDir);
       } catch {
-        if (source?.source !== 'builtin') throw new Error('要复制的插件目录不存在');
+        if (source?.source !== 'builtin')
+          throw new Error('The plugin directory to copy does not exist');
         sourceDir = join(getBuiltinPluginsDirectory(), fromPluginId);
         await stat(sourceDir);
       }
@@ -261,12 +288,13 @@ const writePluginFiles = async (
       await writeFile(targetFile, content, 'utf8');
     }
     const manifest = await inspectPluginDirectory(staging);
-    if (manifest.id !== id) throw new Error('plugin.json 的 id 与目录 id 不一致');
+    if (manifest.id !== id) throw new Error('the plugin.json id does not match the directory id');
     const existing = host?.list().find((plugin) => plugin.id === id);
-    if (existing?.source === 'builtin') throw new Error('内置插件不能被覆盖');
+    if (existing?.source === 'builtin') throw new Error('Built-in plugins cannot be overwritten');
     const root = await realpath(staging);
     const realPluginsDir = await realpath(pluginsDir);
-    if (!root.startsWith(`${realPluginsDir}/`)) throw new Error('插件目录越界');
+    if (!root.startsWith(`${realPluginsDir}/`))
+      throw new Error('Plugin directory is out of bounds');
     const backup = join(pluginsDir, `.backup-${id}-${Date.now()}`);
     const hadTarget = await stat(target)
       .then(() => true)
@@ -320,20 +348,21 @@ const readPluginAssets = async (
 ): Promise<PluginAssetPayload[]> => {
   if (!assets.length) return [];
   if (!options.fileService || !options.sessionId) {
-    throw new Error('文件服务或会话不可用');
+    throw new Error('File service or session is unavailable');
   }
   const payloads: PluginAssetPayload[] = [];
   for (const asset of assets) {
     if (!safePluginFile(asset.path) || !asset.path.startsWith('assets/')) {
-      throw new Error(`插件资源路径不合法：${asset.path}`);
+      throw new Error(`Invalid plugin asset path: ${asset.path}`);
     }
     const extension = asset.path.slice(asset.path.lastIndexOf('.')).toLowerCase();
     if (!PLUGIN_ASSET_EXTENSIONS.has(extension)) {
-      throw new Error(`只允许写入图片或字体资源：${asset.path}`);
+      throw new Error(`Only image or font assets can be written: ${asset.path}`);
     }
     const file = await options.fileService.read(asset.fileId, options.sessionId, 20_000_000);
     const content = Buffer.from(file.base64, 'base64');
-    if (content.byteLength > 20_000_000) throw new Error(`插件资源过大：${asset.path}`);
+    if (content.byteLength > 20_000_000)
+      throw new Error(`Plugin asset is too large: ${asset.path}`);
     payloads.push({ path: asset.path, content, mime: file.mime, bytes: content.byteLength });
   }
   return payloads;
@@ -355,27 +384,28 @@ const writePluginBundle = async (input: {
   const { pluginsDir, id, files, assets, deletePaths, overwrite, fromPluginId, host } = input;
   const entries = Object.entries(files);
   if (entries.length > MAX_FILES || deletePaths.length > MAX_FILES) {
-    throw new Error(`插件文件不能超过 ${MAX_FILES} 个`);
+    throw new Error(`Plugin must not exceed ${MAX_FILES} files`);
   }
   const existing = host.list().find((plugin) => plugin.id === id);
-  if (existing?.source === 'builtin') throw new Error('内置插件只读');
-  if (existing && fromPluginId) throw new Error('已有插件不能使用 fromPluginId');
-  if (!existing && deletePaths.length) throw new Error('新插件不能删除文件');
+  if (existing?.source === 'builtin') throw new Error('Built-in plugins are read-only');
+  if (existing && fromPluginId)
+    throw new Error('fromPluginId cannot be used for an existing plugin');
+  if (!existing && deletePaths.length) throw new Error('A new plugin cannot delete files');
   if (!existing && !fromPluginId && !files['plugin.json']) {
-    throw new Error('新插件 files 必须包含 plugin.json');
+    throw new Error('A new plugin files must include plugin.json');
   }
   let totalBytes = 0;
   for (const [file, content] of entries) {
-    if (!safePluginFile(file)) throw new Error(`插件路径不合法：${file}`);
-    if (content.includes('\0')) throw new Error(`插件文件包含空字符：${file}`);
+    if (!safePluginFile(file)) throw new Error(`Invalid plugin path: ${file}`);
+    if (content.includes('\0')) throw new Error(`Plugin file contains a null character: ${file}`);
     totalBytes += Buffer.byteLength(content, 'utf8');
     if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
-      throw new Error(`插件文件过大：${file}`);
+      throw new Error(`Plugin file is too large: ${file}`);
     }
   }
-  if (totalBytes > MAX_TOTAL_BYTES) throw new Error('插件总大小超过 5MB');
+  if (totalBytes > MAX_TOTAL_BYTES) throw new Error('Total plugin size exceeds 5MB');
   for (const file of deletePaths) {
-    if (!safePluginFile(file)) throw new Error(`插件路径不合法：${file}`);
+    if (!safePluginFile(file)) throw new Error(`Invalid plugin path: ${file}`);
   }
 
   await mkdir(pluginsDir, { recursive: true });
@@ -384,9 +414,9 @@ const writePluginBundle = async (input: {
     .then(() => true)
     .catch(() => false);
   if (!existing && !overwrite && targetExists) {
-    throw new Error('插件目录已存在；如需覆盖请传 overwrite: true');
+    throw new Error('Plugin directory already exists; pass overwrite: true to replace it');
   }
-  if (existing && !targetExists) throw new Error('插件目录不存在');
+  if (existing && !targetExists) throw new Error('Plugin directory does not exist');
 
   const staging = await mkdtemp(join(pluginsDir, '.write-'));
   try {
@@ -394,12 +424,13 @@ const writePluginBundle = async (input: {
       await cp(target, staging, { recursive: true, force: true });
     } else if (fromPluginId) {
       const source = host.list().find((plugin) => plugin.id === fromPluginId);
-      if (!source) throw new Error('要复制的插件不存在');
+      if (!source) throw new Error('The plugin to copy does not exist');
       let sourceDir = join(pluginsDir, fromPluginId);
       try {
         await stat(sourceDir);
       } catch {
-        if (source.source !== 'builtin') throw new Error('要复制的插件目录不存在');
+        if (source.source !== 'builtin')
+          throw new Error('The plugin directory to copy does not exist');
         sourceDir = join(getBuiltinPluginsDirectory(), fromPluginId);
         await stat(sourceDir);
       }
@@ -427,10 +458,11 @@ const writePluginBundle = async (input: {
     }
 
     const manifest = await inspectPluginDirectory(staging, host.getHostVersion());
-    if (manifest.id !== id) throw new Error('plugin.json 的 id 与目录 id 不一致');
+    if (manifest.id !== id) throw new Error('the plugin.json id does not match the directory id');
     const root = await realpath(staging);
     const realPluginsDir = await realpath(pluginsDir);
-    if (!root.startsWith(`${realPluginsDir}/`)) throw new Error('插件目录越界');
+    if (!root.startsWith(`${realPluginsDir}/`))
+      throw new Error('Plugin directory is out of bounds');
     const backup = join(pluginsDir, `.backup-${id}-${Date.now()}`);
     if (targetExists) await rename(target, backup);
     try {
@@ -460,10 +492,11 @@ export const executePluginTool = async (
   options: PluginToolOptions = {}
 ): Promise<ToolExecutionResult> => {
   const host = getHost(options);
-  if (!host) return failure('PLUGIN_HOST_UNAVAILABLE', '插件宿主未初始化');
+  if (!host) return failure('PLUGIN_HOST_UNAVAILABLE', 'Plugin host is not initialized');
 
   if (name === 'plugin_list') {
-    if (!listSchema.safeParse(input).success) return failure('PLUGIN_INVALID_INPUT', '参数不合法');
+    if (!listSchema.safeParse(input).success)
+      return failure('PLUGIN_INVALID_INPUT', 'Invalid arguments');
     return success({ plugins: host.list() });
   }
 
@@ -471,12 +504,12 @@ export const executePluginTool = async (
 
   if (name === 'plugin_read') {
     const parsed = readSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件读取参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin read arguments');
     const plugin = host.list().find((item) => item.id === parsed.data.id);
-    if (!plugin) return failure('PLUGIN_NOT_FOUND', '插件不存在');
+    if (!plugin) return failure('PLUGIN_NOT_FOUND', 'Plugin not found');
     const relativePath = parsed.data.path ?? 'plugin.json';
     if (!safePluginFile(relativePath)) {
-      return failure('PLUGIN_INVALID_INPUT', '插件文件路径不合法');
+      return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin file path');
     }
     const candidates = [join(pluginsDir, plugin.id)];
     if (plugin.source === 'builtin') candidates.push(join(getBuiltinPluginsDirectory(), plugin.id));
@@ -488,7 +521,7 @@ export const executePluginTool = async (
         const info = await stat(target);
         if (!info.isFile()) continue;
         if (info.size > MAX_READ_BYTES) {
-          return failure('PLUGIN_FILE_TOO_LARGE', '插件文件超过 100KB 上限');
+          return failure('PLUGIN_FILE_TOO_LARGE', 'Plugin file exceeds the 100KB limit');
         }
         return success({
           id: plugin.id,
@@ -499,12 +532,12 @@ export const executePluginTool = async (
         // 尝试内置目录或其他可用目录
       }
     }
-    return failure('PLUGIN_FILE_NOT_FOUND', '插件文件不存在');
+    return failure('PLUGIN_FILE_NOT_FOUND', 'Plugin file not found');
   }
 
   if (name === 'plugin_write') {
     const parsed = pluginWriteSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件写入参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin write arguments');
     try {
       const assets = await readPluginAssets(parsed.data.assets ?? [], options);
       const written = await writePluginBundle({
@@ -527,65 +560,72 @@ export const executePluginTool = async (
     } catch (error) {
       return failure(
         'PLUGIN_WRITE_FAILED',
-        error instanceof Error ? error.message : '写入插件失败'
+        error instanceof Error ? error.message : 'Failed to write plugin'
       );
     }
   }
 
   if (name === 'plugin_reload') {
-    if (!listSchema.safeParse(input).success) return failure('PLUGIN_INVALID_INPUT', '参数不合法');
+    if (!listSchema.safeParse(input).success)
+      return failure('PLUGIN_INVALID_INPUT', 'Invalid arguments');
     try {
       return success({ plugins: await host.reload() });
     } catch (error) {
       return failure(
         'PLUGIN_RELOAD_FAILED',
-        error instanceof Error ? error.message : '刷新插件失败'
+        error instanceof Error ? error.message : 'Failed to refresh plugins'
       );
     }
   }
 
   if (name === 'plugin_set_enabled') {
     const parsed = toggleSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin arguments');
     if (!host.list().some((plugin) => plugin.id === parsed.data.id)) {
-      return failure('PLUGIN_NOT_FOUND', '插件不存在');
+      return failure('PLUGIN_NOT_FOUND', 'Plugin not found');
     }
     try {
       return success({ plugins: await host.setEnabled(parsed.data.id, parsed.data.enabled) });
     } catch (error) {
       return failure(
         'PLUGIN_TOGGLE_FAILED',
-        error instanceof Error ? error.message : '更新插件状态失败'
+        error instanceof Error ? error.message : 'Failed to update plugin state'
       );
     }
   }
 
   if (name === 'plugin_delete') {
     const parsed = deleteSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin arguments');
     const existing = host.list().find((plugin) => plugin.id === parsed.data.id);
-    if (!existing) return failure('PLUGIN_NOT_FOUND', '插件不存在');
+    if (!existing) return failure('PLUGIN_NOT_FOUND', 'Plugin not found');
     if (existing.source === 'builtin') {
-      return failure('PLUGIN_BUILTIN_READONLY', '内置插件不能删除，只能停用');
+      return failure(
+        'PLUGIN_BUILTIN_READONLY',
+        'Built-in plugins cannot be deleted, only disabled'
+      );
     }
     try {
       return success({ plugins: await host.uninstall(parsed.data.id) });
     } catch (error) {
       return failure(
         'PLUGIN_DELETE_FAILED',
-        error instanceof Error ? error.message : '删除插件失败'
+        error instanceof Error ? error.message : 'Failed to delete plugin'
       );
     }
   }
 
   if (name === 'plugin_import') {
     const parsed = importSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件路径不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin path');
     try {
       const inspected = await inspectPluginDirectory(parsed.data.sourceDir, host.getHostVersion());
       const existing = host.list().find((plugin) => plugin.id === inspected.id);
       if (existing?.source === 'builtin') {
-        return failure('PLUGIN_BUILTIN_PROTECTED', '不能导入与内置插件同名的目录');
+        return failure(
+          'PLUGIN_BUILTIN_PROTECTED',
+          'Cannot import a directory with the same name as a built-in plugin'
+        );
       }
       const manifest = await importPluginDirectory({
         sourceDir: parsed.data.sourceDir,
@@ -596,18 +636,18 @@ export const executePluginTool = async (
     } catch (error) {
       return failure(
         'PLUGIN_IMPORT_FAILED',
-        error instanceof Error ? error.message : '导入插件失败'
+        error instanceof Error ? error.message : 'Failed to import plugin'
       );
     }
   }
 
   if (name === 'plugin_update') {
     const parsed = updateSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件更新参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin update arguments');
     const existing = host.list().find((plugin) => plugin.id === parsed.data.id);
-    if (!existing) return failure('PLUGIN_NOT_FOUND', '插件不存在');
+    if (!existing) return failure('PLUGIN_NOT_FOUND', 'Plugin not found');
     if (existing.source === 'builtin')
-      return failure('PLUGIN_BUILTIN_READONLY', '内置插件不能修改');
+      return failure('PLUGIN_BUILTIN_READONLY', 'Built-in plugins cannot be modified');
     const target = join(pluginsDir, parsed.data.id);
     const backup = join(pluginsDir, `.backup-${parsed.data.id}-${Date.now()}`);
     let staging = '';
@@ -617,27 +657,27 @@ export const executePluginTool = async (
       await cp(target, staging, { recursive: true, force: true });
       const files = parsed.data.files ?? {};
       if (Object.keys(files).length > MAX_FILES)
-        throw new Error(`插件文件不能超过 ${MAX_FILES} 个`);
+        throw new Error(`Plugin must not exceed ${MAX_FILES} files`);
       if ((parsed.data.delete?.length ?? 0) > MAX_FILES)
-        throw new Error(`删除文件不能超过 ${MAX_FILES} 个`);
+        throw new Error(`Cannot delete more than ${MAX_FILES} files`);
       let totalBytes = 0;
       for (const [file, content] of Object.entries(files)) {
-        if (!safePluginFile(file)) throw new Error(`插件路径不合法：${file}`);
+        if (!safePluginFile(file)) throw new Error(`Invalid plugin path: ${file}`);
         totalBytes += Buffer.byteLength(content, 'utf8');
         if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
-          throw new Error(`插件文件过大：${file}`);
+          throw new Error(`Plugin file is too large: ${file}`);
         }
         const targetFile = join(staging, file);
         await mkdir(dirname(targetFile), { recursive: true });
         await writeFile(targetFile, content, 'utf8');
       }
-      if (totalBytes > MAX_TOTAL_BYTES) throw new Error('插件总大小超过 5MB');
+      if (totalBytes > MAX_TOTAL_BYTES) throw new Error('Total plugin size exceeds 5MB');
       for (const file of parsed.data.delete ?? []) {
-        if (!safePluginFile(file)) throw new Error(`插件路径不合法：${file}`);
+        if (!safePluginFile(file)) throw new Error(`Invalid plugin path: ${file}`);
         await rm(join(staging, file), { recursive: true, force: true });
       }
       const manifest = await inspectPluginDirectory(staging);
-      if (manifest.id !== parsed.data.id) throw new Error('不能通过更新修改插件 id');
+      if (manifest.id !== parsed.data.id) throw new Error('Cannot change the plugin id via update');
       const hadTarget = await stat(target)
         .then(() => true)
         .catch(() => false);
@@ -658,14 +698,14 @@ export const executePluginTool = async (
       if (staging) await rm(staging, { recursive: true, force: true }).catch(() => undefined);
       return failure(
         'PLUGIN_UPDATE_FAILED',
-        error instanceof Error ? error.message : '更新插件失败'
+        error instanceof Error ? error.message : 'Failed to update plugin'
       );
     }
   }
 
   if (name === 'plugin_create') {
     const parsed = createSchema.safeParse(input);
-    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', '插件文件参数不合法');
+    if (!parsed.success) return failure('PLUGIN_INVALID_INPUT', 'Invalid plugin file arguments');
     try {
       const created = await writePluginFiles(
         pluginsDir,
@@ -679,10 +719,10 @@ export const executePluginTool = async (
     } catch (error) {
       return failure(
         'PLUGIN_CREATE_FAILED',
-        error instanceof Error ? error.message : '创建插件失败'
+        error instanceof Error ? error.message : 'Failed to create plugin'
       );
     }
   }
 
-  return failure('PLUGIN_UNKNOWN_ACTION', `未知插件操作：${name}`);
+  return failure('PLUGIN_UNKNOWN_ACTION', `Unknown plugin action: ${name}`);
 };

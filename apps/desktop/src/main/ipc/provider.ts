@@ -2,6 +2,7 @@
  * Provider 配置 IPC：本地配置直接回传，API Key 随 Provider 明文保存。
  */
 
+import { mt } from '../i18n';
 import { ipcMain } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -23,7 +24,10 @@ export const registerProviderIpc = (): void => {
     try {
       return ok(await providerStore.list());
     } catch (error) {
-      return fail('PROVIDER_LIST_FAILED', error instanceof Error ? error.message : '读取配置失败');
+      return fail(
+        'PROVIDER_LIST_FAILED',
+        error instanceof Error ? error.message : mt('ipc.providerListFailed')
+      );
     }
   });
 
@@ -32,7 +36,11 @@ export const registerProviderIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<ProviderPublic>> => {
       const parsed = providerSettingsSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('PROVIDER_INVALID_INPUT', 'Provider 配置不合法', parsed.error.flatten());
+        return fail(
+          'PROVIDER_INVALID_INPUT',
+          mt('ipc.providerInvalidInput'),
+          parsed.error.flatten()
+        );
       }
 
       try {
@@ -40,7 +48,7 @@ export const registerProviderIpc = (): void => {
       } catch (error) {
         return fail(
           'PROVIDER_SAVE_FAILED',
-          error instanceof Error ? error.message : '保存配置失败'
+          error instanceof Error ? error.message : mt('ipc.providerSaveFailed')
         );
       }
     }
@@ -51,19 +59,23 @@ export const registerProviderIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<ProviderProbeResult>> => {
       const parsed = providerTestInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('PROVIDER_INVALID_INPUT', '连接测试参数不合法', parsed.error.flatten());
+        return fail(
+          'PROVIDER_INVALID_INPUT',
+          mt('ipc.providerTestInvalid'),
+          parsed.error.flatten()
+        );
       }
 
       const stored =
         parsed.data.id === undefined ? undefined : await providerStore.get(parsed.data.id);
       if (parsed.data.id !== undefined && !stored) {
-        return fail('PROVIDER_NOT_FOUND', `Provider 不存在：${parsed.data.id}`);
+        return fail('PROVIDER_NOT_FOUND', mt('ipc.providerNotFound', { id: parsed.data.id }));
       }
 
       const protocol = parsed.data.protocol ?? stored?.protocol ?? 'openai';
       const apiKey = parsed.data.apiKey ?? stored?.apiKey;
       if (!apiKey) {
-        return fail('PROVIDER_INVALID_INPUT', '连接测试需要 API Key');
+        return fail('PROVIDER_INVALID_INPUT', mt('ipc.providerApiKeyRequired'));
       }
 
       const headers = parsed.data.headers ?? stored?.headers;
@@ -83,7 +95,7 @@ export const registerProviderIpc = (): void => {
         }
         return fail(
           'PROVIDER_TEST_FAILED',
-          error instanceof Error ? error.message : '连接测试失败'
+          error instanceof Error ? error.message : mt('ipc.providerTestFailed')
         );
       }
     }
@@ -93,7 +105,7 @@ export const registerProviderIpc = (): void => {
     IPC_CHANNELS.providerRemove,
     async (_event, rawId: unknown): Promise<Result<ProviderRemoveResult>> => {
       if (typeof rawId !== 'string' || !rawId) {
-        return fail('PROVIDER_INVALID_INPUT', 'Provider id 不合法');
+        return fail('PROVIDER_INVALID_INPUT', mt('ipc.providerIdInvalid'));
       }
 
       try {
@@ -102,7 +114,7 @@ export const registerProviderIpc = (): void => {
       } catch (error) {
         return fail(
           'PROVIDER_REMOVE_FAILED',
-          error instanceof Error ? error.message : '删除配置失败'
+          error instanceof Error ? error.message : mt('ipc.providerRemoveFailed')
         );
       }
     }

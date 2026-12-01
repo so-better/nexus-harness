@@ -4,11 +4,7 @@
 
 import type { UsageSummary } from '@nexus/shared';
 import { sanitizeProviderParams } from '@nexus/shared';
-import {
-  DEFAULT_STREAM_TIMEOUTS,
-  providerTimeoutEvent,
-  StreamWatchdog
-} from './stream-timeout';
+import { DEFAULT_STREAM_TIMEOUTS, providerTimeoutEvent, StreamWatchdog } from './stream-timeout';
 import type {
   ChatMessage,
   ChatProvider,
@@ -243,14 +239,18 @@ export class OpenAICompatibleProvider implements ChatProvider {
       yield {
         type: 'error',
         code: `PROVIDER_HTTP_${response.status}`,
-        message: detail || `模型服务返回 HTTP ${response.status}`
+        message: detail || `Model service returned HTTP ${response.status}`
       };
       return;
     }
 
     if (!response.body) {
       watchdog.dispose();
-      yield { type: 'error', code: 'PROVIDER_EMPTY_BODY', message: '模型服务未返回流式响应' };
+      yield {
+        type: 'error',
+        code: 'PROVIDER_EMPTY_BODY',
+        message: 'Model service returned no streaming response'
+      };
       return;
     }
 

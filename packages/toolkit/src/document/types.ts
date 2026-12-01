@@ -86,6 +86,10 @@ export interface PptDeck {
   showPageNo?: boolean;
   logo?: string;
   slides: PptSlide[];
+  /** 未提供 title 时的默认封面标题；由宿主按界面语言注入（i18n） */
+  defaultTitle?: string;
+  /** end 版式未提供 title 时的默认结尾语；由宿主按界面语言注入（i18n） */
+  defaultClosing?: string;
 }
 
 export interface WordDocumentInput {

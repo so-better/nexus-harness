@@ -13,19 +13,25 @@ const inputSchema = z.object({
   createDirs: z.boolean().optional()
 });
 
+// 工具说明与参数注入模型：写入文本文件，默认自动创建父目录，写前需审批
 export const writeFileToolDefinition: FileToolDefinition = {
   name: 'write_file',
-  description: '写入授权目录内的文本文件；父目录不存在时默认自动创建；写前需要用户审批。',
+  description:
+    'Write a text file inside the authorized roots; parent directories are created automatically by default; user approval is required before writing.',
   permission: 'write',
   requiresApproval: true,
   inputSchema: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: '目标文件路径，相对工作区根目录或绝对路径' },
-      content: { type: 'string', description: '要写入的文本内容' },
+      path: {
+        type: 'string',
+        description: 'Target file path, relative to the workspace root or an absolute path'
+      },
+      content: { type: 'string', description: 'Text content to write' },
       createDirs: {
         type: 'boolean',
-        description: '目标父目录不存在时是否自动创建，默认 true；仅需在明确禁止建目录时设为 false'
+        description:
+          'Whether to create missing parent directories automatically, default true; set to false only when creating directories must be disallowed'
       }
     },
     required: ['path', 'content']
@@ -39,8 +45,9 @@ export const runWriteFileTool = async (
   const parsed = validateInput(inputSchema, input);
   const target = await resolveForWrite(roots, primaryRoot, parsed.path, parsed.createDirs ?? true);
   await writeFile(target, parsed.content, 'utf8');
+  // 写入成功的输出：路径与字节数
   return {
     ok: true,
-    output: `已写入 ${parsed.path}（${Buffer.byteLength(parsed.content, 'utf8')} bytes）`
+    output: `Wrote ${parsed.path} (${Buffer.byteLength(parsed.content, 'utf8')} bytes)`
   };
 };

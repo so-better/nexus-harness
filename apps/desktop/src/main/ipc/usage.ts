@@ -2,6 +2,7 @@
  * 用量 IPC：按查询条件返回聚合统计，不暴露原始事件。
  * 按 sessionId 查询时附带上下文占用快照（模型窗口与当前占用）。
  */
+import { mt } from '../i18n';
 import { ipcMain } from 'electron';
 import type { DatabaseSync } from 'node:sqlite';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
@@ -77,7 +78,7 @@ export const registerUsageIpc = (): void => {
     IPC_CHANNELS.usageStats,
     async (_event, rawInput: unknown): Promise<Result<UsageStats>> => {
       const parsed = usageStatsInputSchema.safeParse(rawInput ?? {});
-      if (!parsed.success) return fail('USAGE_INVALID_INPUT', '用量查询参数不合法');
+      if (!parsed.success) return fail('USAGE_INVALID_INPUT', mt('ipc.usageInvalidInput'));
       try {
         const db = getDatabase();
         const stats = getUsageStats(db, parsed.data);
@@ -87,7 +88,7 @@ export const registerUsageIpc = (): void => {
       } catch (error) {
         return fail(
           'USAGE_STATS_FAILED',
-          error instanceof Error ? error.message : '读取用量统计失败'
+          error instanceof Error ? error.message : mt('ipc.usageStatsFailed')
         );
       }
     }

@@ -33,15 +33,16 @@ const readOfficeXml = async (buffer: Buffer, pattern: RegExp): Promise<string> =
     // 先检查 ZIP 元数据中的解压后大小，避免压缩炸弹在解压后才被拦截
     const uncompressedSize = (file as { _data?: { uncompressedSize?: number } })._data
       ?.uncompressedSize;
+    // 抽取内容超过上限的截断提示
     if (uncompressedSize !== undefined && extracted + uncompressedSize > MAX_EXTRACTED_BYTES) {
-      output += '\n...[内容超过上限已截断]';
+      output += '\n...[content exceeds the limit and was truncated]';
       break;
     }
     const text = xmlText(await file.async('string'));
     if (!text) continue;
     extracted += Buffer.byteLength(text, 'utf8');
     if (extracted > MAX_EXTRACTED_BYTES) {
-      output += '\n...[内容超过上限已截断]';
+      output += '\n...[content exceeds the limit and was truncated]';
       break;
     }
     output += `${text}\n`;
@@ -57,7 +58,9 @@ const readZipListing = async (buffer: Buffer): Promise<string> => {
   const zip = await JSZip.loadAsync(buffer);
   const files = Object.values(zip.files).filter((file) => !file.dir);
   const lines = files.slice(0, MAX_ARCHIVE_ENTRIES).map((file) => file.name);
-  if (files.length > MAX_ARCHIVE_ENTRIES) lines.push('...[条目超过上限已截断]');
+  // ZIP 条目超过上限的截断提示
+  if (files.length > MAX_ARCHIVE_ENTRIES)
+    lines.push('...[entries exceed the limit and were truncated]');
   return lines.join('\n');
 };
 
@@ -126,10 +129,11 @@ export const readTextFileOrExtract = async (
   const extracted = await extractBinaryText(path, buffer);
   if (extracted !== undefined) {
     const encoded = Buffer.from(extracted, 'utf8');
+    // 抽取文本超限截断提示
     const truncated = encoded.byteLength > maxBytes;
     return {
       output: truncated
-        ? `${encoded.subarray(0, maxBytes).toString('utf8')}\n\n...[已截断]`
+        ? `${encoded.subarray(0, maxBytes).toString('utf8')}\n\n...[truncated]`
         : extracted,
       truncated,
       extracted: true
@@ -139,7 +143,7 @@ export const readTextFileOrExtract = async (
   const truncated = buffer.byteLength > maxBytes;
   return {
     output: truncated
-      ? `${buffer.subarray(0, maxBytes).toString('utf8')}\n\n...[已截断]`
+      ? `${buffer.subarray(0, maxBytes).toString('utf8')}\n\n...[truncated]`
       : buffer.toString('utf8'),
     truncated,
     extracted: false

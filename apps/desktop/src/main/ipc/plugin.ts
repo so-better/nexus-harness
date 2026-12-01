@@ -2,6 +2,7 @@
  * 插件 IPC：列表、启停、重载、存储、设置与日志。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -48,7 +49,7 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSetEnabled,
     async (_event, rawInput: unknown): Promise<Result<PluginPublic[]>> => {
       const parsed = pluginSetEnabledInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginInvalidInput'));
       return ok(await host.setEnabled(parsed.data.id, parsed.data.enabled));
     }
   );
@@ -62,7 +63,7 @@ export const registerPluginIpc = (): void => {
     async (event): Promise<Result<PluginPublic[] | null>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
-        title: '导入插件文件夹',
+        title: mt('dialog.importPluginFolder'),
         properties: ['openDirectory', 'multiSelections'] as Array<
           'openDirectory' | 'multiSelections'
         >
@@ -88,7 +89,7 @@ export const registerPluginIpc = (): void => {
       if (imported === 0 && firstError) {
         return fail(
           'PLUGIN_IMPORT_FAILED',
-          firstError instanceof Error ? firstError.message : '导入插件失败'
+          firstError instanceof Error ? firstError.message : mt('ipc.pluginImportFailed')
         );
       }
       return ok(await host.reload());
@@ -135,22 +136,22 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginWorkspaceRead,
     async (_event, rawInput: unknown): Promise<Result<string>> => {
       const parsed = pluginWorkspaceReadInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件工作区参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginWorkspaceInvalid'));
       const { pluginId, sessionId, path } = parsed.data;
       if (!canReadWorkspace(pluginId)) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少工作区读取权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginWorkspaceReadDenied'));
       }
       const filePath = await resolveWorkspacePath(sessionId, path);
-      if (!filePath) return fail('PLUGIN_PATH_DENIED', '路径不在会话工作区内');
+      if (!filePath) return fail('PLUGIN_PATH_DENIED', mt('ipc.pluginPathDenied'));
       try {
         if ((await stat(filePath)).size > 1_000_000) {
-          return fail('PLUGIN_FILE_TOO_LARGE', '文件超过 1MB 上限');
+          return fail('PLUGIN_FILE_TOO_LARGE', mt('ipc.pluginFileTooLarge'));
         }
         return ok(await readFile(filePath, 'utf8'));
       } catch (error) {
         return fail(
           'PLUGIN_WORKSPACE_FAILED',
-          error instanceof Error ? error.message : '读取文件失败'
+          error instanceof Error ? error.message : mt('ipc.pluginReadFileFailed')
         );
       }
     }
@@ -160,13 +161,13 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginWorkspaceList,
     async (_event, rawInput: unknown): Promise<Result<PluginWorkspaceEntry[]>> => {
       const parsed = pluginWorkspaceListInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件工作区参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginWorkspaceInvalid'));
       const { pluginId, sessionId, path } = parsed.data;
       if (!canReadWorkspace(pluginId)) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少工作区读取权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginWorkspaceReadDenied'));
       }
       const directory = await resolveWorkspacePath(sessionId, path ?? '.');
-      if (!directory) return fail('PLUGIN_PATH_DENIED', '路径不在会话工作区内');
+      if (!directory) return fail('PLUGIN_PATH_DENIED', mt('ipc.pluginPathDenied'));
       try {
         const entries = await readdir(directory, { withFileTypes: true });
         return ok(
@@ -179,7 +180,7 @@ export const registerPluginIpc = (): void => {
       } catch (error) {
         return fail(
           'PLUGIN_WORKSPACE_FAILED',
-          error instanceof Error ? error.message : '读取目录失败'
+          error instanceof Error ? error.message : mt('ipc.pluginReadDirFailed')
         );
       }
     }
@@ -187,10 +188,10 @@ export const registerPluginIpc = (): void => {
 
   ipcMain.handle(IPC_CHANNELS.pluginStorageGet, (_event, rawInput: unknown): Result<unknown> => {
     const parsed = pluginStorageInputSchema.safeParse(rawInput);
-    if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件存储参数不合法');
+    if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginStorageInvalid'));
     const { pluginId, key } = parsed.data;
     if (!canUsePermission(pluginId, 'storage')) {
-      return fail('PLUGIN_PERMISSION_DENIED', '缺少 storage 权限');
+      return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginStoragePermissionDenied'));
     }
     return ok(host.getStorage(pluginId, key));
   });
@@ -199,10 +200,10 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginStorageSet,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginStorageSetInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件存储参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginStorageInvalid'));
       const { pluginId, key, value } = parsed.data;
       if (!canUsePermission(pluginId, 'storage')) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少 storage 权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginStoragePermissionDenied'));
       }
       host.setStorage(pluginId, key, value);
       return ok({ ok: true });
@@ -213,10 +214,10 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginStorageDelete,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginStorageInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件存储参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginStorageInvalid'));
       const { pluginId, key } = parsed.data;
       if (!canUsePermission(pluginId, 'storage')) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少 storage 权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginStoragePermissionDenied'));
       }
       host.deleteStorage(pluginId, key);
       return ok({ ok: true });
@@ -227,7 +228,7 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginNetFetch,
     async (_event, rawInput: unknown): Promise<Result<PluginNetResponse>> => {
       const parsed = pluginNetFetchInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '网络请求参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginNetworkInvalid'));
       const plugin = host.list().find((item) => item.id === parsed.data.pluginId);
       try {
         return ok(
@@ -242,7 +243,7 @@ export const registerPluginIpc = (): void => {
       } catch (error) {
         return fail(
           'PLUGIN_NETWORK_FAILED',
-          error instanceof Error ? error.message : '网络请求失败'
+          error instanceof Error ? error.message : mt('ipc.pluginNetworkFailed')
         );
       }
     }
@@ -252,9 +253,9 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSecretsGet,
     (_event, rawInput: unknown): Result<{ value: string | null }> => {
       const parsed = pluginSecretInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '密钥参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSecretInvalid'));
       if (!canUsePermission(parsed.data.pluginId, 'secrets')) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少 secrets 权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginSecretPermissionDenied'));
       }
       return ok({ value: host.getSecret(parsed.data.pluginId, parsed.data.key) });
     }
@@ -264,9 +265,9 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSecretsSet,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginSecretSetInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '密钥参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSecretInvalid'));
       if (!canUsePermission(parsed.data.pluginId, 'secrets')) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少 secrets 权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginSecretPermissionDenied'));
       }
       try {
         host.setSecret(parsed.data.pluginId, parsed.data.key, parsed.data.value);
@@ -274,7 +275,7 @@ export const registerPluginIpc = (): void => {
       } catch (error) {
         return fail(
           'PLUGIN_SECRET_FAILED',
-          error instanceof Error ? error.message : '保存密钥失败'
+          error instanceof Error ? error.message : mt('ipc.pluginSecretFailed')
         );
       }
     }
@@ -284,9 +285,9 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSecretsDelete,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginSecretInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '密钥参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSecretInvalid'));
       if (!canUsePermission(parsed.data.pluginId, 'secrets')) {
-        return fail('PLUGIN_PERMISSION_DENIED', '缺少 secrets 权限');
+        return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginSecretPermissionDenied'));
       }
       host.deleteSecret(parsed.data.pluginId, parsed.data.key);
       return ok({ ok: true });
@@ -297,7 +298,7 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSettingsGet,
     (_event, rawPluginId: unknown): Result<Record<string, unknown>> => {
       const parsed = pluginIdSchema.safeParse(rawPluginId);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件 id 不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginIdInvalid'));
       return ok(host.getSettings(parsed.data));
     }
   );
@@ -306,13 +307,13 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginSettingsSet,
     (_event, rawInput: unknown): Result<Record<string, unknown>> => {
       const parsed = pluginSettingsSetInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件设置参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSettingsInvalid'));
       try {
         return ok(host.setSettings(parsed.data.pluginId, parsed.data.values));
       } catch (error) {
         return fail(
           'PLUGIN_SETTINGS_FAILED',
-          error instanceof Error ? error.message : '保存插件设置失败'
+          error instanceof Error ? error.message : mt('ipc.pluginSettingsFailed')
         );
       }
     }
@@ -322,13 +323,13 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginUninstall,
     async (_event, rawPluginId: unknown): Promise<Result<PluginPublic[]>> => {
       const parsed = pluginIdSchema.safeParse(rawPluginId);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件 id 不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginIdInvalid'));
       try {
         return ok(await host.uninstall(parsed.data));
       } catch (error) {
         return fail(
           'PLUGIN_UNINSTALL_FAILED',
-          error instanceof Error ? error.message : '卸载插件失败'
+          error instanceof Error ? error.message : mt('ipc.pluginUninstallFailed')
         );
       }
     }
@@ -336,7 +337,7 @@ export const registerPluginIpc = (): void => {
 
   ipcMain.handle(IPC_CHANNELS.pluginLog, (_event, rawInput: unknown): Result<{ ok: boolean }> => {
     const parsed = pluginLogInputSchema.safeParse(rawInput);
-    if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件日志参数不合法');
+    if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginLogInvalid'));
     host.log(parsed.data.pluginId, parsed.data.level, parsed.data.message);
     return ok({ ok: true });
   });
@@ -345,7 +346,7 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginNotify,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginNotifyInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件通知参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginNotifyInvalid'));
       if (Notification?.isSupported?.()) {
         new Notification({ title: parsed.data.pluginId, body: parsed.data.message }).show();
       }
@@ -357,7 +358,7 @@ export const registerPluginIpc = (): void => {
     IPC_CHANNELS.pluginReportError,
     (_event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = pluginReportErrorInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', '插件错误参数不合法');
+      if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginReportErrorInvalid'));
       host.reportError(parsed.data.pluginId, parsed.data.error);
       return ok({ ok: true });
     }

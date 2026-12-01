@@ -27,16 +27,26 @@ export const readArtifactInputSchema = z.object({
  */
 export const readArtifactToolDefinition: AgentToolDefinition = {
   name: 'read_artifact',
+  // 工具说明（英文，注入模型 schema）：读取被截断或压缩的工具完整输出
   description:
-    '读取被截断或压缩的工具完整输出；用预览里的 artifactId 与 offset 分页读取，不要在内容不明时猜测。',
+    'Read the full tool output that was truncated or compacted; page through it with the artifactId and offset shown in the preview, and do not guess when content is unclear.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      artifactId: { type: 'string', description: '工具结果预览中给出的产物 ID' },
-      offset: { type: 'number', description: '字符偏移，默认 0' },
-      maxChars: { type: 'number', description: `本次最多读取字符数，默认 ${DEFAULT_MAX_CHARS}` }
+      // 参数说明（英文）：工具结果预览中给出的产物 ID
+      artifactId: {
+        type: 'string',
+        description: 'The artifact ID shown in the tool result preview'
+      },
+      // 参数说明（英文）：字符偏移
+      offset: { type: 'number', description: 'Character offset, default 0' },
+      // 参数说明（英文）：本次最多读取字符数
+      maxChars: {
+        type: 'number',
+        description: `Max characters to read this time, default ${DEFAULT_MAX_CHARS}`
+      }
     },
     required: ['artifactId'],
     additionalProperties: false
@@ -70,7 +80,8 @@ export const runReadArtifactTool = async (
     return {
       ok: false,
       output: '',
-      error: { code: 'TOOL_INPUT_INVALID', message: 'artifactId 参数不合法' }
+      // 错误信息（英文）：artifactId 参数不合法
+      error: { code: 'TOOL_INPUT_INVALID', message: 'Invalid artifactId parameter' }
     };
   }
 
@@ -86,7 +97,9 @@ export const runReadArtifactTool = async (
       output: '',
       error: {
         code: 'ARTIFACT_NOT_FOUND',
-        message: '未找到该产物，可能已被清理或不属于当前会话'
+        // 错误信息（英文）：未找到该产物，可能已被清理或不属于当前会话
+        message:
+          'Artifact not found; it may have been cleaned up or does not belong to this session'
       }
     };
   }
@@ -98,7 +111,8 @@ export const runReadArtifactTool = async (
       output: '',
       error: {
         code: 'ARTIFACT_OFFSET_OUT_OF_RANGE',
-        message: `偏移超出内容长度：${offset}`
+        // 错误信息（英文）：偏移超出内容长度
+        message: `Offset exceeds content length: ${offset}`
       }
     };
   }
@@ -118,7 +132,8 @@ export const runReadArtifactTool = async (
       content: slice.content,
       ...(slice.truncated
         ? {
-            hint: `用 read_artifact({ artifactId: "${slice.artifactId}", offset: ${end} }) 继续读取`
+            // 提示（英文）：用 read_artifact 继续读取
+            hint: `Use read_artifact({ artifactId: "${slice.artifactId}", offset: ${end} }) to continue reading`
           }
         : {})
     })

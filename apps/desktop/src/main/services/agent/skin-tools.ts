@@ -34,7 +34,8 @@ const skinApplySchema = z
       value.clear === true
         ? !value.pluginId && !value.skinId
         : Boolean(value.pluginId && value.skinId),
-    { message: '应用皮肤需要 pluginId 与 skinId，清除皮肤请使用 clear: true' }
+    // 校验信息（英文）：应用皮肤需要 pluginId 与 skinId，清除皮肤请使用 clear: true
+    { message: 'Applying a skin requires pluginId and skinId; use clear: true to clear the skin' }
   );
 
 const tool = (
@@ -52,10 +53,18 @@ const tool = (
 });
 
 export const skinToolDefinitions: AgentToolDefinition[] = [
-  tool('skin_list', '列出已启用插件提供的皮肤，以及当前选中的皮肤。', {}, [], false),
+  // 工具说明（英文）：列出已启用插件提供的皮肤，以及当前选中的皮肤
+  tool(
+    'skin_list',
+    'List skins provided by enabled plugins, plus the currently selected skin.',
+    {},
+    [],
+    false
+  ),
+  // 工具说明（英文）：应用或清除皮肤
   tool(
     'skin_apply',
-    '应用或清除皮肤；应用时传 pluginId、skinId，清除时传 clear: true。',
+    'Apply or clear a skin; pass pluginId and skinId to apply, or clear: true to clear.',
     {
       pluginId: { type: 'string' },
       skinId: { type: 'string' },
@@ -83,7 +92,10 @@ const listAvailable = (): SkinOption[] =>
 
 const snapshot = async (
   options: SkinToolOptions
-): Promise<{ active: PluginSkinSelection | null; skins: Array<SkinOption & { active: boolean }> }> => {
+): Promise<{
+  active: PluginSkinSelection | null;
+  skins: Array<SkinOption & { active: boolean }>;
+}> => {
   const active = await loadSkinSelection(options.settingsDir);
   const skins = (options.available ?? listAvailable()).map((skin) => ({
     ...skin,
@@ -92,9 +104,10 @@ const snapshot = async (
   return { active, skins };
 };
 
-const success = (
-  value: { active: PluginSkinSelection | null; skins: Array<SkinOption & { active: boolean }> }
-): ToolExecutionResult => ({ ok: true, output: JSON.stringify(value) });
+const success = (value: {
+  active: PluginSkinSelection | null;
+  skins: Array<SkinOption & { active: boolean }>;
+}): ToolExecutionResult => ({ ok: true, output: JSON.stringify(value) });
 
 const failure = (code: string, message: string): ToolExecutionResult => ({
   ok: false,
@@ -111,19 +124,22 @@ export const executeSkinTool = async (
   options: SkinToolOptions = {}
 ): Promise<ToolExecutionResult> => {
   if (name === 'skin_list') {
+    // 错误信息（英文）：参数不合法
     if (!skinListSchema.safeParse(input).success) {
-      return failure('SKIN_INVALID_INPUT', '参数不合法');
+      return failure('SKIN_INVALID_INPUT', 'Invalid parameters');
     }
     return success(await snapshot(options));
   }
 
+  // 错误信息（英文）：未知皮肤操作
   if (name !== 'skin_apply') {
-    return failure('SKIN_UNKNOWN_ACTION', `未知皮肤操作：${name}`);
+    return failure('SKIN_UNKNOWN_ACTION', `Unknown skin action: ${name}`);
   }
 
   const parsed = skinApplySchema.safeParse(input);
+  // 错误信息（英文）：皮肤参数不合法
   if (!parsed.success) {
-    return failure('SKIN_INVALID_INPUT', '皮肤参数不合法');
+    return failure('SKIN_INVALID_INPUT', 'Invalid skin parameters');
   }
 
   try {
@@ -131,19 +147,24 @@ export const executeSkinTool = async (
     let selection: PluginSkinSelection | null = null;
     if (!parsed.data.clear) {
       const match = skins.find(
-        (skin) =>
-          skin.pluginId === parsed.data.pluginId && skin.skinId === parsed.data.skinId
+        (skin) => skin.pluginId === parsed.data.pluginId && skin.skinId === parsed.data.skinId
       );
-      if (!match) return failure('SKIN_NOT_FOUND', '指定的皮肤不存在或插件未启用');
+      // 错误信息（英文）：指定的皮肤不存在或插件未启用
+      if (!match)
+        return failure(
+          'SKIN_NOT_FOUND',
+          'The specified skin does not exist or its plugin is not enabled'
+        );
       selection = { pluginId: match.pluginId, skinId: match.skinId };
     }
     await applySkinSelection(selection, options.settingsDir, 'agent');
     options.onChange?.(selection);
     return success(await snapshot(options));
   } catch (error) {
+    // 错误信息（英文）：应用皮肤失败
     return failure(
       'SKIN_APPLY_FAILED',
-      error instanceof Error ? error.message : '应用皮肤失败'
+      error instanceof Error ? error.message : 'Failed to apply skin'
     );
   }
 };

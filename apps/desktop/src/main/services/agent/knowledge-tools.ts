@@ -8,15 +8,18 @@ import type { KnowledgeService } from '../knowledge/knowledge-service';
 
 export const searchKnowledgeToolDefinition: AgentToolDefinition = {
   name: 'search_knowledge',
+  // 工具说明（英文，注入模型 schema）：搜索用户知识库中的私有资料
   description:
-    '搜索用户知识库中的私有资料；需要参考产品文档、规范、笔记或内部资料时使用。返回命中片段、来源名称和标题。',
+    'Search private material in the user\u2019s knowledge base; use when referencing product docs, specs, notes, or internal material. Returns matched snippets, source names, and titles.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      query: { type: 'string', description: '自然语言问题或关键词' },
-      limit: { type: 'number', description: '最多返回条数，默认 8，最大 20' }
+      // 参数说明（英文）：自然语言问题或关键词
+      query: { type: 'string', description: 'A natural-language question or keywords' },
+      // 参数说明（英文）：最多返回条数
+      limit: { type: 'number', description: 'Max results to return, default 8, max 20' }
     },
     required: ['query'],
     additionalProperties: false

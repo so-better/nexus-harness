@@ -2,6 +2,7 @@
  * 知识库服务：导入文本来源、切分索引、全文检索与重建。
  */
 
+import { mt } from '../../i18n';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
@@ -52,7 +53,7 @@ const MAX_IMPORT_FILE_BYTES = 10_000_000;
 const MAX_DIRECTORY_FILES = 500;
 const MAX_IMPORT_TOTAL_BYTES = 30_000_000;
 const MAX_SEARCH_LIMIT = 20;
-const MISSING_SOURCE_ERROR = '本地文件已删除';
+const MISSING_SOURCE_ERROR = mt('ipc.knowledgeSourceDeleted');
 const SKIPPED_DIRECTORIES = new Set([
   '.git',
   '.svn',
@@ -71,7 +72,7 @@ const safeName = (name: string): string => {
     .replace(/[\\/:*?"<>|\p{Cc}]/gu, '_')
     .trim()
     .slice(0, 240);
-  return cleaned || '未命名来源';
+  return cleaned || mt('ipc.knowledgeUnnamedSource');
 };
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
@@ -283,9 +284,11 @@ export class KnowledgeService {
   ): Promise<{ source?: KnowledgeSource; error?: string }> {
     try {
       const info = await stat(path);
-      if (!info.isFile()) return { error: `${name}：不是文件` };
-      if (info.size > MAX_IMPORT_FILE_BYTES) return { error: `${name}：文件过大` };
-      if (BINARY_EXTENSIONS.test(path)) return { error: `${name}：不支持的二进制类型` };
+      if (!info.isFile()) return { error: mt('ipc.knowledgeNotFile', { name }) };
+      if (info.size > MAX_IMPORT_FILE_BYTES)
+        return { error: mt('ipc.knowledgeFileTooLarge', { name }) };
+      if (BINARY_EXTENSIONS.test(path))
+        return { error: mt('ipc.knowledgeBinaryUnsupported', { name }) };
       const id = randomUUID();
       const directory = join(this.knowledgeDirectory, id);
       await mkdir(directory, { recursive: true });
@@ -296,7 +299,7 @@ export class KnowledgeService {
         const text = extracted.output.trim();
         if (!text) {
           await rm(directory, { recursive: true, force: true });
-          return { error: `${name}：没有可提取的文本` };
+          return { error: mt('ipc.knowledgeNoText', { name }) };
         }
         return {
           source: this.insertSource({
@@ -314,7 +317,9 @@ export class KnowledgeService {
         throw error;
       }
     } catch (error) {
-      return { error: `${name}：${error instanceof Error ? error.message : '读取失败'}` };
+      return {
+        error: `${name}：${error instanceof Error ? error.message : mt('ipc.knowledgeReadFailed')}`
+      };
     }
   }
 
@@ -342,7 +347,7 @@ export class KnowledgeService {
   }> {
     const directory = resolve(root);
     const info = await stat(directory);
-    if (!info.isDirectory()) throw new Error('目标不是目录');
+    if (!info.isDirectory()) throw new Error('Target is not a directory');
     const files: Array<{ path: string; name: string; size: number }> = [];
     let totalBytes = 0;
     let skipped = 0;
@@ -353,12 +358,14 @@ export class KnowledgeService {
       try {
         entries = await readdir(current, { withFileTypes: true });
       } catch (error) {
-        errors.push(`${current}：${error instanceof Error ? error.message : '读取失败'}`);
+        errors.push(
+          `${current}：${error instanceof Error ? error.message : mt('ipc.knowledgeReadFailed')}`
+        );
         return;
       }
       for (const entry of entries) {
         if (files.length >= MAX_DIRECTORY_FILES) {
-          errors.push(`导入文件数超过 ${MAX_DIRECTORY_FILES} 个，已停止`);
+          errors.push(mt('ipc.knowledgeTooManyFiles', { max: MAX_DIRECTORY_FILES }));
           return;
         }
         if (entry.name.startsWith('.') || SKIPPED_DIRECTORIES.has(entry.name)) continue;
@@ -375,7 +382,7 @@ export class KnowledgeService {
             continue;
           }
           if (totalBytes + fileInfo.size > MAX_IMPORT_TOTAL_BYTES) {
-            errors.push('目录总大小超过上限，已停止');
+            errors.push(mt('ipc.knowledgeDirTooLarge'));
             return;
           }
           totalBytes += fileInfo.size;
@@ -458,7 +465,7 @@ export class KnowledgeService {
       }
     }
     if (!rawText.trim()) {
-      throw new Error('来源文件不可读，无法重新解析');
+      throw new Error('Source file is not readable; cannot re-parse');
     }
     this.removeFtsBySource(id);
     this.db.prepare('DELETE FROM knowledge_chunks WHERE source_id = ?').run(id);

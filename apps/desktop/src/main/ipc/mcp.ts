@@ -2,6 +2,7 @@
  * MCP IPC：读取、保存和测试单个标准 mcp.json。
  */
 
+import { mt } from '../i18n';
 import { ipcMain } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import { fail, ok, type Result } from '@shared/ipc/result';
@@ -15,7 +16,10 @@ export const registerMcpIpc = (): void => {
     try {
       return ok(await service.getStatus());
     } catch (error) {
-      return fail('MCP_STATUS_FAILED', error instanceof Error ? error.message : '读取 MCP 状态失败');
+      return fail(
+        'MCP_STATUS_FAILED',
+        error instanceof Error ? error.message : mt('ipc.mcpStatusFailed')
+      );
     }
   });
 
@@ -23,18 +27,24 @@ export const registerMcpIpc = (): void => {
     try {
       return ok((await service.readRaw()) ?? '');
     } catch (error) {
-      return fail('MCP_READ_FAILED', error instanceof Error ? error.message : '读取 MCP 配置失败');
+      return fail(
+        'MCP_READ_FAILED',
+        error instanceof Error ? error.message : mt('ipc.mcpReadFailed')
+      );
     }
   });
 
   ipcMain.handle(
     IPC_CHANNELS.mcpTest,
     async (_event, text: unknown): Promise<Result<McpTestResult>> => {
-      if (typeof text !== 'string') return fail('MCP_INVALID_INPUT', 'MCP JSON 不合法');
+      if (typeof text !== 'string') return fail('MCP_INVALID_INPUT', mt('ipc.mcpJsonInvalid'));
       try {
         return ok(await service.testRaw(text));
       } catch (error) {
-        return fail('MCP_TEST_FAILED', error instanceof Error ? error.message : 'MCP 测试失败');
+        return fail(
+          'MCP_TEST_FAILED',
+          error instanceof Error ? error.message : mt('ipc.mcpTestFailed')
+        );
       }
     }
   );
@@ -42,14 +52,14 @@ export const registerMcpIpc = (): void => {
   ipcMain.handle(
     IPC_CHANNELS.mcpSave,
     async (_event, text: unknown): Promise<Result<{ ok: boolean }>> => {
-      if (typeof text !== 'string') return fail('MCP_INVALID_INPUT', 'MCP JSON 不合法');
+      if (typeof text !== 'string') return fail('MCP_INVALID_INPUT', mt('ipc.mcpJsonInvalid'));
       try {
         await service.saveRaw(text);
         return ok({ ok: true });
       } catch (error) {
         return fail(
           'MCP_SAVE_FAILED',
-          error instanceof Error ? error.message : '保存 MCP 配置失败'
+          error instanceof Error ? error.message : mt('ipc.mcpSaveFailed')
         );
       }
     }

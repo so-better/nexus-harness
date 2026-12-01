@@ -66,5 +66,5 @@ export const isSensitivePath = (path: string): boolean => {
  * 授权 root 前执行强校验。
  */
 export const assertGrantableRoot = (path: string): void => {
-  if (isSensitivePath(path)) throw new Error(`敏感路径不可授权：${path}`);
+  if (isSensitivePath(path)) throw new Error(`Sensitive path cannot be authorized: ${path}`);
 };

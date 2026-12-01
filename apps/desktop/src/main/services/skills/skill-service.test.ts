@@ -61,9 +61,7 @@ describe('SkillService', () => {
         expect.objectContaining({ id: 'bundled-skill', source: 'builtin' })
       );
       expect((await service.read('bundled-skill'))?.source).toBe('builtin');
-      await expect(service.delete('bundled-skill')).rejects.toBeInstanceOf(
-        SkillBuiltinDeleteError
-      );
+      await expect(service.delete('bundled-skill')).rejects.toBeInstanceOf(SkillBuiltinDeleteError);
       await writeFile(
         join(source, 'SKILL.md'),
         '---\nname: imported-bundled\ndescription: imported\n---\nBody\n'
@@ -75,7 +73,7 @@ describe('SkillService', () => {
         '---\nname: bundled-skill\ndescription: overridden builtin\n---\nBody\n'
       );
       await expect(service.importDirectory(source)).rejects.toThrow(
-        '不能导入与内置 SKILL 同名'
+        'Cannot import a directory with the same name as a built-in skill'
       );
     } finally {
       await rm(builtinRoot, { recursive: true, force: true });

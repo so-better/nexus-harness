@@ -35,7 +35,7 @@ describe('file tools', () => {
 
     expect(result.ok).toBe(true);
     expect(result.output.startsWith('xxxxxxxxxx')).toBe(true);
-    expect(result.output).toContain('已截断');
+    expect(result.output).toContain('truncated');
   });
 
   it('lists directory entries', async () => {

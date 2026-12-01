@@ -203,7 +203,8 @@ const zhCN = {
   'plugins.user': '用户',
   'plugins.mainCode': '主进程代码',
   'plugins.noShadow': '非隔离',
-  'plugins.noShadowHint': '该插件挂载在普通 DOM（shadowDom: false），其样式可能影响界面；仅在信任时启用。',
+  'plugins.noShadowHint':
+    '该插件挂载在普通 DOM（shadowDom: false），其样式可能影响界面；仅在信任时启用。',
   'plugins.commands': '插件命令',
   'plugins.views': '插件视图',
   'plugins.settings': '插件设置',
@@ -266,8 +267,10 @@ const zhCN = {
   'chat.user': '你',
   'chat.assistant': 'Nexus',
   'chat.system': '系统',
-  'chat.compactionNotice': '会话上下文较长，我已自动整理较早内容，保留关键目标和未完成事项。我们继续。',
+  'chat.compactionNotice':
+    '会话上下文较长，我已自动整理较早内容，保留关键目标和未完成事项。我们继续。',
   'chat.reasoningRetryNotice': '本次思考超出预算，已暂停展开并重试。',
+  'chat.reasoningRetryAgainNotice': '思考再次超出预算，已继续重试。',
   'chat.composerPlaceholder': '描述任务，Enter 发送，Shift+Enter 换行',
   'chat.composerHint': 'Enter 发送 · Shift + Enter 换行 · @ 引用文件 · Tab 切换模式',
   'chat.composerHintNoFiles': 'Enter 发送 · Shift + Enter 换行 · Tab 切换模式',
@@ -306,8 +309,17 @@ const zhCN = {
   'chat.askUserFailed': '提交回答失败',
   'chat.sendFailed': '发送消息失败',
   'chat.continue': '继续',
-  'chat.maxStepsContinueHint': '已达最大执行步骤，可继续执行。',
-  'chat.reasoningContinueHint': '本次思考已超出预算并暂停，可继续执行。',
+  'chat.maxStepsContinueHint': '已达最大执行步骤，点「继续」接着完成。',
+  'chat.reasoningContinueHint': '思考消耗超出预期，已暂停；点「继续」接着完成。',
+  'chat.failure.reasoningLimit':
+    '本次思考超出预算，已暂停。点「继续」我可以接着完成，也可以直接说明要生成的文件与要求。',
+  'chat.failure.maxSteps': '已达最大执行步骤，本次执行已停止。点「继续」可以接着做，或发送新消息。',
+  'chat.failure.outputLimit': '模型输出达到上限，任务未完成。请缩小范围，或让它用工具分段生成。',
+  'chat.failure.emptyResponse':
+    '模型没有返回有效回复。请重试，或明确要求它使用工具、给出更具体的目标。',
+  'chat.failure.noProgress':
+    '检测到重复的相同工具调用且结果未变，已停止本次执行。请调整方法或补充信息。',
+  'chat.failure.provider': '模型服务出错，请检查提供商配置或稍后重试。',
   'file.saveAs': '另存为',
   'file.preview': '预览',
   'common.loading': '加载中…',
@@ -920,7 +932,8 @@ const enUS: Record<MessageKey, string> = {
   'plugins.user': 'User',
   'plugins.mainCode': 'Main-process code',
   'plugins.noShadow': 'No isolation',
-  'plugins.noShadowHint': 'This plugin mounts into plain DOM (shadowDom: false); its styles may affect the UI. Enable only if you trust it.',
+  'plugins.noShadowHint':
+    'This plugin mounts into plain DOM (shadowDom: false); its styles may affect the UI. Enable only if you trust it.',
   'plugins.commands': 'Plugin commands',
   'plugins.views': 'Plugin views',
   'plugins.settings': 'Plugin settings',
@@ -985,7 +998,9 @@ const enUS: Record<MessageKey, string> = {
   'chat.system': 'System',
   'chat.compactionNotice':
     'This conversation got long, so I summarized the earlier parts, keeping the key goals and open items. Let’s continue.',
-  'chat.reasoningRetryNotice': 'This reasoning pass exceeded its budget, so I paused it and retried.',
+  'chat.reasoningRetryNotice':
+    'This reasoning pass exceeded its budget, so I paused it and retried.',
+  'chat.reasoningRetryAgainNotice': 'The reasoning exceeded its budget again, so I kept retrying.',
   'chat.composerPlaceholder': 'Describe a task. Enter to send, Shift+Enter for a new line',
   'chat.composerHint':
     'Enter to send · Shift + Enter for a new line · @ to reference files · Tab to switch mode',
@@ -1026,8 +1041,21 @@ const enUS: Record<MessageKey, string> = {
   'chat.askUserFailed': 'Failed to submit answer',
   'chat.sendFailed': 'Failed to send message',
   'chat.continue': 'Continue',
-  'chat.maxStepsContinueHint': 'Reached the max steps. You can continue.',
-  'chat.reasoningContinueHint': 'Reasoning exceeded the budget and paused. You can continue.',
+  'chat.maxStepsContinueHint': 'Reached the step limit. Click “Continue” to keep going.',
+  'chat.reasoningContinueHint':
+    'Reasoning used more budget than expected, so I paused. Click “Continue” to keep going.',
+  'chat.failure.reasoningLimit':
+    'Thinking exceeded its budget, so I paused. Click “Continue” and I’ll finish, or just tell me the file and requirements.',
+  'chat.failure.maxSteps':
+    'Reached the maximum steps; the run stopped. Click “Continue” to keep going, or send a new message.',
+  'chat.failure.outputLimit':
+    'The model hit its output limit before finishing. Narrow the task or have it write output in segments via tools.',
+  'chat.failure.emptyResponse':
+    'The model returned no valid reply. Retry, or ask it explicitly to use a tool and give a more specific goal.',
+  'chat.failure.noProgress':
+    'Repeated identical tool calls with unchanged results were detected, so the run stopped. Change the approach or add information.',
+  'chat.failure.provider':
+    'The model service failed. Check the provider configuration or retry later.',
   'file.saveAs': 'Save as',
   'file.preview': 'Preview',
   'common.loading': 'Loading…',
@@ -1366,7 +1394,8 @@ const enUS: Record<MessageKey, string> = {
   'settings.shortcutInvalid': 'Shortcut needs ⌘/Ctrl or Alt',
   'settings.shortcutSaved': 'Shortcut updated',
   'settings.shortcutSaveFailed': 'Failed to save shortcut',
-  'settings.shortcutConflictOnLoad': '{count} shortcut conflict(s) detected — adjust in Settings → Shortcuts.',
+  'settings.shortcutConflictOnLoad':
+    '{count} shortcut conflict(s) detected — adjust in Settings → Shortcuts.',
   'settings.shortcutDesc.palette': 'Open the command palette',
   'settings.shortcutDesc.newSession': 'Start a new session',
   'settings.shortcutDesc.search': 'Search messages across sessions',

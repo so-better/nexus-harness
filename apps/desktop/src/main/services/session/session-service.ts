@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { createNexusEvent } from '@nexus/core';
+import { mt } from '../../i18n';
 import { assertGrantableRoot } from '@nexus/runtime-utils';
 import type { DatabaseSync } from 'node:sqlite';
 import type { NexusEvent } from '@shared/events';
@@ -48,7 +49,8 @@ interface SessionRow {
   last_active_at: number;
 }
 
-const DEFAULT_SESSION_TITLE = '新会话';
+/** 默认会话标题（按界面语言）；新会话创建与占位判断共用 */
+export const defaultSessionTitle = (): string => mt('session.defaultTitle');
 
 const toRoot = (row: SessionRootRow): SessionRoot => ({
   id: row.id,
@@ -114,7 +116,7 @@ export class SessionService {
   create(input: SessionCreateInput = {}): SessionSummary {
     const id = randomUUID();
     const now = Date.now();
-    const title = input.title?.trim() || DEFAULT_SESSION_TITLE;
+    const title = input.title?.trim() || defaultSessionTitle();
     const mode = input.mode ?? 'build';
     const approvalPolicy = input.approvalPolicy ?? 'ask';
 
@@ -279,7 +281,7 @@ export class SessionService {
     if (
       !current ||
       current.titleSource !== 'auto' ||
-      current.title !== DEFAULT_SESSION_TITLE ||
+      current.title !== defaultSessionTitle() ||
       !title.trim()
     ) {
       return undefined;
@@ -289,9 +291,9 @@ export class SessionService {
     return this.transaction(() => {
       const result = this.db
         .prepare(
-          "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND title_source = 'auto' AND title = ?"
+          "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND title_source = 'auto'"
         )
-        .run(title.trim(), now, id, DEFAULT_SESSION_TITLE);
+        .run(title.trim(), now, id);
       if (Number(result.changes) === 0) return undefined;
       this.appendEvent(
         createNexusEvent({
@@ -498,7 +500,7 @@ export class SessionService {
 
   private getRequired(id: string): SessionSummary {
     const session = this.get(id);
-    if (!session) throw new Error(`会话不存在：${id}`);
+    if (!session) throw new Error(`Session not found: ${id}`);
     return session;
   }
 }

@@ -62,7 +62,7 @@ export class SessionHistoryService {
           toolCallId,
           content: JSON.stringify({
             code: 'TOOL_RESULT_MISSING',
-            message: '工具结果缺失，可能是运行中断'
+            message: 'Tool result missing, possibly due to an interrupted run'
           }),
           ...(approvalStatus === undefined ? {} : { approvalStatus })
         });
@@ -161,7 +161,7 @@ export class SessionHistoryService {
           const images = await loadHistoryImages(payload.images);
           messages.push({
             role: 'user',
-            content: `${appendFileReferences(content, references)}${attachments?.length ? `\n\n${attachments.map((item) => `[附件] ${item.name}`).join('\n')}` : ''}`,
+            content: `${appendFileReferences(content, references)}${attachments?.length ? `\n\n${attachments.map((item) => `[Attachment] ${item.name}`).join('\n')}` : ''}`,
             ...(attachments?.length ? { attachmentIds: attachments.map((item) => item.id) } : {}),
             ...(images.length ? { images } : {})
           });

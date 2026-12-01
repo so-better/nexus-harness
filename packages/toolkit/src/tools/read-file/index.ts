@@ -18,17 +18,23 @@ const inputSchema = z.object({
   maxBytes: z.number().int().positive().max(1_000_000).optional()
 });
 
+// 工具说明与参数均注入模型：
+// 读取授权目录内文本文件，超限截断并可用 offset 继续；path 为目标路径，offset 为起始字节，maxBytes 为本次最大字节数
 export const readFileToolDefinition: FileToolDefinition = {
   name: 'read_file',
-  description: '读取授权目录内的文本文件；超出上限时截断，可用 offset 继续读取后续内容。',
+  description:
+    'Read a text file inside the authorized roots; output is truncated when over the limit and can be continued with offset.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: '相对于 root 的路径或 root 内的绝对路径' },
-      offset: { type: 'number', description: '从该字节偏移开始读取，默认 0' },
-      maxBytes: { type: 'number', description: '本次最大读取字节数' }
+      path: {
+        type: 'string',
+        description: 'Path relative to the root or an absolute path inside the root'
+      },
+      offset: { type: 'number', description: 'Byte offset to start reading from, default 0' },
+      maxBytes: { type: 'number', description: 'Maximum number of bytes to read' }
     },
     required: ['path']
   }
@@ -41,24 +47,29 @@ export const runReadFileTool = async (
   const parsed = validateInput(inputSchema, input);
   const target = await resolveWithinRoots(roots, primaryRoot, parsed.path);
   const info = await stat(target);
-  if (info.isDirectory()) throw new FileToolError('IS_DIRECTORY', `目标是目录：${parsed.path}`);
+  // 目标是目录；二进制/抽取类文件不支持 offset 分页、超限与无可读文本的错误提示
+  if (info.isDirectory())
+    throw new FileToolError('IS_DIRECTORY', `Target is a directory: ${parsed.path}`);
 
   const maxBytes = parsed.maxBytes ?? DEFAULT_MAX_BYTES;
   if (BINARY_EXTENSIONS.test(target)) {
     // 抽取类文件按整个文本截断，分页语义不成立；明确拒绝而非静默忽略 offset
     if ((parsed.offset ?? 0) > 0) {
-      throw new FileToolError('OFFSET_UNSUPPORTED', '二进制/抽取类文件暂不支持 offset 分页');
+      throw new FileToolError(
+        'OFFSET_UNSUPPORTED',
+        'Binary/extracted files do not support offset pagination'
+      );
     }
     if (info.size > MAX_BINARY_READ_BYTES) {
-      throw new FileToolError('FILE_TOO_LARGE', `文件超过 ${MAX_BINARY_READ_BYTES} 字节`);
+      throw new FileToolError('FILE_TOO_LARGE', `File exceeds ${MAX_BINARY_READ_BYTES} bytes`);
     }
     const result = await readTextFileOrExtract(target, maxBytes);
     if (!result.output.trim()) {
       throw new FileToolError(
         'FILE_NO_TEXT',
         target.toLowerCase().endsWith('.pdf')
-          ? `PDF 没有可提取的文本层：${parsed.path}`
-          : `文件没有可读取的文本：${parsed.path}`
+          ? `PDF has no extractable text layer: ${parsed.path}`
+          : `File has no readable text: ${parsed.path}`
       );
     }
     return { ok: true, output: result.output };
@@ -68,7 +79,11 @@ export const runReadFileTool = async (
   const offset = parsed.offset ?? 0;
   if (info.size === 0) return { ok: true, output: '' };
   if (offset >= info.size) {
-    throw new FileToolError('OFFSET_OUT_OF_RANGE', `偏移超出文件大小：${offset}/${info.size}`);
+    // 偏移超出文件大小
+    throw new FileToolError(
+      'OFFSET_OUT_OF_RANGE',
+      `Offset exceeds file size: ${offset}/${info.size}`
+    );
   }
   const remaining = info.size - offset;
   const toRead = Math.min(remaining, maxBytes);
@@ -79,14 +94,16 @@ export const runReadFileTool = async (
       toRead > 0 ? await handle.read(buffer, 0, toRead, offset) : { bytesRead: 0 };
     const chunk = buffer.subarray(0, bytesRead);
     if (chunk.includes(0)) {
-      throw new FileToolError('BINARY_FILE', `无法读取二进制文件：${parsed.path}`);
+      // 无法读取二进制文件
+      throw new FileToolError('BINARY_FILE', `Cannot read binary file: ${parsed.path}`);
     }
     const text = chunk.toString('utf8');
     if (remaining > maxBytes) {
+      // 截断提示：标注已读字节范围与续读 offset
       const end = offset + bytesRead;
       return {
         ok: true,
-        output: `${text}\n\n...[已截断，已读取字节 ${offset}-${end} / 共 ${info.size}；可用 offset=${end} 继续读取]`
+        output: `${text}\n\n...[truncated, read bytes ${offset}-${end} of ${info.size}; continue with offset=${end}]`
       };
     }
     return { ok: true, output: text };

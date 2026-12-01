@@ -159,7 +159,7 @@ export class FileService {
    */
   async saveAs(fileId: string, sessionId: string, targetPath: string): Promise<string> {
     const row = this.get(fileId, sessionId);
-    if (!row) throw new Error('文件不存在');
+    if (!row) throw new Error('File not found');
     await mkdir(dirname(targetPath), { recursive: true });
     await copyFile(row.stored_path, targetPath);
     return targetPath;
@@ -178,8 +178,8 @@ export class FileService {
    */
   async read(fileId: string, sessionId: string, maxBytes = 20_000_000): Promise<FileReadResult> {
     const row = this.get(fileId, sessionId);
-    if (!row) throw new Error('文件不存在');
-    if (Number(row.bytes) > maxBytes) throw new Error('文件超过预览大小上限');
+    if (!row) throw new Error('File not found');
+    if (Number(row.bytes) > maxBytes) throw new Error('File exceeds the preview size limit');
     const data = await readFile(row.stored_path);
     return {
       fileId: row.id,

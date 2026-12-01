@@ -26,11 +26,16 @@ export const resolveSearchRoot = async (
 ): Promise<string> => {
   const resolved = await realpath(target).catch(() => undefined);
   if (!resolved) {
-    throw Object.assign(new Error(`搜索路径不存在：${target}`), { code: 'PATH_NOT_FOUND' });
+    // 搜索路径不存在；路径越界
+    throw Object.assign(new Error(`Search path does not exist: ${target}`), {
+      code: 'PATH_NOT_FOUND'
+    });
   }
   const allowed = roots.some((root) => resolved === root || resolved.startsWith(`${root}${sep}`));
   if (!allowed || isSensitivePath(resolved)) {
-    throw Object.assign(new Error('路径不在授权范围内'), { code: 'PATH_OUTSIDE_ROOT' });
+    throw Object.assign(new Error('Path is outside the authorized roots'), {
+      code: 'PATH_OUTSIDE_ROOT'
+    });
   }
   return resolved;
 };

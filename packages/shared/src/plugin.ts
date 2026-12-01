@@ -97,13 +97,13 @@ const pluginNavigationSchema = z.object({
     .string()
     .regex(
       /^assets\/(?!.*\.\.).+\.(png|jpe?g|webp|gif|svg|ico)$/,
-      'iconAsset 必须是 assets/ 下的图片文件'
+      'iconAsset must be an image file under assets/'
     )
     .optional()
 });
 
 export const pluginManifestSchema = z.object({
-  id: z.string().regex(/^[a-z0-9]+(?:\.[a-z0-9-]+)+$/, '插件 id 必须是反向域名'),
+  id: z.string().regex(/^[a-z0-9]+(?:\.[a-z0-9-]+)+$/, 'Plugin id must be a reverse-domain name'),
   name: z.string().min(1),
   version: z.string().min(1),
   description: z.string().optional(),

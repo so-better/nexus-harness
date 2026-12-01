@@ -121,13 +121,16 @@ const stableStringify = (value: unknown): string => {
   const keys = Object.keys(record).sort();
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`).join(',')}}`;
 };
-/** 推理超限时最多注入几次纠正提示并重试 */
+/** 推理超限时最多注入几次纠正提示并重试。给模型的硬编码文本统一英文。 */
 const MAX_REASONING_RETRIES = 2;
 const REASONING_CORRECTION_PROMPT =
-  '你刚才在 reasoning 中起草了完整实现并触及预算。立即停止在思考里展开代码或文件内容：需要产出文件就立刻调用相应工具（把完整内容放进工具参数，例如 write_file / apply_patch / plugin_write / save_file），需要命令就调用 run_command；不要在思考中继续书写正文。';
+  'You drafted a full implementation inside reasoning and hit the budget. Stop expanding code or file contents in reasoning now: to produce a file, immediately call the appropriate tool and put the full content in its arguments (e.g. write_file / apply_patch / plugin_write / save_file); to run a command, call run_command. Do not keep writing the body in your thinking.';
 /** 无工作区版本：不提及本地文件/命令工具，避免暗示模型去尝试它们 */
 const REASONING_CORRECTION_PROMPT_NO_LOCAL =
-  '你刚才在 reasoning 中起草了完整实现并触及预算。立即停止在思考里展开代码或文件内容：当前无工作区，本地文件/命令工具不可用；需要产出文件就立刻调用 save_file / save_* / plugin_write（把完整内容放进工具参数）；不要在思考中继续书写正文。';
+  'You drafted a full implementation inside reasoning and hit the budget. Stop expanding code or file contents in reasoning now: there is no workspace, so local file/command tools are unavailable; to produce a file, immediately call save_file / save_* / plugin_write and put the full content in its arguments. Do not keep writing the body in your thinking.';
+/** 推理超限失败文案：作为持久化进会话的消息内容（模型可见），英文即可；界面展示由渲染层按错误码本地化 */
+const REASONING_LIMIT_MESSAGE =
+  'Thinking used more budget than expected, so I paused to avoid further spend. Click “Continue” and I’ll finish, or just tell me the file and requirements.';
 
 /**
  * 执行单次 Run；工具失败会作为 tool 消息回填，让模型自行调整。
@@ -256,8 +259,7 @@ export class AgentLoop {
         }
         const failure = {
           code: 'AGENT_REASONING_LIMIT',
-          message:
-            '本次思考超出预算，已暂停。可点「继续」让它接着做，或直接说明要生成的文件与要求。'
+          message: REASONING_LIMIT_MESSAGE
         };
         this.emit('run.failed', { error: failure });
         return {
@@ -294,12 +296,14 @@ export class AgentLoop {
           result.finishReason === 'length'
             ? {
                 code: 'AGENT_OUTPUT_LIMIT',
-                message: '模型输出达到上限，任务未完成。请缩小任务范围，或要求使用工具分段生成。'
+                message:
+                  'The model hit its output limit before finishing. Narrow the task or ask it to write output in segments via tools.'
               }
             : !result.text.trim()
               ? {
                   code: 'AGENT_EMPTY_RESPONSE',
-                  message: '模型未生成有效回复。请重试，或明确要求使用工具/给出更具体目标。'
+                  message:
+                    'The model produced no valid reply. Retry, or ask it explicitly to use a tool or give a more specific goal.'
                 }
               : undefined;
         if (failure) {
@@ -332,7 +336,7 @@ export class AgentLoop {
         if (this.shouldAbortForNoProgress(signature)) {
           const error = {
             code: 'AGENT_NO_PROGRESS',
-            message: `检测到重复的相同工具调用（${call.name}）且结果未变化，已终止本次执行；请调整方法或提供更多信息。`
+            message: `Detected a repeated identical tool call (${call.name}) with an unchanged result; stopped this run. Change approach or provide more information.`
           };
           this.recordToolFailure(call, error);
           this.emit('run.failed', { error });
@@ -364,7 +368,7 @@ export class AgentLoop {
         } else {
           this.emit('tool.failed', {
             toolCallId: call.id,
-            error: toolResult.error ?? { code: 'TOOL_FAILED', message: '工具执行失败' }
+            error: toolResult.error ?? { code: 'TOOL_FAILED', message: 'Tool execution failed' }
           });
         }
 
@@ -420,7 +424,7 @@ export class AgentLoop {
 
     const error = {
       code: 'RUN_MAX_STEPS',
-      message: `已达到最大执行步骤（${maxSteps} 步），本次执行已终止。可继续执行，或发送新消息。`
+      message: `Reached the maximum steps (${maxSteps}). The run stopped; click “Continue” to keep going, or send a new message.`
     };
     this.emit('run.failed', { error });
     return {
@@ -682,14 +686,20 @@ export class AgentLoop {
     const tool = this.options.tools?.find((item) => item.name === call.name);
     if (!tool) {
       if (this.options.blockedTools?.includes(call.name)) {
-        return { code: 'TOOL_MODE_DENIED', message: `当前模式不可用工具：${call.name}` };
+        return {
+          code: 'TOOL_MODE_DENIED',
+          message: `Tool not available in the current mode: ${call.name}`
+        };
       }
-      return { code: 'TOOL_NOT_FOUND', message: `未注册工具：${call.name}` };
+      return { code: 'TOOL_NOT_FOUND', message: `Unknown tool: ${call.name}` };
     }
 
     const gateway = this.options.permissionGateway;
     if (!gateway || !gateway.has(tool.permission)) {
-      return { code: 'TOOL_PERMISSION_DENIED', message: `缺少工具权限：${tool.permission}` };
+      return {
+        code: 'TOOL_PERMISSION_DENIED',
+        message: `Missing tool permission: ${tool.permission}`
+      };
     }
 
     // 审批前的动态门禁：命中即直接拒绝，不打扰用户走审批
@@ -709,7 +719,7 @@ export class AgentLoop {
       }
       const approve = this.options.approveTool;
       if (!approve) {
-        return { code: 'TOOL_APPROVAL_REQUIRED', message: `工具需要审批：${call.name}` };
+        return { code: 'TOOL_APPROVAL_REQUIRED', message: `Tool requires approval: ${call.name}` };
       }
 
       const approvalId = randomUUID();
@@ -727,7 +737,7 @@ export class AgentLoop {
         });
         this.approvalStatuses.set(call.id, approved ? 'approved' : 'rejected');
         if (!approved) {
-          return { code: 'TOOL_APPROVAL_DENIED', message: `工具审批被拒绝：${call.name}` };
+          return { code: 'TOOL_APPROVAL_DENIED', message: `Tool approval denied: ${call.name}` };
         }
       } catch (error) {
         this.approvalStatuses.set(call.id, 'rejected');
@@ -769,7 +779,7 @@ export class AgentLoop {
       return {
         ok: false,
         output: '',
-        error: { code: 'TOOL_EXECUTOR_MISSING', message: `工具执行器缺失：${call.name}` }
+        error: { code: 'TOOL_EXECUTOR_MISSING', message: `Tool executor missing: ${call.name}` }
       };
     }
 

@@ -9,14 +9,18 @@ import type { MemoryService } from '../memory/memory-service';
 
 export const memorySearchToolDefinition: AgentToolDefinition = {
   name: 'memory_search',
-  description: '按关键词搜索用户长期记忆；适合需要回忆用户偏好、长期事实或已确认决策时使用。',
+  // 工具说明（英文，注入模型 schema）：按关键词搜索用户长期记忆
+  description:
+    'Search the user\u2019s long-term memory by keyword; use when you need to recall user preferences, long-term facts, or confirmed decisions.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      query: { type: 'string', description: '搜索关键词或自然语言查询' },
-      limit: { type: 'number', description: '最多返回条数，默认 10，最大 20' }
+      // 参数说明（英文）：搜索关键词或自然语言查询
+      query: { type: 'string', description: 'Search keywords or a natural-language query' },
+      // 参数说明（英文）：最多返回条数
+      limit: { type: 'number', description: 'Max results to return, default 10, max 20' }
     },
     required: ['query'],
     additionalProperties: false
@@ -25,13 +29,16 @@ export const memorySearchToolDefinition: AgentToolDefinition = {
 
 export const memoryReadToolDefinition: AgentToolDefinition = {
   name: 'memory_read',
-  description: '读取一条完整记忆；用于 memory_search 返回片段被截断或需要完整原文时。',
+  // 工具说明（英文，注入模型 schema）：读取一条完整记忆
+  description:
+    'Read one full memory item; use when a memory_search snippet is truncated or you need the complete text.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      id: { type: 'string', description: 'memory_search 返回的记忆 ID' }
+      // 参数说明（英文）：memory_search 返回的记忆 ID
+      id: { type: 'string', description: 'The memory ID returned by memory_search' }
     },
     required: ['id'],
     additionalProperties: false
@@ -54,16 +61,18 @@ export const executeMemoryReadTool = async (
 ): Promise<ToolExecutionResult> => {
   const parsed: MemoryReadInput = memoryReadInputSchema.parse(input);
   if (!memory.settings().retrieval) {
+    // 错误信息（英文）：记忆检索已关闭
     return {
       ok: false,
       output: '',
-      error: { code: 'MEMORY_RETRIEVAL_DISABLED', message: '记忆检索已关闭' }
+      error: { code: 'MEMORY_RETRIEVAL_DISABLED', message: 'Memory retrieval is disabled' }
     };
   }
   const item = memory.find(parsed.id);
   return item && item.status === 'active'
     ? success({ memory: item })
-    : { ok: false, output: '', error: { code: 'MEMORY_NOT_FOUND', message: '记忆不存在' } };
+    : // 错误信息（英文）：记忆不存在
+      { ok: false, output: '', error: { code: 'MEMORY_NOT_FOUND', message: 'Memory not found' } };
 };
 
 /**
@@ -75,10 +84,11 @@ export const executeMemorySearchTool = async (
 ): Promise<ToolExecutionResult> => {
   const parsed: MemorySearchInput = memorySearchInputSchema.parse(input);
   if (!memory.settings().retrieval) {
+    // 错误信息（英文）：记忆检索已关闭
     return {
       ok: false,
       output: '',
-      error: { code: 'MEMORY_RETRIEVAL_DISABLED', message: '记忆检索已关闭' }
+      error: { code: 'MEMORY_RETRIEVAL_DISABLED', message: 'Memory retrieval is disabled' }
     };
   }
   const memories = memory.search(parsed.query, parsed.limit ?? 10);

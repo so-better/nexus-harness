@@ -40,7 +40,7 @@ export class InvalidRunTransitionError extends Error {
     readonly from: RunStatus,
     readonly to: RunStatus
   ) {
-    super(`非法 Run 状态迁移：${from} → ${to}`);
+    super(`Illegal run state transition: ${from} → ${to}`);
     this.name = 'InvalidRunTransitionError';
   }
 }

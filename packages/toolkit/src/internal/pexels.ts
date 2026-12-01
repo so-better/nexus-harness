@@ -39,7 +39,8 @@ export interface PexelsVideoResponse {
 }
 
 export const requestPexels = async <T>(url: string, apiKey: string | undefined): Promise<T> => {
-  if (!apiKey?.trim()) throw new Error('未配置 Pexels API Key');
+  // 未配置 Key；Pexels 请求失败描述
+  if (!apiKey?.trim()) throw new Error('Pexels API key is not configured');
   const response = await fetch(url, {
     headers: {
       authorization: apiKey.trim(),
@@ -47,7 +48,7 @@ export const requestPexels = async <T>(url: string, apiKey: string | undefined):
     },
     signal: AbortSignal.timeout(15_000)
   });
-  if (!response.ok) throw new Error(`Pexels 返回 HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Pexels returned HTTP ${response.status}`);
   return (await response.json()) as T;
 };
 

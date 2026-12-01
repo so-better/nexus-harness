@@ -28,7 +28,9 @@ const getSettingsSchema = z.object({}).strict();
 const updateSettingsSchema = terminalSettingsSchema
   .partial()
   .strict()
-  .refine((value) => Object.keys(value).length > 0, { message: '至少需要一个设置项' });
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one setting is required'
+  });
 const listSchema = z.object({}).strict();
 const createSchema = z
   .object({
@@ -69,7 +71,7 @@ const writeSchema = z
   })
   .strict()
   .refine((value) => Boolean(value.data) || Boolean(value.key), {
-    message: '至少需要 data 或 key'
+    message: 'At least data or key is required'
   });
 
 const pendingInput = new Map<string, string>();
@@ -110,10 +112,16 @@ const tool = (
 });
 
 export const terminalToolDefinitions: AgentToolDefinition[] = [
-  tool('terminal_get_settings', '读取终端 shell、字号、滚回与交互设置。', {}, [], false),
+  tool(
+    'terminal_get_settings',
+    'Read terminal shell, font size, scrollback, and interaction settings.',
+    {},
+    [],
+    false
+  ),
   tool(
     'terminal_update_settings',
-    '更新终端设置；只传需要修改的字段，shell 可设为 null 使用自动检测。',
+    'Update terminal settings; pass only the fields to change; set shell to null to use auto-detection.',
     {
       shell: { type: ['string', 'null'] },
       fontSize: { type: 'number', minimum: 9, maximum: 32 },
@@ -124,10 +132,10 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
     [],
     true
   ),
-  tool('terminal_list', '列出当前会话的终端。', {}, [], false),
+  tool('terminal_list', 'List the terminals in the current session.', {}, [], false),
   tool(
     'terminal_create',
-    '新建一个交互式终端；默认使用当前工作区目录，cwd 必须在已授权工作区内。',
+    'Create an interactive terminal; defaults to the current workspace directory; cwd must be inside an authorized workspace.',
     {
       cwd: { type: 'string' },
       cols: { type: 'number' },
@@ -138,14 +146,14 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
   ),
   tool(
     'terminal_request_access',
-    '请求用户授权 AI 读取和写入当前会话的用户终端；会触发对话审批。',
+    'Request user authorization for the AI to read and write the current session user terminal; triggers an approval.',
     { terminalId: { type: 'string' } },
     ['terminalId'],
     true
   ),
   tool(
     'terminal_read',
-    '读取指定终端的尾部输出与运行状态。',
+    'Read the tail output and running status of a terminal.',
     {
       terminalId: { type: 'string' },
       tailBytes: { type: 'number' }
@@ -155,7 +163,7 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
   ),
   tool(
     'terminal_wait',
-    '等待指定终端出现匹配输出或退出；不传 pattern 时等待终端结束。',
+    'Wait until a terminal produces matching output or exits; without pattern, wait until it ends.',
     {
       terminalId: { type: 'string' },
       pattern: { type: 'string' },
@@ -166,7 +174,7 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
   ),
   tool(
     'terminal_write',
-    '向指定终端写入文本或按键；可操作当前会话的用户终端或 AI 终端，需要审批。',
+    'Write text or keys to a terminal; can target the session user terminal or an AI terminal; requires approval.',
     {
       terminalId: { type: 'string' },
       data: { type: 'string' },
@@ -181,7 +189,7 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
   ),
   tool(
     'terminal_close',
-    '关闭指定终端并终止其进程组。',
+    'Close a terminal and kill its process group.',
     { terminalId: { type: 'string' } },
     ['terminalId'],
     true
@@ -189,7 +197,7 @@ export const terminalToolDefinitions: AgentToolDefinition[] = [
   {
     name: 'open_system_terminal',
     description:
-      '在系统终端（macOS Terminal / Windows 命令提示符）打开已授权目录并可选执行命令；不捕获输出，仅在用户明确要求时使用。',
+      'Open an authorized directory in the system terminal (macOS Terminal / Windows Command Prompt) with an optional command; does not capture output; use only when the user explicitly asks.',
     permission: 'execute',
     requiresApproval: true,
     inputSchema: {
@@ -233,7 +241,8 @@ const resolveAuthorizedCwd = async (
 ): Promise<{ cwd: string } | { error: string }> => {
   try {
     const resolved = await realpath(cwd);
-    if (!(await stat(resolved)).isDirectory()) return { error: '终端目录不存在或不是目录' };
+    if (!(await stat(resolved)).isDirectory())
+      return { error: 'Terminal directory does not exist or is not a directory' };
     const roots = (
       await Promise.all(
         rootPaths.map(async (root) => {
@@ -247,11 +256,11 @@ const resolveAuthorizedCwd = async (
       )
     ).filter((root): root is string => Boolean(root));
     if (!roots.some((root) => isInside(root, resolved))) {
-      return { error: '终端目录不在已授权工作区内' };
+      return { error: 'Terminal directory is not inside an authorized workspace' };
     }
     return { cwd: resolved };
   } catch {
-    return { error: '终端目录不存在或不是目录' };
+    return { error: 'Terminal directory does not exist or is not a directory' };
   }
 };
 
@@ -275,7 +284,7 @@ const isAiAccessGranted = (terminal: TerminalSessionPublic): boolean =>
 const accessDenied = (): ToolExecutionResult =>
   failure(
     'TERMINAL_ACCESS_DENIED',
-    'AI 尚未获得操作该终端的权限。请让 AI 申请终端授权，或在终端标签右键选择「允许 AI 操作」后重试。'
+    'The AI has not been granted access to this terminal. Ask the AI to request terminal access, or right-click the terminal tab and choose "Allow AI access", then retry.'
   );
 
 /**
@@ -288,14 +297,14 @@ export const executeTerminalTool = async (
 ): Promise<ToolExecutionResult> => {
   if (name === 'terminal_get_settings') {
     if (!getSettingsSchema.safeParse(input).success) {
-      return failure('TERMINAL_INVALID_INPUT', '参数不合法');
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid arguments');
     }
     return success(await loadTerminalSettings(options.settingsDir));
   }
 
   if (name === 'terminal_list') {
     if (!listSchema.safeParse(input).success) {
-      return failure('TERMINAL_INVALID_INPUT', '参数不合法');
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid arguments');
     }
     return success({ terminals: listForSession(options) });
   }
@@ -303,11 +312,14 @@ export const executeTerminalTool = async (
   if (name === 'open_system_terminal') {
     const parsed = openSystemTerminalSchema.safeParse(input);
     if (!parsed.success) {
-      return failure('TERMINAL_INVALID_INPUT', '系统终端参数不合法');
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid system terminal arguments');
     }
     const requested = parsed.data.cwd ?? (await resolveDefaultCwd(options.rootPaths));
     if (!requested) {
-      return failure('TERMINAL_WORKSPACE_REQUIRED', '请先选择工作区后再打开系统终端');
+      return failure(
+        'TERMINAL_WORKSPACE_REQUIRED',
+        'Select a workspace before opening the system terminal'
+      );
     }
     const cwdResult = await resolveAuthorizedCwd(requested, options.rootPaths);
     if ('error' in cwdResult) return failure('TERMINAL_INVALID_CWD', cwdResult.error);
@@ -323,7 +335,7 @@ export const executeTerminalTool = async (
     } catch (error) {
       return failure(
         'TERMINAL_OPEN_FAILED',
-        error instanceof Error ? error.message : '打开系统终端失败'
+        error instanceof Error ? error.message : 'Failed to open the system terminal'
       );
     }
     return success({
@@ -335,13 +347,13 @@ export const executeTerminalTool = async (
 
   if (name === 'terminal_update_settings') {
     const parsed = updateSettingsSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端设置参数不合法');
+    if (!parsed.success)
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal settings arguments');
     const current = await loadTerminalSettings(options.settingsDir);
     const next: TerminalSettings = {
       shell: parsed.data.shell !== undefined ? parsed.data.shell : current.shell,
       // 空串归一化为 null，避免配置里出现无意义的空值
-      aiShell:
-        parsed.data.aiShell === undefined ? current.aiShell : parsed.data.aiShell || null,
+      aiShell: parsed.data.aiShell === undefined ? current.aiShell : parsed.data.aiShell || null,
       fontSize: parsed.data.fontSize ?? current.fontSize,
       scrollback: parsed.data.scrollback ?? current.scrollback,
       copyOnSelect: parsed.data.copyOnSelect ?? current.copyOnSelect,
@@ -350,20 +362,20 @@ export const executeTerminalTool = async (
     if (next.shell) {
       try {
         if (!(await stat(next.shell)).isFile()) {
-          return failure('TERMINAL_SETTINGS_INVALID', 'Shell 路径不存在');
+          return failure('TERMINAL_SETTINGS_INVALID', 'Shell path does not exist');
         }
       } catch {
-        return failure('TERMINAL_SETTINGS_INVALID', 'Shell 路径不存在');
+        return failure('TERMINAL_SETTINGS_INVALID', 'Shell path does not exist');
       }
     }
     // AI shell 的路径形态需真实存在；裸命令名交由系统 PATH 解析
     if (next.aiShell && !isBareShellName(next.aiShell)) {
       try {
         if (!(await stat(next.aiShell)).isFile()) {
-          return failure('TERMINAL_SETTINGS_INVALID', 'AI Shell 路径不存在');
+          return failure('TERMINAL_SETTINGS_INVALID', 'AI shell path does not exist');
         }
       } catch {
-        return failure('TERMINAL_SETTINGS_INVALID', 'AI Shell 路径不存在');
+        return failure('TERMINAL_SETTINGS_INVALID', 'AI shell path does not exist');
       }
     }
     try {
@@ -371,17 +383,21 @@ export const executeTerminalTool = async (
     } catch (error) {
       return failure(
         'TERMINAL_SETTINGS_FAILED',
-        error instanceof Error ? error.message : '保存终端设置失败'
+        error instanceof Error ? error.message : 'Failed to save terminal settings'
       );
     }
   }
 
   if (name === 'terminal_request_access') {
     const parsed = requestAccessSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端访问申请参数不合法');
+    if (!parsed.success)
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal access request arguments');
     const snapshot = terminalService.readOutput(parsed.data.terminalId, 1);
     if (!snapshot || !isTerminalVisible(options, snapshot.terminal)) {
-      return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+      return failure(
+        'TERMINAL_NOT_FOUND',
+        'Terminal not found or does not belong to the current session'
+      );
     }
     if (snapshot.terminal.source === 'ai' || snapshot.terminal.aiAccess === true) {
       return success({
@@ -393,18 +409,22 @@ export const executeTerminalTool = async (
     const granted = terminalService.setAiAccess(parsed.data.terminalId, true);
     return granted
       ? success({ terminalId: parsed.data.terminalId, allowed: true, alreadyGranted: false })
-      : failure('TERMINAL_ACCESS_UPDATE_FAILED', '更新终端授权失败');
+      : failure('TERMINAL_ACCESS_UPDATE_FAILED', 'Failed to update terminal access');
   }
 
   if (name === 'terminal_read') {
     const parsed = readSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端读取参数不合法');
+    if (!parsed.success)
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal read arguments');
     const snapshot = terminalService.readOutput(
       parsed.data.terminalId,
       parsed.data.tailBytes ?? 4_000
     );
     if (!snapshot || !isTerminalVisible(options, snapshot.terminal)) {
-      return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+      return failure(
+        'TERMINAL_NOT_FOUND',
+        'Terminal not found or does not belong to the current session'
+      );
     }
     if (!isAiAccessGranted(snapshot.terminal)) return accessDenied();
     if (snapshot.terminal.status !== 'running') clearPendingInput(parsed.data.terminalId);
@@ -417,17 +437,25 @@ export const executeTerminalTool = async (
 
   if (name === 'terminal_wait') {
     const parsed = waitSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端等待参数不合法');
+    if (!parsed.success)
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal wait arguments');
     const timeoutMs = parsed.data.timeoutMs ?? 15_000;
     const deadline = Date.now() + timeoutMs;
     while (true) {
       if (options.signal?.aborted) {
-        return failure('TERMINAL_WAIT_CANCELLED', '终端等待已取消');
+        return failure('TERMINAL_WAIT_CANCELLED', 'Terminal wait cancelled');
       }
       const snapshot = terminalService.readOutput(parsed.data.terminalId, 200_000);
-      if (!snapshot) return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+      if (!snapshot)
+        return failure(
+          'TERMINAL_NOT_FOUND',
+          'Terminal not found or does not belong to the current session'
+        );
       if (!isTerminalVisible(options, snapshot.terminal)) {
-        return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+        return failure(
+          'TERMINAL_NOT_FOUND',
+          'Terminal not found or does not belong to the current session'
+        );
       }
       if (!isAiAccessGranted(snapshot.terminal)) return accessDenied();
       if (snapshot.terminal.status !== 'running') clearPendingInput(parsed.data.terminalId);
@@ -470,10 +498,13 @@ export const executeTerminalTool = async (
 
   if (name === 'terminal_create') {
     const parsed = createSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端参数不合法');
+    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal arguments');
     const defaultCwd = await resolveDefaultCwd(options.rootPaths);
     if (!parsed.data.cwd && !defaultCwd) {
-      return failure('TERMINAL_WORKSPACE_REQUIRED', '请先选择工作区后再创建 AI 终端');
+      return failure(
+        'TERMINAL_WORKSPACE_REQUIRED',
+        'Select a workspace before creating an AI terminal'
+      );
     }
     const cwdResult = await resolveAuthorizedCwd(parsed.data.cwd ?? defaultCwd!, options.rootPaths);
     if ('error' in cwdResult) {
@@ -495,22 +526,26 @@ export const executeTerminalTool = async (
     } catch (error) {
       return failure(
         'TERMINAL_CREATE_FAILED',
-        error instanceof Error ? error.message : '创建终端失败'
+        error instanceof Error ? error.message : 'Failed to create terminal'
       );
     }
   }
 
   if (name === 'terminal_write') {
     const parsed = writeSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端写入参数不合法');
+    if (!parsed.success)
+      return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal write arguments');
     const snapshot = terminalService.readOutput(parsed.data.terminalId, 1);
     if (!snapshot || !isTerminalVisible(options, snapshot.terminal)) {
-      return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+      return failure(
+        'TERMINAL_NOT_FOUND',
+        'Terminal not found or does not belong to the current session'
+      );
     }
     if (!isAiAccessGranted(snapshot.terminal)) return accessDenied();
     if (snapshot.terminal.status !== 'running') {
       clearPendingInput(parsed.data.terminalId);
-      return failure('TERMINAL_NOT_RUNNING', '终端已退出，无法写入');
+      return failure('TERMINAL_NOT_RUNNING', 'Terminal has exited; cannot write');
     }
     // 按终端 id + pid 记录未提交输入；复用标签会更换 pid，旧输入不会串到新 shell
     const key = pendingKey(snapshot.terminal);
@@ -533,7 +568,7 @@ export const executeTerminalTool = async (
     if (parsed.data.submit && !/[\r\n]$/.test(payload)) payload += '\r';
     if (parsed.data.key) payload += keys[parsed.data.key] ?? '';
     if (!terminalService.write(parsed.data.terminalId, payload)) {
-      return failure('TERMINAL_WRITE_FAILED', '终端写入失败');
+      return failure('TERMINAL_WRITE_FAILED', 'Failed to write to terminal');
     }
     return success({
       terminalId: parsed.data.terminalId,
@@ -543,16 +578,19 @@ export const executeTerminalTool = async (
 
   if (name === 'terminal_close') {
     const parsed = closeSchema.safeParse(input);
-    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', '终端 ID 不合法');
+    if (!parsed.success) return failure('TERMINAL_INVALID_INPUT', 'Invalid terminal id');
     if (!listForSession(options).some((terminal) => terminal.id === parsed.data.terminalId)) {
-      return failure('TERMINAL_NOT_FOUND', '终端不存在或不属于当前会话');
+      return failure(
+        'TERMINAL_NOT_FOUND',
+        'Terminal not found or does not belong to the current session'
+      );
     }
     const closed = terminalService.close(parsed.data.terminalId);
     if (closed) clearPendingInput(parsed.data.terminalId);
     return closed
       ? success({ terminalId: parsed.data.terminalId, closed })
-      : failure('TERMINAL_CLOSE_FAILED', '关闭终端失败');
+      : failure('TERMINAL_CLOSE_FAILED', 'Failed to close terminal');
   }
 
-  return failure('TERMINAL_UNKNOWN_ACTION', `未知终端操作：${name}`);
+  return failure('TERMINAL_UNKNOWN_ACTION', `Unknown terminal action: ${name}`);
 };

@@ -29,19 +29,24 @@ const inputSchema = z.object({
   limit: z.number().int().positive().max(MAX_SEARCH_RESULTS).optional()
 });
 
+// 工具说明与参数注入模型：搜索文本内容，返回路径/行号/匹配行，结果过多用 offset 分页
 export const grepToolDefinition: FileToolDefinition = {
   name: 'grep',
-  description: '在授权目录内搜索文本内容，返回路径、行号与匹配行；结果过多时用 offset 继续。',
+  description:
+    'Search text content inside the authorized roots, returning path, line number, and matching line; use offset to continue when there are too many results.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
     type: 'object',
     properties: {
-      pattern: { type: 'string', description: '正则表达式' },
-      path: { type: 'string', description: '搜索起点：文件或目录；省略时使用 root' },
-      glob: { type: 'string', description: '可选文件过滤模式' },
-      offset: { type: 'number', description: '跳过前若干个匹配，默认 0' },
-      limit: { type: 'number', description: '本次最多返回的匹配数' }
+      pattern: { type: 'string', description: 'Regular expression' },
+      path: {
+        type: 'string',
+        description: 'Search starting point: a file or directory; defaults to the root'
+      },
+      glob: { type: 'string', description: 'Optional file filter pattern' },
+      offset: { type: 'number', description: 'Number of matches to skip, default 0' },
+      limit: { type: 'number', description: 'Maximum number of matches to return' }
     },
     required: ['pattern']
   }
@@ -60,10 +65,11 @@ export const runGrepTool = async (
   try {
     matcher = new RegExp(parsed.pattern, 'i');
   } catch {
+    // 正则表达式不合法
     return {
       ok: false,
       output: '',
-      error: { code: 'INVALID_PATTERN', message: '正则表达式不合法' }
+      error: { code: 'INVALID_PATTERN', message: 'Invalid regular expression' }
     };
   }
   const fileMatcher = parsed.glob ? globToRegExp(parsed.glob) : undefined;
@@ -108,14 +114,15 @@ export const runGrepTool = async (
     });
   }
   if (matched === 0) {
-    return { ok: true, output: '', error: { code: 'NO_MATCHES', message: '没有匹配内容' } };
+    // 没有匹配内容；还有更多匹配的续读 offset
+    return { ok: true, output: '', error: { code: 'NO_MATCHES', message: 'No matches found' } };
   }
   const more = capped || matched > offset + lines.length;
   const output = lines.join('\n');
   return {
     ok: true,
     output: more
-      ? `${output}${output ? '\n' : ''}...[还有更多匹配，可用 offset=${offset + lines.length} 继续]`
+      ? `${output}${output ? '\n' : ''}...[more matches available, continue with offset=${offset + lines.length}]`
       : output
   };
 };

@@ -2,6 +2,7 @@
  * 文件 IPC：输出文件另存为。
  */
 
+import { mt } from '../i18n';
 import { dialog, ipcMain } from 'electron';
 import {
   fileReadInputSchema,
@@ -29,15 +30,15 @@ export const registerFilesIpc = (): void => {
     IPC_CHANNELS.filesSaveAs,
     async (_event, rawInput: unknown): Promise<Result<FileSaveAsResult>> => {
       const parsed = fileSaveAsInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('FILES_INVALID_INPUT', '文件参数不合法');
+      if (!parsed.success) return fail('FILES_INVALID_INPUT', mt('ipc.filesInvalidInput'));
       if (!sessionExists(parsed.data.sessionId)) {
-        return fail('SESSION_NOT_FOUND', '会话不存在');
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFound'));
       }
       const meta = files.getMeta(parsed.data.fileId, parsed.data.sessionId);
-      if (!meta) return fail('FILE_NOT_FOUND', '文件不存在');
+      if (!meta) return fail('FILE_NOT_FOUND', mt('ipc.fileNotFound'));
 
       const result = await dialog.showSaveDialog({
-        title: '另存为',
+        title: mt('dialog.saveAs'),
         defaultPath: meta.name
       });
       if (result.canceled || !result.filePath) {
@@ -47,7 +48,10 @@ export const registerFilesIpc = (): void => {
         await files.saveAs(meta.id, parsed.data.sessionId, result.filePath);
         return ok({ fileId: meta.id, saved: true, path: result.filePath });
       } catch (error) {
-        return fail('FILE_SAVE_FAILED', error instanceof Error ? error.message : '保存文件失败');
+        return fail(
+          'FILE_SAVE_FAILED',
+          error instanceof Error ? error.message : mt('ipc.fileSaveFailed')
+        );
       }
     }
   );
@@ -56,7 +60,7 @@ export const registerFilesIpc = (): void => {
     IPC_CHANNELS.filesRead,
     async (_event, rawInput: unknown): Promise<Result<FileReadResult>> => {
       const parsed = fileReadInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('FILES_INVALID_INPUT', '文件预览参数不合法');
+      if (!parsed.success) return fail('FILES_INVALID_INPUT', mt('ipc.filePreviewInvalidInput'));
       try {
         return ok(
           await new FileService(getDatabase()).read(parsed.data.fileId, parsed.data.sessionId)
@@ -64,7 +68,7 @@ export const registerFilesIpc = (): void => {
       } catch (error) {
         return fail(
           'FILES_READ_FAILED',
-          error instanceof Error ? error.message : '读取输出文件失败'
+          error instanceof Error ? error.message : mt('ipc.fileReadFailed')
         );
       }
     }

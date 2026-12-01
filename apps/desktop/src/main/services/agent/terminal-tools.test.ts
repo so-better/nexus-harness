@@ -209,7 +209,7 @@ describe('terminal tools', () => {
       ok: false,
       error: {
         code: 'TERMINAL_ACCESS_DENIED',
-        message: expect.stringContaining('允许 AI 操作')
+        message: expect.stringContaining('Allow AI access')
       }
     });
   });

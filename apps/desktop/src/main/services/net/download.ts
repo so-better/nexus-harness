@@ -62,19 +62,19 @@ export const downloadToFile = async (
 
     if (REDIRECT_STATUS.has(response.status)) {
       const location = response.headers.get('location');
-      if (!location) throw new Error('下载失败：重定向缺少 Location');
+      if (!location) throw new Error('Download failed: redirect is missing Location');
       currentUrl = new URL(location, url).toString();
       continue;
     }
     break;
   }
 
-  if (!response) throw new Error('下载失败：重定向次数过多');
-  if (!response.ok || !response.body) throw new Error(`下载失败：HTTP ${response.status}`);
+  if (!response) throw new Error('Download failed: too many redirects');
+  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
 
   const declaredLength = Number(response.headers.get('content-length') ?? '');
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    throw new Error('下载失败：文件超过大小上限');
+    throw new Error('Download failed: file exceeds the size limit');
   }
 
   let bytes = 0;
@@ -85,7 +85,8 @@ export const downloadToFile = async (
   // 边写边计数，防止缺少或伪造 content-length 的超大响应
   nodeStream.on('data', (chunk: Buffer) => {
     bytes += chunk.length;
-    if (bytes > maxBytes) nodeStream.destroy(new Error('下载失败：文件超过大小上限'));
+    if (bytes > maxBytes)
+      nodeStream.destroy(new Error('Download failed: file exceeds the size limit'));
     if (options.onProgress) {
       const now = Date.now();
       if (now - lastProgressAt >= 400) {

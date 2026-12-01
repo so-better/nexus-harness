@@ -5,6 +5,7 @@
  */
 
 import type { ChatProvider, ProviderStreamEvent } from '@nexus/providers';
+import { mt } from '../../i18n';
 import type { UsageSummary } from '@nexus/shared';
 
 const TITLE_TIMEOUT_MS = 15_000;
@@ -13,10 +14,10 @@ const MAX_TITLE_LENGTH = 32;
 const MIN_ECHO_LENGTH = 8;
 
 const TITLE_SYSTEM_PROMPT =
-  '你是会话标题生成器。只输出一条标题，不要回答、复述、引用或续写用户消息，不要解释，只输出标题本身。要求：简洁、具体、可区分，最多 16 个汉字或 32 个字符，使用用户消息的主要语言。';
+  'You generate a session title. Output only a title: do not answer, restate, quote, or continue the user message; no explanation, just the title. Requirements: concise, specific, distinguishable; at most 16 CJK characters or 32 characters; in the main language of the user message.';
 
 const RETRY_SYSTEM_PROMPT =
-  '你只负责起标题，绝不复述或续写用户原文。只输出一条不超过 16 个汉字或 32 个字符的标题，不要任何其他内容、引号或标点。';
+  'You only write a title and must never restate or continue the user message. Output only one title of at most 16 CJK characters or 32 characters, with no other content, quotes, or punctuation.';
 
 /**
  * 清理模型返回的标题，去掉 Markdown、引号与多余空白。
@@ -34,7 +35,7 @@ export const sanitizeTitle = (value: string): string =>
  */
 export const fallbackTitle = (prompt: string): string => {
   const line = prompt.split(/\r?\n/)[0]?.trim() ?? '';
-  return sanitizeTitle(line) || '新会话';
+  return sanitizeTitle(line) || mt('session.defaultTitle');
 };
 
 /** 归一化文本用于比较，折叠空白 */
@@ -53,7 +54,7 @@ export const looksLikeEcho = (title: string, prompt: string): boolean => {
 
 /** 组装成“给这条消息起标题”的请求，避免模型把它当对话续写 */
 const titleUserContent = (prompt: string): string =>
-  `给下面这条用户消息起一个标题：\n${prompt.slice(0, 2_000)}`;
+  `Give a title for the following user message:\n${prompt.slice(0, 2_000)}`;
 
 interface TitleAttempt {
   text: string;

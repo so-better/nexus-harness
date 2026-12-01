@@ -3,6 +3,7 @@
  * 缺少运行时时先经用户确认再安装到 userData；依赖包通过 pip 安装同样需要确认。
  */
 
+import { mt } from '../../i18n';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -41,21 +42,33 @@ const inputSchema = z
 
 export const runPythonToolDefinition: AgentToolDefinition = {
   name: 'run_python',
+  // 工具说明（英文）：在授权工作目录内运行一段 Python 脚本，适合数据处理、批量文件操作等一步到位的任务。缺少 Python 运行时会请求安装到本机用户目录；packages 中列出的依赖会通过 pip 联网安装。需要审批。
   description:
-    '在授权工作目录内运行一段 Python 脚本，适合数据处理、批量文件操作等一步到位的任务。缺少 Python 运行时会请求安装到本机用户目录；packages 中列出的依赖会通过 pip 联网安装。需要审批。',
+    'Run a Python script inside the authorized working directory; suited to data processing and batch file operations. When the Python runtime is missing it asks to install into the local user directory; dependencies listed in packages are installed over the network via pip. Requires approval.',
   permission: 'execute',
   requiresApproval: true,
   inputSchema: {
     type: 'object',
     properties: {
-      code: { type: 'string', description: 'Python 源码' },
-      cwd: { type: 'string', description: '相对工作目录根的执行目录，默认根目录' },
+      // 参数说明（英文）：Python 源码
+      code: { type: 'string', description: 'Python source code' },
+      // 参数说明（英文）：相对工作目录根的执行目录，默认根目录
+      cwd: {
+        type: 'string',
+        description:
+          'Execution directory relative to the working directory root; defaults to the root'
+      },
       packages: {
         type: 'array',
         items: { type: 'string' },
-        description: '需要 pip 安装的第三方依赖包名'
+        // 参数说明（英文）：需要 pip 安装的第三方依赖包名
+        description: 'Third-party dependency package names to install with pip'
       },
-      timeoutMs: { type: 'number', description: '超时毫秒，默认 30000，上限 120000' }
+      // 参数说明（英文）：超时毫秒，默认 30000，上限 120000
+      timeoutMs: {
+        type: 'number',
+        description: 'Timeout in milliseconds, default 30000, max 120000'
+      }
     },
     required: ['code'],
     additionalProperties: false
@@ -138,18 +151,24 @@ const runScript = async (
       cleanup();
       // 取消优先于其它原因，避免被误判为脚本执行失败
       if (aborted) {
-        resolve(failure('PYTHON_CANCELLED', '执行已取消'));
+        // 错误信息（英文）：执行已取消
+        resolve(failure('PYTHON_CANCELLED', 'Execution cancelled'));
         return;
       }
       if (timedOut) {
-        resolve(failure('PYTHON_TIMEOUT', `执行超时（${timeoutMs}ms）`));
+        // 错误信息（英文）：执行超时
+        resolve(failure('PYTHON_TIMEOUT', `Execution timed out (${timeoutMs}ms)`));
         return;
       }
       if (truncated) {
         resolve({
           ok: false,
           output,
-          error: { code: 'PYTHON_OUTPUT_TRUNCATED', message: '输出超限被截断' }
+          // 错误信息（英文）：输出超限被截断
+          error: {
+            code: 'PYTHON_OUTPUT_TRUNCATED',
+            message: 'Output exceeded the limit and was truncated'
+          }
         });
         return;
       }
@@ -158,7 +177,8 @@ const runScript = async (
         return;
       }
       if (code_ === 0) resolve({ ok: true, output });
-      else resolve(failure('PYTHON_EXIT_NONZERO', `退出码 ${code_ ?? 'unknown'}`));
+      // 错误信息（英文）：退出码
+      else resolve(failure('PYTHON_EXIT_NONZERO', `Exit code ${code_ ?? 'unknown'}`));
     };
 
     const onAbort = (): void => {
@@ -197,11 +217,13 @@ export const executeRunPythonTool = async (
   options: RunPythonOptions
 ): Promise<ToolExecutionResult> => {
   const parsed = inputSchema.safeParse(input);
-  if (!parsed.success) return failure('PYTHON_INVALID_INPUT', 'run_python 参数不合法');
+  // 错误信息（英文）：run_python 参数不合法
+  if (!parsed.success) return failure('PYTHON_INVALID_INPUT', 'Invalid run_python parameters');
 
   const packages = parsed.data.packages ?? [];
   const invalid = packages.find((name) => !isValidPackageSpec(name));
-  if (invalid) return failure('PYTHON_INVALID_PACKAGE', `依赖名不合法：${invalid}`);
+  // 错误信息（英文）：依赖名不合法
+  if (invalid) return failure('PYTHON_INVALID_PACKAGE', `Invalid package name: ${invalid}`);
 
   const root = getAppDataPaths().root;
   const signal = options.signal ? { signal: options.signal } : {};
@@ -212,15 +234,17 @@ export const executeRunPythonTool = async (
       if (options.allowInstall === false) {
         return failure(
           'PYTHON_INSTALL_REQUIRED',
-          '子代理不安装 Python 运行时。请由主 Agent 调用 run_python 触发一次安装（会请求用户确认），之后子代理即可复用。'
+          // 错误信息（英文）：子代理不安装 Python 运行时；请由主 Agent 调用 run_python 触发一次安装
+          'A subagent does not install the Python runtime. Ask the main Agent to call run_python to trigger an installation (which asks the user to confirm); the subagent can then reuse it.'
         );
       }
       const approved = await options.confirm({
-        title: '安装 Python 运行时',
-        description:
-          '本机未检测到可用 Python。将下载并安装独立运行时到应用数据目录（python-build-standalone，约 40–70MB）。'
+        title: mt('python.installRuntimeTitle'),
+        description: mt('python.installRuntimeDesc')
       });
-      if (!approved) return failure('PYTHON_INSTALL_DENIED', '用户拒绝安装 Python 运行时');
+      // 错误信息（英文）：用户拒绝安装 Python 运行时
+      if (!approved)
+        return failure('PYTHON_INSTALL_DENIED', 'The user declined to install the Python runtime');
       try {
         // 单飞安装：并发 Run 触发的安装共享同一次执行
         runtime = await ensureInstalledPython(root, {
@@ -234,7 +258,8 @@ export const executeRunPythonTool = async (
       } catch (error) {
         return failure(
           'PYTHON_INSTALL_FAILED',
-          error instanceof Error ? error.message : '安装 Python 运行时失败'
+          // 错误信息（英文）：安装 Python 运行时失败
+          error instanceof Error ? error.message : 'Failed to install the Python runtime'
         );
       }
     }
@@ -247,21 +272,25 @@ export const executeRunPythonTool = async (
         if (options.allowInstall === false) {
           return failure(
             'PYTHON_PACKAGES_REQUIRED',
-            `子代理不安装 Python 依赖（缺少：${missing.join('、')}）。请由主 Agent 调用 run_python 安装后再继续。`
+            // 错误信息（英文）：子代理不安装 Python 依赖；请由主 Agent 调用 run_python 安装后再继续
+            `A subagent does not install Python dependencies (missing: ${missing.join(', ')}). Ask the main Agent to call run_python to install them, then continue.`
           );
         }
         const approved = await options.confirm({
-          title: '安装 Python 依赖',
-          description: `将通过 pip 联网安装：${missing.join('、')}`
+          title: mt('python.installDepsTitle'),
+          description: mt('python.installDepsDesc', { packages: missing.join(', ') })
         });
-        if (!approved) return failure('PYTHON_PACKAGES_DENIED', '用户拒绝安装依赖');
+        // 错误信息（英文）：用户拒绝安装依赖
+        if (!approved)
+          return failure('PYTHON_PACKAGES_DENIED', 'The user declined to install dependencies');
         try {
           options.onProgress?.({ phase: 'packages', detail: missing.join(', ') });
           await installPackages(runtime, missing, signal);
         } catch (error) {
           return failure(
             'PYTHON_PACKAGES_FAILED',
-            error instanceof Error ? error.message : '安装 Python 依赖失败'
+            // 错误信息（英文）：安装 Python 依赖失败
+            error instanceof Error ? error.message : 'Failed to install Python dependencies'
           );
         }
       }
@@ -276,6 +305,10 @@ export const executeRunPythonTool = async (
       options.signal
     );
   } catch (error) {
-    return failure('PYTHON_RUN_FAILED', error instanceof Error ? error.message : 'Python 执行失败');
+    // 错误信息（英文）：Python 执行失败
+    return failure(
+      'PYTHON_RUN_FAILED',
+      error instanceof Error ? error.message : 'Python execution failed'
+    );
   }
 };

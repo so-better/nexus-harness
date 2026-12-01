@@ -31,7 +31,7 @@ describe('read_file', () => {
       { path: 'a.txt', maxBytes: 5 }
     );
     expect(result.output).toContain('hello');
-    expect(result.output).toContain('已截断');
+    expect(result.output).toContain('truncated');
   });
 
   it('reads the full file when it fits within maxBytes', async () => {
@@ -63,7 +63,7 @@ describe('read_file', () => {
     );
 
     expect(result.output).toContain('456');
-    expect(result.output).toContain('已截断');
+    expect(result.output).toContain('truncated');
     expect(result.output).toContain('offset=7');
   });
 

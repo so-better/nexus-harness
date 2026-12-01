@@ -36,6 +36,6 @@ describe('ContinueRunBar', () => {
     const host = mount(() => {}, 'chat.reasoningContinueHint');
     await nextTick();
 
-    expect(host.textContent).toContain('本次思考已超出预算');
+    expect(host.textContent).toContain('思考消耗超出预期');
   });
 });

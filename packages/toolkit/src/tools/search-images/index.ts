@@ -22,6 +22,7 @@ export const searchImages = async (
     license: 'Pexels License',
     source: 'pexels'
   }));
-  if (results.length === 0) throw new Error('Pexels 没有返回图片');
+  // Pexels 没有返回图片
+  if (results.length === 0) throw new Error('Pexels returned no images');
   return trimMediaOutput(results);
 };

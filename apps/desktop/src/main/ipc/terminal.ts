@@ -2,6 +2,7 @@
  * 内置终端 IPC：创建、输入、调整尺寸、关闭与事件广播。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import type { OpenDialogOptions } from 'electron';
 import { statSync } from 'node:fs';
@@ -88,19 +89,19 @@ export const registerTerminalIpc = (): void => {
       rawInput: unknown
     ): Promise<Result<ReturnType<typeof terminalService.create>>> => {
       const parsed = terminalCreateInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', '终端参数不合法');
+      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalInvalidInput'));
       const session = sessions.get(parsed.data.sessionId);
-      if (!session) return fail('SESSION_NOT_FOUND', '会话不存在');
+      if (!session) return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFound'));
       const root = sessions.listRoots(session.id).find((item) => item.kind === 'directory');
       let cwd = resolveTerminalCwd(root?.path);
       if (parsed.data.cwd) {
         try {
           if (!statSync(parsed.data.cwd).isDirectory()) {
-            return fail('TERMINAL_INVALID_CWD', '终端目录不存在或不是目录');
+            return fail('TERMINAL_INVALID_CWD', mt('ipc.terminalInvalidCwd'));
           }
           cwd = parsed.data.cwd;
         } catch {
-          return fail('TERMINAL_INVALID_CWD', '终端目录不存在');
+          return fail('TERMINAL_INVALID_CWD', mt('ipc.terminalCwdMissing'));
         }
       }
       const settings = await loadTerminalSettings();
@@ -119,7 +120,7 @@ export const registerTerminalIpc = (): void => {
       } catch (error) {
         return fail(
           'TERMINAL_CREATE_FAILED',
-          error instanceof Error ? error.message : '创建终端失败'
+          error instanceof Error ? error.message : mt('ipc.terminalCreateFailed')
         );
       }
     }
@@ -130,7 +131,7 @@ export const registerTerminalIpc = (): void => {
     async (event): Promise<Result<{ path?: string }>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options: OpenDialogOptions = {
-        title: '选择终端工作目录',
+        title: mt('dialog.selectTerminalCwd'),
         properties: ['openDirectory', 'createDirectory']
       };
       const result = window
@@ -145,7 +146,7 @@ export const registerTerminalIpc = (): void => {
     async (event): Promise<Result<{ path?: string }>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options: OpenDialogOptions = {
-        title: '选择 Shell',
+        title: mt('dialog.selectShell'),
         properties: ['openFile', 'showHiddenFiles']
       };
       const result = window
@@ -159,7 +160,7 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalCurrentDirectory,
     async (event, id: unknown): Promise<Result<{ cwd: string | null }>> => {
       if (typeof id !== 'string' || !terminalService.isOwnedBy(id, event.sender.id)) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权访问该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalAccessDenied'));
       }
       return ok({ cwd: await terminalService.currentDirectory(id) });
     }
@@ -169,7 +170,7 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalUpdateTitle,
     (event, rawInput: unknown): Result<{ ok: boolean }> => {
       if (!rawInput || typeof rawInput !== 'object') {
-        return fail('TERMINAL_INVALID_INPUT', '终端标题不合法');
+        return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalTitleInvalid'));
       }
       const { id, title, custom } = rawInput as {
         id?: unknown;
@@ -181,7 +182,7 @@ export const registerTerminalIpc = (): void => {
         typeof title !== 'string' ||
         !terminalService.isOwnedBy(id, event.sender.id)
       ) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权修改该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalModifyDenied'));
       }
       return ok({ ok: terminalService.updateTitle(id, title, custom === true) });
     }
@@ -191,7 +192,7 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalReorder,
     (event, rawIds: unknown): Result<{ ok: boolean }> => {
       if (!Array.isArray(rawIds) || rawIds.some((id) => typeof id !== 'string')) {
-        return fail('TERMINAL_INVALID_INPUT', '终端顺序不合法');
+        return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalOrderInvalid'));
       }
       return ok({ ok: terminalService.reorder(event.sender.id, rawIds) });
     }
@@ -202,10 +203,10 @@ export const registerTerminalIpc = (): void => {
     (event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = terminalAiAccessInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('TERMINAL_INVALID_INPUT', '终端访问参数不合法');
+        return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalAccessInvalid'));
       }
       if (!terminalService.isOwnedBy(parsed.data.id, event.sender.id)) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权修改该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalModifyDenied'));
       }
       return ok({ ok: terminalService.setAiAccess(parsed.data.id, parsed.data.allowed) });
     }
@@ -240,24 +241,25 @@ export const registerTerminalIpc = (): void => {
       rawSettings: unknown
     ): Promise<Result<Awaited<ReturnType<typeof applyTerminalSettings>>>> => {
       const parsed = terminalSettingsSchema.safeParse(rawSettings);
-      if (!parsed.success) return fail('TERMINAL_SETTINGS_INVALID', '终端设置不合法');
+      if (!parsed.success)
+        return fail('TERMINAL_SETTINGS_INVALID', mt('ipc.terminalSettingsInvalid'));
       if (parsed.data.shell) {
         try {
           if (!statSync(parsed.data.shell).isFile()) {
-            return fail('TERMINAL_SETTINGS_INVALID', 'Shell 路径不存在');
+            return fail('TERMINAL_SETTINGS_INVALID', mt('ipc.terminalShellPathMissing'));
           }
         } catch {
-          return fail('TERMINAL_SETTINGS_INVALID', 'Shell 路径不存在');
+          return fail('TERMINAL_SETTINGS_INVALID', mt('ipc.terminalShellPathMissing'));
         }
       }
       // AI shell 的路径形态需真实存在；裸命令名交由系统 PATH 解析，跳过校验
       if (parsed.data.aiShell && !isBareShellName(parsed.data.aiShell)) {
         try {
           if (!statSync(parsed.data.aiShell).isFile()) {
-            return fail('TERMINAL_SETTINGS_INVALID', 'AI Shell 路径不存在');
+            return fail('TERMINAL_SETTINGS_INVALID', mt('ipc.terminalAiShellPathMissing'));
           }
         } catch {
-          return fail('TERMINAL_SETTINGS_INVALID', 'AI Shell 路径不存在');
+          return fail('TERMINAL_SETTINGS_INVALID', mt('ipc.terminalAiShellPathMissing'));
         }
       }
       try {
@@ -265,7 +267,7 @@ export const registerTerminalIpc = (): void => {
       } catch (error) {
         return fail(
           'TERMINAL_SETTINGS_FAILED',
-          error instanceof Error ? error.message : '保存终端设置失败'
+          error instanceof Error ? error.message : mt('ipc.terminalSettingsFailed')
         );
       }
     }
@@ -277,7 +279,8 @@ export const registerTerminalIpc = (): void => {
   ipcMain.handle(
     IPC_CHANNELS.terminalWriteClipboard,
     (_event, text: unknown): Result<{ ok: boolean }> => {
-      if (typeof text !== 'string') return fail('TERMINAL_INVALID_INPUT', '剪贴板内容不合法');
+      if (typeof text !== 'string')
+        return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalClipboardInvalid'));
       clipboard.writeText(text);
       return ok({ ok: true });
     }
@@ -287,7 +290,7 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalBusy,
     async (event, rawInput: unknown): Promise<Result<{ busy: string[] }>> => {
       const parsed = terminalBusyInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', '终端参数不合法');
+      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalInvalidInput'));
       const ids = parsed.data.ids.filter((id) => terminalService.isOwnedBy(id, event.sender.id));
       try {
         const flags = await Promise.all(
@@ -297,7 +300,7 @@ export const registerTerminalIpc = (): void => {
       } catch (error) {
         return fail(
           'TERMINAL_OPERATION_FAILED',
-          error instanceof Error ? error.message : '读取终端状态失败'
+          error instanceof Error ? error.message : mt('ipc.terminalStatusFailed')
         );
       }
     }
@@ -307,16 +310,16 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalWrite,
     (event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = terminalWriteInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', '终端输入不合法');
+      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalInputInvalid'));
       if (!terminalService.isOwnedBy(parsed.data.id, event.sender.id)) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权操作该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalOperationDenied'));
       }
       try {
         return ok({ ok: terminalService.write(parsed.data.id, parsed.data.data, true) });
       } catch (error) {
         return fail(
           'TERMINAL_OPERATION_FAILED',
-          error instanceof Error ? error.message : '写入终端失败'
+          error instanceof Error ? error.message : mt('ipc.terminalWriteFailed')
         );
       }
     }
@@ -326,9 +329,9 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalResize,
     (event, rawInput: unknown): Result<{ ok: boolean }> => {
       const parsed = terminalResizeInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', '终端尺寸不合法');
+      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalSizeInvalid'));
       if (!terminalService.isOwnedBy(parsed.data.id, event.sender.id)) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权操作该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalOperationDenied'));
       }
       try {
         return ok({
@@ -337,7 +340,7 @@ export const registerTerminalIpc = (): void => {
       } catch (error) {
         return fail(
           'TERMINAL_OPERATION_FAILED',
-          error instanceof Error ? error.message : '调整终端尺寸失败'
+          error instanceof Error ? error.message : mt('ipc.terminalResizeFailed')
         );
       }
     }
@@ -347,16 +350,16 @@ export const registerTerminalIpc = (): void => {
     IPC_CHANNELS.terminalClose,
     (event, rawInput: unknown): Result<{ closed: boolean }> => {
       const parsed = terminalCloseInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', '终端参数不合法');
+      if (!parsed.success) return fail('TERMINAL_INVALID_INPUT', mt('ipc.terminalInvalidInput'));
       if (!terminalService.isOwnedBy(parsed.data.id, event.sender.id)) {
-        return fail('TERMINAL_ACCESS_DENIED', '无权操作该终端');
+        return fail('TERMINAL_ACCESS_DENIED', mt('ipc.terminalOperationDenied'));
       }
       try {
         return ok({ closed: terminalService.close(parsed.data.id) });
       } catch (error) {
         return fail(
           'TERMINAL_OPERATION_FAILED',
-          error instanceof Error ? error.message : '关闭终端失败'
+          error instanceof Error ? error.message : mt('ipc.terminalCloseFailed')
         );
       }
     }

@@ -96,16 +96,16 @@ describe('ProviderStore', () => {
   it('rejects reserved reasoning field names', async () => {
     await expect(
       save({ models: [{ ...model('gpt-test'), reasoningField: 'content' }] })
-    ).rejects.toThrow('思考内容字段不合法');
+    ).rejects.toThrow('Invalid reasoning field');
   });
 
   it('rejects reserved and sensitive model extra params', async () => {
     await expect(
       save({ models: [{ ...model('gpt-test'), extraParams: { model: 'override' } }] })
-    ).rejects.toThrow('保留字段');
+    ).rejects.toThrow('reserved fields');
     await expect(
       save({ models: [{ ...model('gpt-test'), extraParams: { api_key: 'secret' } }] })
-    ).rejects.toThrow('敏感字段');
+    ).rejects.toThrow('sensitive fields');
   });
 
   it('stores custom headers locally and returns them for editing', async () => {
@@ -169,5 +169,4 @@ describe('ProviderStore', () => {
     await expect(store.get(saved.id)).resolves.toBeUndefined();
     await expect(store.list()).resolves.toEqual([]);
   });
-
 });

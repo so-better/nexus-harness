@@ -2,6 +2,7 @@
  * Artifact IPC：按会话与 ID 读取长输出，路径由主进程解析。
  */
 
+import { mt } from '../i18n';
 import { dialog, ipcMain } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
@@ -27,11 +28,15 @@ export const registerArtifactIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<ArtifactReadResult>> => {
       const parsed = artifactReadInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('ARTIFACT_INVALID_INPUT', '产物参数不合法', parsed.error.flatten());
+        return fail(
+          'ARTIFACT_INVALID_INPUT',
+          mt('ipc.artifactInvalidInput'),
+          parsed.error.flatten()
+        );
       }
 
       const artifact = await artifacts.read(parsed.data.sessionId, parsed.data.artifactId);
-      if (!artifact) return fail('ARTIFACT_NOT_FOUND', '产物不存在或不可读取');
+      if (!artifact) return fail('ARTIFACT_NOT_FOUND', mt('ipc.artifactNotFound'));
 
       return ok(artifact);
     }
@@ -42,10 +47,10 @@ export const registerArtifactIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<ArtifactMetaResult>> => {
       const parsed = artifactReadInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('ARTIFACT_INVALID_INPUT', '产物参数不合法');
+        return fail('ARTIFACT_INVALID_INPUT', mt('ipc.artifactInvalidInput'));
       }
       const meta = await artifacts.meta(parsed.data.sessionId, parsed.data.artifactId);
-      if (!meta) return fail('ARTIFACT_NOT_FOUND', '产物不存在或不可读取');
+      if (!meta) return fail('ARTIFACT_NOT_FOUND', mt('ipc.artifactNotFound'));
       return ok(meta);
     }
   );
@@ -55,14 +60,14 @@ export const registerArtifactIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<ArtifactSaveAsResult>> => {
       const parsed = artifactSaveAsInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('ARTIFACT_INVALID_INPUT', '产物参数不合法');
+        return fail('ARTIFACT_INVALID_INPUT', mt('ipc.artifactInvalidInput'));
       }
 
       const meta = await artifacts.meta(parsed.data.sessionId, parsed.data.artifactId);
-      if (!meta) return fail('ARTIFACT_NOT_FOUND', '产物不存在或不可读取');
+      if (!meta) return fail('ARTIFACT_NOT_FOUND', mt('ipc.artifactNotFound'));
 
       const result = await dialog.showSaveDialog({
-        title: '另存为',
+        title: mt('dialog.saveAs'),
         defaultPath: `${meta.label}.txt`
       });
       if (result.canceled || !result.filePath) {
@@ -71,13 +76,13 @@ export const registerArtifactIpc = (): void => {
 
       try {
         const artifact = await artifacts.read(parsed.data.sessionId, parsed.data.artifactId);
-        if (!artifact) return fail('ARTIFACT_NOT_FOUND', '产物不存在或不可读取');
+        if (!artifact) return fail('ARTIFACT_NOT_FOUND', mt('ipc.artifactNotFound'));
         await writeFile(result.filePath, artifact.content, 'utf8');
         return ok({ artifactId: artifact.artifactId, saved: true, path: result.filePath });
       } catch (error) {
         return fail(
           'ARTIFACT_SAVE_FAILED',
-          error instanceof Error ? error.message : '保存产物失败'
+          error instanceof Error ? error.message : mt('ipc.artifactSaveFailed')
         );
       }
     }

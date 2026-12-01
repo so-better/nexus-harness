@@ -20,24 +20,29 @@ export const runCommandInputSchema = z.object({
   detach: z.boolean().optional()
 });
 
+// 工具说明与参数注入模型：执行命令需审批，超时终止进程树，常驻服务可用 detach
 export const runCommandToolDefinition: FileToolDefinition = {
   name: 'run_command',
   description:
-    '在授权目录内执行命令；需要用户审批，超时会终止进程树。常驻服务可传 detach: true，启动后立即返回终端 ID。',
+    'Execute a command inside the authorized roots; user approval is required and the process tree is killed on timeout. For long-running services pass detach: true to return the terminal ID immediately after launch.',
   permission: 'execute',
   requiresApproval: true,
   inputSchema: {
     type: 'object',
     properties: {
-      command: { type: 'string', description: '要执行的命令，单条 shell 命令' },
-      cwd: { type: 'string', description: '执行目录，省略时使用工作区根目录' },
+      command: { type: 'string', description: 'Command to execute, a single shell command' },
+      cwd: { type: 'string', description: 'Working directory, defaults to the workspace root' },
       timeoutMs: {
         type: 'number',
-        description: '超时时间（毫秒），默认 30000，最大 120000',
+        description: 'Timeout in milliseconds, default 30000, maximum 120000',
         minimum: 1,
         maximum: 120_000
       },
-      detach: { type: 'boolean', description: '常驻服务设为 true，启动后立即返回终端 ID' }
+      detach: {
+        type: 'boolean',
+        description:
+          'Set to true for long-running services to return the terminal ID immediately after launch'
+      }
     },
     required: ['command']
   }
@@ -53,7 +58,8 @@ export const runRunCommandTool = async (
 
   const cwd = await resolveWithinRoots(roots, primaryRoot, parsed.cwd ?? '.');
   const cwdInfo = await stat(cwd);
-  if (!cwdInfo.isDirectory()) throw new FileToolError('INVALID_CWD', 'cwd 必须是目录');
+  // cwd 必须是目录
+  if (!cwdInfo.isDirectory()) throw new FileToolError('INVALID_CWD', 'cwd must be a directory');
 
   const timeoutMs = parsed.timeoutMs ?? 30_000;
   const maxOutputBytes = 200_000;
@@ -76,14 +82,22 @@ export const runRunCommandTool = async (
       finished = true;
       clearTimeout(timer);
       if (timedOut) {
-        resolve({ ok: false, output, error: { code: 'COMMAND_TIMEOUT', message: '命令执行超时' } });
+        // 命令执行超时；输出超限被截断
+        resolve({
+          ok: false,
+          output,
+          error: { code: 'COMMAND_TIMEOUT', message: 'Command execution timed out' }
+        });
         return;
       }
       if (truncated) {
         resolve({
           ok: false,
           output,
-          error: { code: 'COMMAND_OUTPUT_TRUNCATED', message: '输出超限被截断' }
+          error: {
+            code: 'COMMAND_OUTPUT_TRUNCATED',
+            message: 'Output exceeded the limit and was truncated'
+          }
         });
         return;
       }
@@ -91,12 +105,13 @@ export const runRunCommandTool = async (
         resolve({ ok: false, output, error: { code: 'COMMAND_FAILED', message: error } });
         return;
       }
+      // 退出码为 0 视为成功，否则失败并回传非零退出码
       if (code === 0) resolve({ ok: true, output });
       else
         resolve({
           ok: false,
           output,
-          error: { code: 'COMMAND_EXIT_NONZERO', message: `退出码 ${code ?? 'unknown'}` }
+          error: { code: 'COMMAND_EXIT_NONZERO', message: `Exit code ${code ?? 'unknown'}` }
         });
     };
 

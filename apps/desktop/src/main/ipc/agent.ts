@@ -2,6 +2,7 @@
  * Agent IPC：异步启动 Run、持久化事件、转发事件并支持按窗口取消。
  */
 
+import { mt } from '../i18n';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, sep } from 'node:path';
@@ -138,35 +139,50 @@ export const registerAgentIpc = (): void => {
     async (event, rawInput: unknown): Promise<Result<AgentStartResult>> => {
       const parsed = agentRunInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('AGENT_INVALID_INPUT', 'Agent 运行参数不合法', parsed.error.flatten());
+        return fail('AGENT_INVALID_INPUT', mt('ipc.agentRunInvalid'), parsed.error.flatten());
       }
 
       try {
         const session = sessions.get(parsed.data.sessionId);
         if (!session) {
-          return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.sessionId}`);
+          return fail(
+            'SESSION_NOT_FOUND',
+            mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
+          );
         }
         if (hasRunForSession(parsed.data.sessionId)) {
-          return fail('SESSION_BUSY', `会话已有运行中的 Run：${parsed.data.sessionId}`);
+          return fail(
+            'SESSION_BUSY',
+            mt('ipc.sessionAlreadyRunningRun', { id: parsed.data.sessionId })
+          );
         }
 
         const provider = await providerStore.get(parsed.data.providerId);
         if (!provider) {
-          return fail('PROVIDER_NOT_FOUND', `Provider 不存在：${parsed.data.providerId}`);
+          return fail(
+            'PROVIDER_NOT_FOUND',
+            mt('ipc.providerNotFound', { id: parsed.data.providerId })
+          );
         }
         if (!provider.enabled) {
-          return fail('PROVIDER_DISABLED', `Provider 已停用：${parsed.data.providerId}`);
+          return fail(
+            'PROVIDER_DISABLED',
+            mt('ipc.providerDisabled', { id: parsed.data.providerId })
+          );
         }
         if (
           !provider.models.some(
             (model) => model.id === parsed.data.modelId && model.role !== 'image'
           )
         ) {
-          return fail('PROVIDER_MODEL_NOT_FOUND', `对话模型不存在：${parsed.data.modelId}`);
+          return fail(
+            'PROVIDER_MODEL_NOT_FOUND',
+            mt('ipc.providerModelNotFound', { id: parsed.data.modelId })
+          );
         }
 
         if (parsed.data.editMessageId && parsed.data.regenerateMessageId) {
-          return fail('AGENT_INVALID_INPUT', '不能同时编辑和重新生成');
+          return fail('AGENT_INVALID_INPUT', mt('ipc.agentEditAndRegenerateConflict'));
         }
 
         /**
@@ -210,7 +226,7 @@ export const registerAgentIpc = (): void => {
                 break;
               }
               if (boundary < 0) {
-                return fail('SESSION_MESSAGE_NOT_FOUND', '找不到可重试的用户消息');
+                return fail('SESSION_MESSAGE_NOT_FOUND', mt('ipc.sessionRetryMessageNotFound'));
               }
             }
           } else {
@@ -220,7 +236,7 @@ export const registerAgentIpc = (): void => {
                 (item.payload as { messageId?: string }).messageId === branchMessageId
             );
             if (boundary < 0) {
-              return fail('SESSION_MESSAGE_NOT_FOUND', '要修改的消息不存在');
+              return fail('SESSION_MESSAGE_NOT_FOUND', mt('ipc.sessionMessageNotFound'));
             }
             const target = allEvents[boundary];
             const role =
@@ -228,7 +244,7 @@ export const registerAgentIpc = (): void => {
                 ? (target.payload as { role?: string }).role
                 : undefined;
             if (parsed.data.editMessageId && role !== 'user') {
-              return fail('SESSION_MESSAGE_INVALID', '只能编辑用户消息');
+              return fail('SESSION_MESSAGE_INVALID', mt('ipc.sessionMessageNotUser'));
             }
           }
 
@@ -321,7 +337,8 @@ export const registerAgentIpc = (): void => {
         const historyBoundary = parsed.data.editMessageId ? undefined : branchMessageId;
         const runHistory = await history.load(session.id, historyBoundary);
 
-        const shouldGenerateTitle = session.titleSource === 'auto' && session.title === '新会话';
+        const shouldGenerateTitle =
+          session.titleSource === 'auto' && session.title === mt('session.defaultTitle');
         let titleGenerationStarted = false;
         /**
          * 自动标题会占用一次模型请求，推迟到首个输出或 Run 结束后再发起，避免抢首 token。
@@ -607,7 +624,7 @@ export const registerAgentIpc = (): void => {
               terminalEventSent = true;
               enqueueFailure({
                 code: 'AGENT_RUN_FAILED',
-                message: error instanceof Error ? error.message : 'Agent 运行失败'
+                message: error instanceof Error ? error.message : mt('ipc.agentRunFailed')
               });
             }
           })
@@ -632,7 +649,7 @@ export const registerAgentIpc = (): void => {
         console.error('Agent 启动失败', error);
         return fail(
           'AGENT_START_FAILED',
-          error instanceof Error ? error.message : 'Agent 启动失败'
+          error instanceof Error ? error.message : mt('ipc.agentStartFailed')
         );
       }
     }
@@ -642,13 +659,13 @@ export const registerAgentIpc = (): void => {
     IPC_CHANNELS.agentCancel,
     async (event, rawRunId: unknown): Promise<Result<AgentCancelResult>> => {
       if (typeof rawRunId !== 'string' || !rawRunId) {
-        return fail('AGENT_INVALID_INPUT', 'runId 不合法');
+        return fail('AGENT_INVALID_INPUT', mt('ipc.agentRunIdInvalid'));
       }
 
       const active = getRun(rawRunId);
       if (!active) return ok({ runId: rawRunId, cancelled: false });
       if (active.senderId !== event.sender.id) {
-        return fail('AGENT_CANCEL_DENIED', '不能取消其他窗口发起的 Run');
+        return fail('AGENT_CANCEL_DENIED', mt('ipc.agentCancelDenied'));
       }
 
       cancelActiveRun(active);
@@ -660,12 +677,12 @@ export const registerAgentIpc = (): void => {
     IPC_CHANNELS.agentCancelSession,
     async (event, rawSessionId: unknown): Promise<Result<AgentCancelResult>> => {
       if (typeof rawSessionId !== 'string' || !rawSessionId) {
-        return fail('AGENT_INVALID_INPUT', '会话 ID 不合法');
+        return fail('AGENT_INVALID_INPUT', mt('ipc.agentSessionIdInvalid'));
       }
       const active = getRunForSession(rawSessionId);
-      if (!active) return fail('AGENT_NOT_RUNNING', '会话没有运行中的 Run');
+      if (!active) return fail('AGENT_NOT_RUNNING', mt('ipc.agentNotRunning'));
       if (active.senderId !== event.sender.id) {
-        return fail('AGENT_CANCEL_DENIED', '不能取消其他窗口发起的 Run');
+        return fail('AGENT_CANCEL_DENIED', mt('ipc.agentCancelDenied'));
       }
       cancelActiveRun(active);
       return ok({ runId: active.runId, cancelled: true });
@@ -677,7 +694,7 @@ export const registerAgentIpc = (): void => {
     async (event, rawInput: unknown): Promise<Result<AskUserResolveResult>> => {
       const parsed = askUserResolveInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('ASK_USER_INVALID_INPUT', '回答参数不合法', parsed.error.flatten());
+        return fail('ASK_USER_INVALID_INPUT', mt('ipc.agentAnswerInvalid'), parsed.error.flatten());
       }
 
       const resolved = askUserService.resolve(
@@ -694,7 +711,11 @@ export const registerAgentIpc = (): void => {
     async (event, rawInput: unknown): Promise<Result<ApprovalResolveResult>> => {
       const parsed = approvalResolveInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('APPROVAL_INVALID_INPUT', '审批参数不合法', parsed.error.flatten());
+        return fail(
+          'APPROVAL_INVALID_INPUT',
+          mt('ipc.agentApprovalInvalid'),
+          parsed.error.flatten()
+        );
       }
 
       const resolved = approvalService.resolve(

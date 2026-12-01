@@ -30,6 +30,7 @@ import {
 import { closeDatabase, initDatabase } from './services/storage/database';
 import { loadThemeSource } from './services/settings/theme-settings';
 import { loadLanguage, onLanguageChanged } from './services/settings/language-settings';
+import { setMainLanguage } from './i18n';
 import {
   clearNotificationBadge,
   setNotificationBadgeStyle,
@@ -188,6 +189,7 @@ if (!hasSingleInstanceLock) {
       );
       nativeTheme.themeSource = await loadThemeSource();
       const language = await loadLanguage();
+      setMainLanguage(language);
       setNotificationLanguage(language);
       setNotificationBadgeStyle(await loadNotificationBadge());
       await initializeAutoLaunch();
@@ -239,6 +241,7 @@ if (!hasSingleInstanceLock) {
 
       installApplicationMenu(language);
       onLanguageChanged((nextLanguage) => {
+        setMainLanguage(nextLanguage);
         installApplicationMenu(nextLanguage);
         setTrayLanguage(nextLanguage);
       });

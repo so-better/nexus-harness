@@ -4,7 +4,7 @@
 
 import type { EventPayloadMap, NexusEvent } from '@shared/events';
 import { isRecoverableFailure } from '@shared/agent-errors';
-import { t } from '@/app/i18n';
+import { t, type MessageKey } from '@/app/i18n';
 import type {
   ChatAskUser,
   ChatApproval,
@@ -16,6 +16,26 @@ import type {
 } from './types';
 
 const emptyUsage = (): ChatUsage => ({ inputTokens: 0, outputTokens: 0, cost: 0 });
+
+/**
+ * 失败消息持久化内容为英文（给模型看）；界面上按错误码用 i18n（UI 语言）覆盖展示。
+ * 未映射的错误码保持事件原文（英文）。
+ */
+const FAILURE_MESSAGE_KEYS: Partial<Record<string, MessageKey>> = {
+  AGENT_REASONING_LIMIT: 'chat.failure.reasoningLimit',
+  RUN_MAX_STEPS: 'chat.failure.maxSteps',
+  AGENT_OUTPUT_LIMIT: 'chat.failure.outputLimit',
+  AGENT_EMPTY_RESPONSE: 'chat.failure.emptyResponse',
+  AGENT_NO_PROGRESS: 'chat.failure.noProgress'
+};
+
+/** 按错误码取界面文案 key；模型服务类错误统一映射到通用文案 */
+const failureMessageKey = (code: string | undefined): MessageKey | undefined => {
+  if (!code) return undefined;
+  if (FAILURE_MESSAGE_KEYS[code]) return FAILURE_MESSAGE_KEYS[code];
+  if (code.startsWith('PROVIDER_')) return 'chat.failure.provider';
+  return undefined;
+};
 
 /**
  * 保证消息持有时间线数组。
@@ -279,8 +299,8 @@ export const projectEvents = (
   /** 消息完成前到达的 usage.recorded 提供商名，待消息出现时回填 */
   const pendingProvider = new Map<string, string>();
   let compactionNoticeShown = false;
-  /** 推理超限重试提示：每个 Run 最多一条，超限时立即显示，编辑/重新生成时清除 */
-  let reasoningRetryNoticeShown = false;
+  /** 本 Run 内推理超限重试次数：用于区分首次与再次提示的文案 */
+  let reasoningRetryCount = 0;
 
   // 子代理事件按 parentToolCallId 分组，主会话跳过；之后各自递归投影为嵌套时间线
   const childEventsByParent = new Map<string, NexusEvent[]>();
@@ -393,13 +413,18 @@ export const projectEvents = (
 
     if (event.type === 'message.completed') {
       const payload = event.payload as EventPayloadMap['message.completed'];
+      let displayContent = payload.content;
+      if (payload.error) {
+        const key = failureMessageKey(errorCode);
+        if (key) displayContent = t(key);
+      }
       const existing = messages.find((item) => item.id === payload.messageId);
       if (existing) {
         existing.role = payload.role;
-        existing.content = payload.content;
+        existing.content = displayContent;
         if (payload.reasoning !== undefined) existing.reasoning = payload.reasoning;
         if (payload.durationMs !== undefined) existing.durationMs = payload.durationMs;
-        existing.contentChars = [...payload.content].length;
+        existing.contentChars = [...displayContent].length;
         if (payload.error) existing.error = true;
         if (payload.partial) existing.partial = true;
         existing.streaming = false;
@@ -452,10 +477,10 @@ export const projectEvents = (
         const message: ChatMessageView = {
           id: payload.messageId,
           role: payload.role,
-          content: payload.content,
+          content: displayContent,
           ...(payload.reasoning !== undefined ? { reasoning: payload.reasoning } : {}),
           ...(payload.durationMs === undefined ? {} : { durationMs: payload.durationMs }),
-          contentChars: [...payload.content].length,
+          contentChars: [...displayContent].length,
           ...(payload.error ? { error: true } : {}),
           ...(payload.partial ? { partial: true } : {}),
           toolCalls: [],
@@ -482,13 +507,15 @@ export const projectEvents = (
         message.superseded = true;
         if (lastAssistant === message) lastAssistant = undefined;
       }
-      if (payload.reason === 'reasoning_limit' && !reasoningRetryNoticeShown) {
-        // 推理超限：立即给出“已重试”提示，避免思考块被撤下后出现无说明的空档
-        reasoningRetryNoticeShown = true;
+      if (payload.reason === 'reasoning_limit') {
+        // 推理超限：撤下本步思考的同时以一条独立系统提示给出说明；同一 Run 内再次超限用不同文案
+        reasoningRetryCount += 1;
         messages.push({
           id: `reasoning-retry-${event.id}`,
           role: 'system',
-          content: t('chat.reasoningRetryNotice'),
+          content: t(
+            reasoningRetryCount > 1 ? 'chat.reasoningRetryAgainNotice' : 'chat.reasoningRetryNotice'
+          ),
           toolCalls: [],
           createdAt: event.ts,
           reasoningRetryNotice: true
@@ -770,8 +797,8 @@ export const projectEvents = (
       status = 'running';
       error = undefined;
       errorCode = undefined;
-      // 每个 Run 独立：允许本 Run 再次提示
-      reasoningRetryNoticeShown = false;
+      // 每个 Run 重置超限重试计数
+      reasoningRetryCount = 0;
       continue;
     }
 
@@ -881,9 +908,7 @@ export const projectEvents = (
       role: 'assistant',
       content: isRecoverableFailure(pendingFailure.error.code)
         ? pendingFailure.error.message
-        : [pendingFailure.error.message, pendingFailure.error.code]
-            .filter(Boolean)
-            .join('\n\n'),
+        : [pendingFailure.error.message, pendingFailure.error.code].filter(Boolean).join('\n\n'),
       error: true,
       toolCalls: [],
       createdAt: pendingFailure.event.ts

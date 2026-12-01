@@ -86,11 +86,11 @@ export class StreamWatchdog {
 export const timeoutErrorMessage = (phase: StreamTimeoutPhase): string => {
   switch (phase) {
     case 'connect':
-      return '连接模型服务超时';
+      return 'Timed out connecting to the model service';
     case 'first-byte':
-      return '模型服务响应超时';
+      return 'Timed out waiting for the model response';
     default:
-      return '模型服务流长时间无响应';
+      return 'Model stream went idle for too long';
   }
 };
 

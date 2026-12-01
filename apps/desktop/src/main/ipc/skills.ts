@@ -2,14 +2,12 @@
  * Skill IPC：列出元信息与按需读取正文。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import { fail, ok, type Result } from '@shared/ipc/result';
 import type { SkillDetail, SkillSummary } from '@shared/skills';
-import {
-  createSkillService,
-  SkillBuiltinDeleteError
-} from '../services/skills/skill-service';
+import { createSkillService, SkillBuiltinDeleteError } from '../services/skills/skill-service';
 
 export const registerSkillsIpc = (): void => {
   const skills = createSkillService();
@@ -17,7 +15,10 @@ export const registerSkillsIpc = (): void => {
     try {
       return ok(await skills.scan());
     } catch (error) {
-      return fail('SKILLS_LIST_FAILED', error instanceof Error ? error.message : '读取 Skill 失败');
+      return fail(
+        'SKILLS_LIST_FAILED',
+        error instanceof Error ? error.message : mt('ipc.skillsListFailed')
+      );
     }
   });
   ipcMain.handle(
@@ -25,7 +26,7 @@ export const registerSkillsIpc = (): void => {
     async (event): Promise<Result<SkillSummary[] | null>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
-        title: '导入 Skill 文件夹',
+        title: mt('dialog.importSkillFolder'),
         properties: ['openDirectory', 'multiSelections'] as Array<
           'openDirectory' | 'multiSelections'
         >
@@ -47,7 +48,7 @@ export const registerSkillsIpc = (): void => {
       if (imported === 0 && firstError) {
         return fail(
           'SKILL_IMPORT_FAILED',
-          firstError instanceof Error ? firstError.message : '导入 Skill 失败'
+          firstError instanceof Error ? firstError.message : mt('ipc.skillImportFailed')
         );
       }
       return ok(await skills.scan());
@@ -58,7 +59,7 @@ export const registerSkillsIpc = (): void => {
     IPC_CHANNELS.skillsDelete,
     async (_event, id: unknown): Promise<Result<SkillSummary[]>> => {
       if (typeof id !== 'string' || !id.trim())
-        return fail('SKILL_INVALID_INPUT', 'Skill id 不合法');
+        return fail('SKILL_INVALID_INPUT', mt('ipc.skillIdInvalid'));
       try {
         return ok(await skills.delete(id));
       } catch (error) {
@@ -67,7 +68,7 @@ export const registerSkillsIpc = (): void => {
         }
         return fail(
           'SKILL_DELETE_FAILED',
-          error instanceof Error ? error.message : '删除 Skill 失败'
+          error instanceof Error ? error.message : mt('ipc.skillDeleteFailed')
         );
       }
     }
@@ -77,10 +78,10 @@ export const registerSkillsIpc = (): void => {
     IPC_CHANNELS.skillsRead,
     async (_event, name: unknown): Promise<Result<SkillDetail>> => {
       if (typeof name !== 'string' || !name.trim()) {
-        return fail('SKILL_INVALID_INPUT', 'Skill 名称不合法');
+        return fail('SKILL_INVALID_INPUT', mt('ipc.skillNameInvalid'));
       }
       const skill = await skills.read(name);
-      if (!skill) return fail('SKILL_NOT_FOUND', `Skill 不存在：${name}`);
+      if (!skill) return fail('SKILL_NOT_FOUND', mt('ipc.skillNotFound', { name }));
       return ok(skill);
     }
   );

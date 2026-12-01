@@ -40,7 +40,7 @@ const readCappedText = async (response: Response): Promise<string> => {
     total += value.byteLength;
     if (total > MAX_RESPONSE_BYTES) {
       await reader.cancel().catch(() => undefined);
-      throw new Error('响应超过大小上限');
+      throw new Error('Response exceeds the size limit');
     }
     chunks.push(value);
   }
@@ -60,15 +60,16 @@ export const pluginNetworkFetch = async (
   plugin: PluginPublic | undefined,
   input: { url: string } & PluginNetRequestInit
 ): Promise<PluginNetResponse> => {
-  if (!plugin) throw new Error('插件不存在');
-  if (!plugin.enabled) throw new Error('插件未启用');
-  if (!plugin.permissions.includes('network')) throw new Error('缺少 network 权限');
+  if (!plugin) throw new Error('Plugin not found');
+  if (!plugin.enabled) throw new Error('Plugin is not enabled');
+  if (!plugin.permissions.includes('network')) throw new Error('Missing network permission');
 
   const hosts = plugin.network?.hosts ?? [];
-  if (hosts.length === 0) throw new Error('未声明网络白名单（manifest.network.hosts）');
+  if (hosts.length === 0) throw new Error('No network allowlist declared (manifest.network.hosts)');
 
   const target = new URL(input.url);
-  if (!isHostAllowed(target.hostname, hosts)) throw new Error(`域名不在白名单：${target.hostname}`);
+  if (!isHostAllowed(target.hostname, hosts))
+    throw new Error(`Domain not in allowlist: ${target.hostname}`);
 
   // DNS 解析后拒绝私网/回环/云元数据地址
   const safeUrl = await assertPublicUrl(input.url);

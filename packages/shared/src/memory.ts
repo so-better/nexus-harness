@@ -48,7 +48,7 @@ export const memoryUpdateInputSchema = z
       value.kind !== undefined ||
       value.status !== undefined ||
       value.priority !== undefined,
-    { message: '至少需要修改一个字段' }
+    { message: 'At least one field must be changed' }
   );
 
 export const memoryIdInputSchema = z.object({ id: z.string().min(1) }).strict();

@@ -2,6 +2,7 @@
  * 知识库 IPC：来源导入、重建、检索与打开原始位置。
  */
 
+import { mt } from '../i18n';
 import { randomUUID } from 'node:crypto';
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
@@ -42,7 +43,7 @@ export const registerKnowledgeIpc = (): void => {
     } catch (error) {
       return fail(
         'KNOWLEDGE_LIST_FAILED',
-        error instanceof Error ? error.message : '读取知识库失败'
+        error instanceof Error ? error.message : mt('ipc.knowledgeListFailed')
       );
     }
   });
@@ -52,7 +53,7 @@ export const registerKnowledgeIpc = (): void => {
     async (event): Promise<Result<KnowledgeImportResult | null>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
-        title: '导入知识库文件',
+        title: mt('dialog.importKnowledgeFile'),
         properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>
       };
       const selected = window
@@ -66,7 +67,7 @@ export const registerKnowledgeIpc = (): void => {
       } catch (error) {
         return fail(
           'KNOWLEDGE_IMPORT_FAILED',
-          error instanceof Error ? error.message : '导入知识库失败'
+          error instanceof Error ? error.message : mt('ipc.knowledgeImportFailed')
         );
       }
     }
@@ -77,7 +78,7 @@ export const registerKnowledgeIpc = (): void => {
     async (event): Promise<Result<KnowledgeDirectoryScan | null>> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
-        title: '选择知识库目录',
+        title: mt('dialog.selectKnowledgeDir'),
         properties: ['openDirectory'] as Array<'openDirectory'>
       };
       const selected = window
@@ -97,7 +98,7 @@ export const registerKnowledgeIpc = (): void => {
       } catch (error) {
         return fail(
           'KNOWLEDGE_SCAN_FAILED',
-          error instanceof Error ? error.message : '扫描知识库目录失败'
+          error instanceof Error ? error.message : mt('ipc.knowledgeScanFailed')
         );
       }
     }
@@ -107,11 +108,12 @@ export const registerKnowledgeIpc = (): void => {
     IPC_CHANNELS.knowledgeImportDirectory,
     async (_event, rawInput: unknown): Promise<Result<KnowledgeImportResult | null>> => {
       const parsed = knowledgeDirectoryImportInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('KNOWLEDGE_INVALID_INPUT', '知识库目录导入参数不合法');
+      if (!parsed.success)
+        return fail('KNOWLEDGE_INVALID_INPUT', mt('ipc.knowledgeDirImportInvalid'));
       const pending = pendingDirectories.get(parsed.data.token);
       pendingDirectories.delete(parsed.data.token);
       if (!pending || pending.expiresAt < Date.now()) {
-        return fail('KNOWLEDGE_SCAN_EXPIRED', '知识库目录确认已过期，请重新选择');
+        return fail('KNOWLEDGE_SCAN_EXPIRED', mt('ipc.knowledgeScanExpired'));
       }
       try {
         const result = await service.importDirectory(pending.path);
@@ -120,7 +122,7 @@ export const registerKnowledgeIpc = (): void => {
       } catch (error) {
         return fail(
           'KNOWLEDGE_IMPORT_FAILED',
-          error instanceof Error ? error.message : '导入知识库目录失败'
+          error instanceof Error ? error.message : mt('ipc.knowledgeImportDirFailed')
         );
       }
     }
@@ -130,7 +132,8 @@ export const registerKnowledgeIpc = (): void => {
     IPC_CHANNELS.knowledgeRemove,
     async (_event, rawInput: unknown): Promise<Result<{ removed: boolean }>> => {
       const parsed = knowledgeIdInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('KNOWLEDGE_INVALID_INPUT', '知识库来源 ID 不合法');
+      if (!parsed.success)
+        return fail('KNOWLEDGE_INVALID_INPUT', mt('ipc.knowledgeSourceIdInvalid'));
       try {
         const removed = await service.remove(parsed.data.id);
         if (removed) broadcast();
@@ -138,7 +141,7 @@ export const registerKnowledgeIpc = (): void => {
       } catch (error) {
         return fail(
           'KNOWLEDGE_REMOVE_FAILED',
-          error instanceof Error ? error.message : '删除知识库来源失败'
+          error instanceof Error ? error.message : mt('ipc.knowledgeRemoveFailed')
         );
       }
     }
@@ -148,14 +151,15 @@ export const registerKnowledgeIpc = (): void => {
     IPC_CHANNELS.knowledgeReindex,
     async (_event, rawInput: unknown): Promise<Result<KnowledgeSource>> => {
       const parsed = knowledgeIdInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('KNOWLEDGE_INVALID_INPUT', '知识库来源 ID 不合法');
+      if (!parsed.success)
+        return fail('KNOWLEDGE_INVALID_INPUT', mt('ipc.knowledgeSourceIdInvalid'));
       try {
         const source = await service.reindex(parsed.data.id);
-        if (!source) return fail('KNOWLEDGE_NOT_FOUND', '知识库来源不存在');
+        if (!source) return fail('KNOWLEDGE_NOT_FOUND', mt('ipc.knowledgeNotFound'));
         broadcast();
         return ok(source);
       } catch (error) {
-        const message = error instanceof Error ? error.message : '重新解析知识库来源失败';
+        const message = error instanceof Error ? error.message : mt('ipc.knowledgeReindexFailed');
         service.markError(parsed.data.id, message);
         broadcast();
         return fail('KNOWLEDGE_REINDEX_FAILED', message);
@@ -167,7 +171,8 @@ export const registerKnowledgeIpc = (): void => {
     IPC_CHANNELS.knowledgeOpenSource,
     async (_event, rawInput: unknown): Promise<Result<{ opened: boolean }>> => {
       const parsed = knowledgeIdInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('KNOWLEDGE_INVALID_INPUT', '知识库来源 ID 不合法');
+      if (!parsed.success)
+        return fail('KNOWLEDGE_INVALID_INPUT', mt('ipc.knowledgeSourceIdInvalid'));
       const source = service.find(parsed.data.id);
       if (!source) return ok({ opened: false });
       const target = service.storedPath(source.id) ?? source.originPath;

@@ -2,6 +2,7 @@
  * Provider 探测：通过 /models 接口验证连接并获取可用模型。
  */
 
+import { mt } from '../../i18n';
 import { isDeepSeekBaseUrl } from '@nexus/shared';
 
 const PROBE_TIMEOUT_MS = 15_000;
@@ -42,18 +43,15 @@ export class ProviderProbeError extends Error {
  */
 const errorForStatus = (status: number): ProviderProbeError => {
   if (status === 401 || status === 403) {
-    return new ProviderProbeError('PROVIDER_UNAUTHORIZED', '认证失败，请检查 API Key');
+    return new ProviderProbeError('PROVIDER_UNAUTHORIZED', mt('ipc.providerUnauthorized'));
   }
   if (status === 404 || status === 405) {
-    return new ProviderProbeError(
-      'PROVIDER_MODELS_UNSUPPORTED',
-      '该服务不支持 /models 接口，无法自动获取模型'
-    );
+    return new ProviderProbeError('PROVIDER_MODELS_UNSUPPORTED', mt('ipc.providerNoModels'));
   }
   if (status === 429) {
-    return new ProviderProbeError('PROVIDER_RATE_LIMITED', '请求过于频繁，请稍后重试');
+    return new ProviderProbeError('PROVIDER_RATE_LIMITED', mt('ipc.providerRateLimited'));
   }
-  return new ProviderProbeError(`PROVIDER_HTTP_${status}`, `模型服务返回 HTTP ${status}`);
+  return new ProviderProbeError(`PROVIDER_HTTP_${status}`, mt('ipc.providerHttp', { status }));
 };
 
 /**
@@ -103,8 +101,8 @@ export const probeProvider = async (config: ProviderProbeConfig): Promise<Provid
   } catch (error) {
     const message =
       error instanceof Error && error.name === 'TimeoutError'
-        ? '连接超时，请检查 Base URL 与网络'
-        : '无法连接到模型服务';
+        ? mt('ipc.providerConnectTimeout')
+        : mt('ipc.providerUnreachable');
     throw new ProviderProbeError('PROVIDER_UNREACHABLE', message);
   }
 
@@ -114,7 +112,7 @@ export const probeProvider = async (config: ProviderProbeConfig): Promise<Provid
   try {
     payload = await response.json();
   } catch {
-    throw new ProviderProbeError('PROVIDER_INVALID_RESPONSE', '模型服务返回了无效 JSON');
+    throw new ProviderProbeError('PROVIDER_INVALID_RESPONSE', mt('ipc.providerInvalidResponse'));
   }
 
   const data =

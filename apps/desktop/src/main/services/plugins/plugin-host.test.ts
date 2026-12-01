@@ -101,8 +101,10 @@ describe('PluginHost', () => {
     expect(host.getSettings('nexus.user')).toEqual({ mode: 'safe' });
     expect(host.setSettings('nexus.user', { mode: 'fast' })).toEqual({ mode: 'fast' });
     expect(host.getSettings('nexus.user')).toEqual({ mode: 'fast' });
-    expect(() => host.setSettings('nexus.user', { unknown: 'value' })).toThrow('未声明的设置项');
-    expect(() => host.setSettings('nexus.user', { mode: 1 })).toThrow('设置项类型不匹配');
+    expect(() => host.setSettings('nexus.user', { unknown: 'value' })).toThrow(
+      'Undeclared setting'
+    );
+    expect(() => host.setSettings('nexus.user', { mode: 1 })).toThrow('Setting type mismatch');
   });
 
   it('restores persisted errors after rescanning', async () => {
@@ -118,7 +120,9 @@ describe('PluginHost', () => {
 
     await host.uninstall('nexus.user');
     expect(host.list().find((plugin) => plugin.id === 'nexus.user')).toBeUndefined();
-    await expect(host.uninstall('nexus.builtin')).rejects.toThrow('内置插件不能卸载');
+    await expect(host.uninstall('nexus.builtin')).rejects.toThrow(
+      'Built-in plugins can only be disabled'
+    );
   });
 
   it('denies undeclared main-process storage permission', async () => {
@@ -145,7 +149,7 @@ describe('PluginHost', () => {
 
     const plugin = host.list().find((item) => item.id === 'nexus.user');
     expect(plugin?.enabled).toBe(false);
-    expect(plugin?.error).toContain('缺少 storage 权限');
+    expect(plugin?.error).toContain('Missing storage permission');
   });
 
   it('exposes parentToolCallId to main-process plugin event handlers', async () => {

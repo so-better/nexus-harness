@@ -13,7 +13,7 @@ export class PermissionDeniedError extends Error {
   readonly level: PermissionLevel;
 
   constructor(level: PermissionLevel) {
-    super(`缺少权限：${level}`);
+    super(`Missing permission: ${level}`);
     this.name = 'PermissionDeniedError';
     this.level = level;
   }

@@ -14,9 +14,11 @@ const inputSchema = z.object({
   newText: z.string().max(800_000)
 });
 
+// 工具说明注入模型：替换授权文件内唯一匹配的文本，写前需审批
 export const applyPatchToolDefinition: FileToolDefinition = {
   name: 'apply_patch',
-  description: '在授权文件内替换唯一匹配的文本；写前需要用户审批。',
+  description:
+    'Replace the unique matching text inside an authorized file; user approval is required before writing.',
   permission: 'write',
   requiresApproval: true,
   inputSchema: {
@@ -38,16 +40,18 @@ export const runApplyPatchTool = async (
   const target = await resolveWithinRoots(roots, primaryRoot, parsed.path);
   const info = await stat(target);
   if (info.size > MAX_PATCH_FILE_BYTES) {
-    throw new FileToolError('FILE_TOO_LARGE', '待修改文件超过大小上限');
+    // 待修改文件超过大小上限；待替换文本必须恰好出现一次
+    throw new FileToolError('FILE_TOO_LARGE', 'File to modify exceeds the size limit');
   }
   const content = await readFile(target, 'utf8');
   const occurrences = content.split(parsed.oldText).length - 1;
   if (occurrences !== 1) {
     throw new FileToolError(
       'PATCH_TARGET_INVALID',
-      `待替换文本出现 ${occurrences} 次，必须恰好 1 次`
+      `Text to replace appears ${occurrences} times, but must appear exactly once`
     );
   }
   await writeFile(target, content.replace(parsed.oldText, parsed.newText), 'utf8');
-  return { ok: true, output: `已更新 ${parsed.path}` };
+  // 更新成功的输出：路径
+  return { ok: true, output: `Updated ${parsed.path}` };
 };

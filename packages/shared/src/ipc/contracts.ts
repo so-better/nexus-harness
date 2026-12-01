@@ -89,7 +89,7 @@ export const providerModelSchema = z
     cacheTtl: z.enum(['5m', '1h']).optional()
   })
   .refine((value) => value.maxOutputTokens < value.contextWindow, {
-    message: 'maxOutputTokens 必须小于 contextWindow',
+    message: 'maxOutputTokens must be less than contextWindow',
     path: ['maxOutputTokens']
   });
 
@@ -109,7 +109,7 @@ export const providerSettingsSchema = z
     defaultModelId: z.string().min(1)
   })
   .refine((value) => value.models.some((model) => model.id === value.defaultModelId), {
-    message: '默认模型必须存在于模型列表中',
+    message: 'The default model must exist in the model list',
     path: ['defaultModelId']
   });
 

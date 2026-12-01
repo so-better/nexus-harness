@@ -2,6 +2,7 @@
  * 主题 IPC：读取/切换主题来源，并在系统主题变化时通知所有窗口。
  */
 
+import { mt } from '../i18n';
 import { ipcMain, nativeTheme } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import { themeSourceSchema, type ThemeInfo } from '@shared/ipc/contracts';
@@ -22,14 +23,14 @@ export const registerThemeIpc = (): void => {
     async (_event, rawSource: unknown): Promise<Result<ThemeInfo>> => {
       const parsed = themeSourceSchema.safeParse(rawSource);
       if (!parsed.success) {
-        return fail('THEME_INVALID_SOURCE', '无效的主题来源', parsed.error.flatten());
+        return fail('THEME_INVALID_SOURCE', mt('ipc.themeInvalidSource'), parsed.error.flatten());
       }
 
       try {
         return ok(await applyThemeSource(parsed.data));
       } catch (error) {
         console.error('主题设置保存失败', error);
-        return fail('THEME_PERSIST_FAILED', '主题设置保存失败');
+        return fail('THEME_PERSIST_FAILED', mt('ipc.themePersistFailed'));
       }
     }
   );

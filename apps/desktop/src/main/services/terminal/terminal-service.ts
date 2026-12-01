@@ -2,6 +2,7 @@
  * 内置终端服务：用 node-pty 维护真实 PTY，输出通过 IPC 事件推送给渲染进程。
  */
 
+import { mt } from '../../i18n';
 import { execFile, spawn } from 'node:child_process';
 import { readlink } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -10,7 +11,11 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import * as pty from 'node-pty';
 import type { TerminalEvent, TerminalSessionPublic } from '@shared/ipc/contracts';
-import { buildShellInvocation, createShellEnvironment, resolveShellFile } from '@nexus/runtime-utils';
+import {
+  buildShellInvocation,
+  createShellEnvironment,
+  resolveShellFile
+} from '@nexus/runtime-utils';
 
 const MAX_OUTPUT_BYTES = 200_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -295,7 +300,7 @@ export class TerminalService {
   updateTitle(id: string, title: string, custom: boolean): boolean {
     const record = this.records.get(id);
     if (!record) return false;
-    record.title = title.trim() || basename(record.cwd) || '终端';
+    record.title = title.trim() || basename(record.cwd) || mt('terminal.defaultTitle');
     record.customTitle = custom;
     record.userTitle = custom;
     return true;
@@ -484,7 +489,7 @@ export class TerminalService {
     record.truncated = false;
     record.timedOut = false;
     if (!record.userTitle) {
-      record.title = options.title ?? (basename(options.cwd) || '终端');
+      record.title = options.title ?? (basename(options.cwd) || mt('terminal.defaultTitle'));
       record.customTitle = Boolean(options.title);
     }
     this.bind(record, child, true);
@@ -549,7 +554,7 @@ export class TerminalService {
       ? shellForCommand(options.command, options.shell)
       : shellForInteractive(options.shell);
     const id = randomUUID();
-    const title = (options.title ?? basename(options.cwd)) || '终端';
+    const title = (options.title ?? basename(options.cwd)) || mt('terminal.defaultTitle');
     const env = options.command
       ? { ...createShellEnvironment(), TERM: 'xterm-256color', COLORTERM: 'truecolor' }
       : { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
@@ -679,7 +684,7 @@ export class TerminalService {
       record.timedOut = false;
       record.idle = true;
       if (!record.userTitle) {
-        record.title = basename(record.cwd) || '终端';
+        record.title = basename(record.cwd) || mt('terminal.defaultTitle');
         record.customTitle = false;
       }
       this.bind(record, child, false);

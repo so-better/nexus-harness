@@ -37,10 +37,18 @@ const tool = (
 });
 
 export const cacheToolDefinitions: AgentToolDefinition[] = [
-  tool('cache_get_info', '读取文件、工具产物、日志与 MCP 运行缓存占用。', {}, [], false),
+  // 工具说明（英文）：读取文件、工具产物、日志与 MCP 运行缓存占用
+  tool(
+    'cache_get_info',
+    'Read usage of file, tool artifact, log, and MCP runtime caches.',
+    {},
+    [],
+    false
+  ),
+  // 工具说明（英文）：清理指定缓存，拒绝在有其他人任务运行时执行
   tool(
     'cache_clear',
-    '清理指定缓存；有其他人任务运行时拒绝执行；当前 Run 清理可能删除其引用的产物文件；清理 files/artifacts 时同步删除数据库记录；不删除 MCP 配置。',
+    'Clear the specified cache; refused while another task is running; clearing during the current Run may delete artifact files it references; clearing files/artifacts also removes the database records; the MCP config is never deleted.',
     { target: { type: 'string', enum: ['files', 'artifacts', 'logs', 'mcp', 'all'] } },
     ['target'],
     true
@@ -76,20 +84,24 @@ export const executeCacheTool = async (
   const paths = options.paths ?? getAppDataPaths();
 
   if (name === 'cache_get_info') {
+    // 错误信息（英文）：参数不合法
     if (!cacheGetSchema.safeParse(input).success) {
-      return failure('CACHE_INVALID_INPUT', '参数不合法');
+      return failure('CACHE_INVALID_INPUT', 'Invalid parameters');
     }
     return success(await getCacheInfo(cacheDirectories(paths)));
   }
 
+  // 错误信息（英文）：未知缓存操作
   if (name !== 'cache_clear') {
-    return failure('CACHE_UNKNOWN_ACTION', `未知缓存操作：${name}`);
+    return failure('CACHE_UNKNOWN_ACTION', `Unknown cache action: ${name}`);
   }
 
   const parsed = cacheClearSchema.safeParse(input);
-  if (!parsed.success) return failure('CACHE_INVALID_TARGET', '缓存清理参数不合法');
+  // 错误信息（英文）：缓存清理参数不合法
+  if (!parsed.success) return failure('CACHE_INVALID_TARGET', 'Invalid cache clear parameters');
   if (hasOtherActiveRuns(options.runId)) {
-    return failure('CACHE_BUSY', '有其他人任务正在运行，暂不能清理缓存');
+    // 错误信息（英文）：有其他人任务正在运行，暂不能清理缓存
+    return failure('CACHE_BUSY', 'Another task is running; cannot clear cache now');
   }
 
   try {
@@ -124,6 +136,10 @@ export const executeCacheTool = async (
     }
     return success(info);
   } catch (error) {
-    return failure('CACHE_CLEAR_FAILED', error instanceof Error ? error.message : '清理缓存失败');
+    // 错误信息（英文）：清理缓存失败
+    return failure(
+      'CACHE_CLEAR_FAILED',
+      error instanceof Error ? error.message : 'Failed to clear cache'
+    );
   }
 };

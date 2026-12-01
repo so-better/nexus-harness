@@ -181,7 +181,7 @@ const buildPptx = async (deck: PptDeck, cjk: string) => {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_16x9';
   pptx.author = deck.author?.trim() || 'nexus';
-  pptx.title = deck.title?.trim() || '演示文稿';
+  pptx.title = deck.title?.trim() || deck.defaultTitle || 'Presentation';
 
   const theme: PptTheme = PPT_THEMES[deck.theme ?? ''] ?? {
     accent: '00AEEF',
@@ -297,7 +297,7 @@ const buildPptx = async (deck: PptDeck, cjk: string) => {
     fill: { color: theme.accent },
     line: { color: theme.accent, width: 0 }
   });
-  cover.addText(deck.title?.trim() || '演示文稿', {
+  cover.addText(deck.title?.trim() || deck.defaultTitle || 'Presentation', {
     ...font,
     x: PPT_M,
     y: 1.85,
@@ -340,7 +340,7 @@ const buildPptx = async (deck: PptDeck, cjk: string) => {
     if (item.layout === 'section') {
       titlePage(slide, item.title, item.subtitle);
     } else if (item.layout === 'end') {
-      titlePage(slide, item.title || '谢谢观看', item.subtitle);
+      titlePage(slide, item.title || deck.defaultClosing || 'Thank you', item.subtitle);
     } else if (item.layout === 'twoColumn') {
       slide.background = { color: theme.pageBg };
       addHeader(slide, item.title);

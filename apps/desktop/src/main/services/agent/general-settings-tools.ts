@@ -5,16 +5,9 @@ import { z } from 'zod';
 import type { AgentToolDefinition, ToolExecutionResult } from '@nexus/core';
 import type { GeneralSettingsState } from '@shared/ipc/contracts';
 import { languageSchema, notificationBadgeStyleSchema } from '@shared/ipc/contracts';
-import {
-  applyAutoLaunch,
-  loadAutoLaunch,
-  saveAutoLaunch
-} from '../settings/startup-settings';
+import { applyAutoLaunch, loadAutoLaunch, saveAutoLaunch } from '../settings/startup-settings';
 import { loadLanguage, saveLanguage } from '../settings/language-settings';
-import {
-  loadNotificationBadge,
-  saveNotificationBadge
-} from '../settings/notification-settings';
+import { loadNotificationBadge, saveNotificationBadge } from '../settings/notification-settings';
 import {
   setNotificationBadgeStyle,
   setNotificationLanguage
@@ -25,9 +18,7 @@ export interface GeneralSettingsToolOptions {
   onChange?: (state: GeneralSettingsState) => void;
 }
 
-export const loadGeneralSettings = async (
-  settingsDir?: string
-): Promise<GeneralSettingsState> => {
+export const loadGeneralSettings = async (settingsDir?: string): Promise<GeneralSettingsState> => {
   const [language, autoLaunch, notificationBadge] = await Promise.all([
     loadLanguage(settingsDir),
     loadAutoLaunch(settingsDir),
@@ -49,7 +40,8 @@ const generalUpdateSchema = z
       value.language !== undefined ||
       value.autoLaunch !== undefined ||
       value.notificationBadge !== undefined,
-    { message: '至少需要一个设置项' }
+    // 校验信息（英文）：至少需要一个设置项
+    { message: 'At least one setting is required' }
   );
 
 const tool = (
@@ -67,10 +59,18 @@ const tool = (
 });
 
 export const generalSettingsToolDefinitions: AgentToolDefinition[] = [
-  tool('general_settings_get', '读取语言、开机自启和通知角标设置。', {}, [], false),
+  // 工具说明（英文）：读取语言、开机自启和通知角标设置
+  tool(
+    'general_settings_get',
+    'Read language, auto-launch on startup, and notification badge settings.',
+    {},
+    [],
+    false
+  ),
+  // 工具说明（英文）：修改语言、开机自启或通知角标
   tool(
     'general_settings_update',
-    '修改语言、开机自启或通知角标；至少提供一项。',
+    'Update language, auto-launch on startup, or notification badge; provide at least one.',
     {
       language: { type: 'string', enum: ['zh-CN', 'en-US'] },
       autoLaunch: { type: 'boolean' },
@@ -101,26 +101,33 @@ export const executeGeneralSettingsTool = async (
   options: GeneralSettingsToolOptions = {}
 ): Promise<ToolExecutionResult> => {
   if (name === 'general_settings_get') {
+    // 错误信息（英文）：参数不合法
     if (!generalGetSchema.safeParse(input).success) {
-      return failure('GENERAL_SETTINGS_INVALID_INPUT', '参数不合法');
+      return failure('GENERAL_SETTINGS_INVALID_INPUT', 'Invalid parameters');
     }
     return success(await loadGeneralSettings(options.settingsDir));
   }
 
+  // 错误信息（英文）：未知通用设置操作
   if (name !== 'general_settings_update') {
-    return failure('GENERAL_SETTINGS_UNKNOWN_ACTION', `未知通用设置操作：${name}`);
+    return failure('GENERAL_SETTINGS_UNKNOWN_ACTION', `Unknown general settings action: ${name}`);
   }
 
   const parsed = generalUpdateSchema.safeParse(input);
+  // 错误信息（英文）：通用设置参数不合法
   if (!parsed.success) {
-    return failure('GENERAL_SETTINGS_INVALID_INPUT', '通用设置参数不合法');
+    return failure('GENERAL_SETTINGS_INVALID_INPUT', 'Invalid general settings parameters');
   }
   const data = parsed.data;
 
   try {
     if (data.autoLaunch !== undefined) {
       if (!applyAutoLaunch(data.autoLaunch)) {
-        return failure('GENERAL_SETTINGS_AUTO_LAUNCH_FAILED', '无法更新系统开机自启设置');
+        // 错误信息（英文）：无法更新系统开机自启设置
+        return failure(
+          'GENERAL_SETTINGS_AUTO_LAUNCH_FAILED',
+          'Failed to update the system auto-launch setting'
+        );
       }
       await saveAutoLaunch(data.autoLaunch, options.settingsDir);
     }
@@ -139,9 +146,10 @@ export const executeGeneralSettingsTool = async (
     options.onChange?.(state);
     return success(state);
   } catch (error) {
+    // 错误信息（英文）：更新通用设置失败
     return failure(
       'GENERAL_SETTINGS_UPDATE_FAILED',
-      error instanceof Error ? error.message : '更新通用设置失败'
+      error instanceof Error ? error.message : 'Failed to update general settings'
     );
   }
 };

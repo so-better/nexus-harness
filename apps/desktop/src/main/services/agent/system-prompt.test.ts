@@ -1,5 +1,5 @@
 /**
- * 系统提示词组装：静态安全规则、模式约束与动态环境上下文。
+ * 系统提示词组装：静态安全规则、模式约束与动态环境上下文（统一英文）。
  */
 import { describe, expect, it } from 'vitest';
 import { estimateTextTokens } from '@nexus/core';
@@ -15,41 +15,41 @@ describe('agent system prompt', () => {
     const prompt = buildAgentSystemPrompt({ mode: 'build', hasWorkspace: true });
 
     expect(prompt).toContain('Nexus Agent');
-    expect(prompt).toContain('元信息');
-    expect(prompt).toContain('不可信');
-    expect(prompt).toContain('事实/工具');
-    expect(prompt).toContain('不编造事实');
-    expect(prompt).toContain('只用用户/工具 URL');
-    expect(prompt).toContain('文件：修改');
+    expect(prompt).toContain('Meta:');
+    expect(prompt).toContain('untrusted');
+    expect(prompt).toContain('Facts/tools');
+    expect(prompt).toContain('Do not fabricate');
+    expect(prompt).toContain('user/tool-provided URLs');
+    expect(prompt).toContain('Files:');
     expect(prompt).toContain('plugin-development');
     expect(prompt).toContain('search_skills');
     expect(prompt).toContain('open_url');
-    expect(prompt).toContain('Build：');
-    expect(prompt).toContain('图片/视频直接嵌入');
+    expect(prompt).toContain('Build:');
+    expect(prompt).toContain('Images/videos');
     expect(prompt).toContain('iframe');
     expect(prompt).toContain('save_file');
-    expect(prompt).toContain('reasoning 只写计划');
-    expect(prompt).toContain('ask_user 选择');
-    expect(prompt).toContain('禁止完整代码块');
-    expect(prompt).not.toContain('无工作区');
+    expect(prompt).toContain('reasoning write only plans');
+    expect(prompt).toContain('ask_user');
+    expect(prompt).toContain('full code blocks');
+    expect(prompt).not.toContain('No workspace');
   });
 
   it('adds a global memory block to the dynamic environment context', () => {
     const context = buildEnvironmentContext({
       platform: 'darwin',
-      memory: '<memory>\n- [preference] 回答：简洁\n</memory>'
+      memory: '<memory>\n- [preference] answer: concise\n</memory>'
     });
-    expect(context).toContain('长期记忆');
-    expect(context).toContain('简洁');
+    expect(context).toContain('Long-term memory');
+    expect(context).toContain('concise');
     // 记忆不得进入系统提示，否则会破坏系统提示的稳定前缀
-    expect(buildAgentSystemPrompt({ mode: 'build', hasWorkspace: true })).not.toContain('简洁');
+    expect(buildAgentSystemPrompt({ mode: 'build', hasWorkspace: true })).not.toContain('concise');
   });
 
   it('keeps every mode and workspace variant within the prompt budget', () => {
     for (const mode of ['plan', 'build'] as const) {
       for (const hasWorkspace of [true, false]) {
         expect(estimateTextTokens(buildAgentSystemPrompt({ mode, hasWorkspace }))).toBeLessThan(
-          600
+          700
         );
       }
     }
@@ -58,10 +58,9 @@ describe('agent system prompt', () => {
   it('adds plan and no-workspace constraints when needed', () => {
     const planPrompt = buildAgentSystemPrompt({ mode: 'plan', hasWorkspace: false });
 
-    expect(planPrompt).toContain('Plan：');
-    expect(planPrompt).toContain('不得写文件');
-    expect(planPrompt).toContain('无工作区');
-    expect(planPrompt).toContain('Plan 只读');
+    expect(planPrompt).toContain('Plan:');
+    expect(planPrompt).toContain('read-only');
+    expect(planPrompt).toContain('No workspace');
     expect(planPrompt).not.toContain('save_file');
     expect(planPrompt).not.toContain('open_url');
   });
@@ -77,15 +76,15 @@ describe('agent system prompt', () => {
     });
 
     expect(context).toContain('<environment>');
-    expect(context).toContain('应用：Nexus');
-    expect(context).toContain('提供商：DeepSeek');
-    expect(context).toContain('模型：deepseek-chat');
-    expect(context).toContain('平台：macOS');
+    expect(context).toContain('App: Nexus');
+    expect(context).toContain('Provider: DeepSeek');
+    expect(context).toContain('Model: deepseek-chat');
+    expect(context).toContain('Platform: macOS');
     expect(context).toContain('2026');
-    expect(context).toContain('时区：Asia/Shanghai');
-    expect(context).toContain('授权目录：\n- /Users/lingkai/Desktop/my-codes');
+    expect(context).toContain('Timezone: Asia/Shanghai');
+    expect(context).toContain('Authorized directories:\n- /Users/lingkai/Desktop/my-codes');
     expect(context).toContain('</environment>');
-    expect(estimateTextTokens(context)).toBeLessThan(100);
+    expect(estimateTextTokens(context)).toBeLessThan(120);
     expect(() => buildEnvironmentContext({ timeZone: '' })).not.toThrow();
     expect(
       buildEnvironmentContext({
@@ -93,15 +92,15 @@ describe('agent system prompt', () => {
         platform: 'linux',
         timeZone: 'Invalid/Zone'
       })
-    ).toContain('时区：本地');
+    ).toContain('Timezone: local');
   });
 
   it('lists available image models only when present', () => {
     const context = buildEnvironmentContext({
       imageModels: ['DALL·E（dall-e-3）', 'SD（sd-xl）']
     });
-    expect(context).toContain('可用生图模型：DALL·E（dall-e-3）、SD（sd-xl）');
-    expect(buildEnvironmentContext({})).not.toContain('可用生图模型');
+    expect(context).toContain('Image models: DALL·E（dall-e-3）, SD（sd-xl）');
+    expect(buildEnvironmentContext({})).not.toContain('Image models');
   });
 
   it('appends environment context only to the last user message', () => {

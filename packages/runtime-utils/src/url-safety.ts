@@ -25,14 +25,14 @@ const isPrivateAddress = (address: string): boolean => {
 export const assertPublicUrl = async (raw: string): Promise<URL> => {
   const url = new URL(raw);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('只支持 http/https URL');
+    throw new Error('Only http/https URLs are supported');
   }
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1') {
-    throw new Error('禁止访问本机地址');
+    throw new Error('Access to localhost is not allowed');
   }
   const addresses = await lookup(url.hostname, { all: true }).catch(() => []);
   if (addresses.length === 0 || addresses.some((item) => isPrivateAddress(item.address))) {
-    throw new Error('禁止访问私网地址');
+    throw new Error('Access to private network addresses is not allowed');
   }
   return url;
 };

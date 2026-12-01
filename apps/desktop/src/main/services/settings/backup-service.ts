@@ -129,20 +129,21 @@ export const stageBackup = async (
 ): Promise<BackupResult> => {
   const source = await realpath(sourceFile).catch(() => sourceFile);
   const root = await realpath(paths.root).catch(() => paths.root);
-  if (isInside(root, source)) throw new Error('不能导入应用数据目录内部的备份');
+  if (isInside(root, source))
+    throw new Error('Cannot import a backup located inside the app data directory');
 
   const info = await stat(source).catch(() => undefined);
-  if (!info?.isFile()) throw new Error('备份文件不存在或不是 zip 文件');
+  if (!info?.isFile()) throw new Error('Backup file does not exist or is not a zip file');
 
   let archive: AdmZip;
   try {
     archive = new AdmZip(source);
   } catch {
-    throw new Error('备份文件不是有效的 zip 压缩包');
+    throw new Error('Backup file is not a valid zip archive');
   }
 
   const entries = archive.getEntries();
-  if (entries.length > MAX_BACKUP_ENTRIES) throw new Error('备份文件条目过多');
+  if (entries.length > MAX_BACKUP_ENTRIES) throw new Error('Backup file has too many entries');
   let uncompressedBytes = 0;
   const names = new Set<string>();
   for (const entry of entries) {
@@ -155,16 +156,17 @@ export const stageBackup = async (
       segments.includes('..') ||
       name.includes('\0')
     ) {
-      throw new Error('备份文件包含非法路径');
+      throw new Error('Backup file contains an illegal path');
     }
     const mode = (entry.header.attr >>> 16) & 0o170000;
-    if (mode === 0o120000) throw new Error('备份文件不能包含符号链接');
+    if (mode === 0o120000) throw new Error('Backup file must not contain symbolic links');
     names.add(name);
     uncompressedBytes += entry.header.size;
-    if (uncompressedBytes > MAX_UNCOMPRESSED_BYTES) throw new Error('备份文件解压后过大');
+    if (uncompressedBytes > MAX_UNCOMPRESSED_BYTES)
+      throw new Error('Backup file is too large after decompression');
   }
   if (!names.has(MANIFEST_NAME) || !names.has(DATABASE_FILE)) {
-    throw new Error('备份缺少清单或数据库文件');
+    throw new Error('Backup is missing the manifest or database file');
   }
 
   const staging = join(paths.root, STAGING_NAME);
@@ -175,9 +177,10 @@ export const stageBackup = async (
     const manifestText = await readFile(join(staging, MANIFEST_NAME), 'utf8');
     const manifest = JSON.parse(manifestText) as Partial<BackupManifest>;
     if (manifest.format !== BACKUP_FORMAT || manifest.version !== BACKUP_VERSION) {
-      throw new Error('备份文件格式或版本不受支持');
+      throw new Error('Backup file format or version is not supported');
     }
-    if (!(await exists(join(staging, DATABASE_FILE)))) throw new Error('备份缺少数据库文件');
+    if (!(await exists(join(staging, DATABASE_FILE))))
+      throw new Error('Backup is missing the database file');
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     throw error;

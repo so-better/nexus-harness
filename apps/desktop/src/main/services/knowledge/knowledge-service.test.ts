@@ -101,7 +101,7 @@ describe('KnowledgeService', () => {
     await rm(path, { force: true });
     await rm(join(directory, 'knowledge', source.id), { recursive: true, force: true });
 
-    await expect(service.reindex(source.id)).rejects.toThrow('来源文件不可读');
+    await expect(service.reindex(source.id)).rejects.toThrow('Source file is not readable');
     const row = database
       .prepare('SELECT COUNT(*) AS count FROM knowledge_chunks WHERE source_id = ?')
       .get(source.id) as { count: number };

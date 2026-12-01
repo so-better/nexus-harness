@@ -22,7 +22,8 @@ export const fetchWeb = async (url: string, apiKey?: string): Promise<string> =>
     apiKey
   );
   const content = typeof data.content === 'string' ? data.content : '';
-  if (!content.trim()) throw new Error('网页没有可读取的正文');
+  // 网页没有可读取的正文
+  if (!content.trim()) throw new Error('Web page has no readable content');
   return JSON.stringify({
     url: typeof data.url === 'string' ? data.url : parsed.toString(),
     title: typeof data.title === 'string' ? data.title : '',

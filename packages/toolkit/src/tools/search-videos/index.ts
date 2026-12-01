@@ -31,6 +31,7 @@ export const searchVideos = async (
       };
     })
     .filter((item): item is MediaResult => item !== undefined);
-  if (results.length === 0) throw new Error('Pexels 没有返回视频');
+  // Pexels 没有返回视频
+  if (results.length === 0) throw new Error('Pexels returned no videos');
   return trimMediaOutput(results);
 };

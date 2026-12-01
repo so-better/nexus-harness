@@ -224,8 +224,7 @@ type FetchOutcome =
 
 /** 处理完的请求结果：成功取到响应，或需短路（可选携带错误事件） */
 type FetchSettlement =
-  | { kind: 'response'; response: Response }
-  | { kind: 'stop'; event?: ProviderStreamEvent };
+  { kind: 'response'; response: Response } | { kind: 'stop'; event?: ProviderStreamEvent };
 
 /**
  * Anthropic 原生流式实现；只依赖标准 fetch。
@@ -369,7 +368,7 @@ export class AnthropicProvider implements ChatProvider {
         yield {
           type: 'error',
           code: `PROVIDER_HTTP_${status}`,
-          message: detail || `模型服务返回 HTTP ${status}`
+          message: detail || `Model service returned HTTP ${status}`
         };
         return;
       }
@@ -381,13 +380,17 @@ export class AnthropicProvider implements ChatProvider {
       yield {
         type: 'error',
         code: `PROVIDER_HTTP_${response.status}`,
-        message: detail || `模型服务返回 HTTP ${response.status}`
+        message: detail || `Model service returned HTTP ${response.status}`
       };
       return;
     }
     if (!response.body) {
       watchdog.dispose();
-      yield { type: 'error', code: 'PROVIDER_EMPTY_BODY', message: '模型服务未返回流式响应' };
+      yield {
+        type: 'error',
+        code: 'PROVIDER_EMPTY_BODY',
+        message: 'Model service returned no streaming response'
+      };
       return;
     }
 
@@ -561,7 +564,7 @@ export class AnthropicProvider implements ChatProvider {
           message:
             error && typeof error === 'object' && 'message' in error
               ? String((error as { message: unknown }).message)
-              : 'Anthropic 返回错误'
+              : 'Anthropic returned an error'
         });
         done = true;
       }

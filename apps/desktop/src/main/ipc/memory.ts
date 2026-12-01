@@ -2,6 +2,7 @@
  * 全局记忆 IPC：列出、创建、更新与删除长期记忆。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, ipcMain } from 'electron';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
@@ -32,7 +33,10 @@ export const registerMemoryIpc = (): void => {
     try {
       return ok(service.list());
     } catch (error) {
-      return fail('MEMORY_READ_FAILED', error instanceof Error ? error.message : '读取记忆失败');
+      return fail(
+        'MEMORY_READ_FAILED',
+        error instanceof Error ? error.message : mt('ipc.memoryReadFailed')
+      );
     }
   });
 
@@ -40,7 +44,7 @@ export const registerMemoryIpc = (): void => {
     IPC_CHANNELS.memoryCreate,
     async (_event, rawInput: unknown): Promise<Result<MemoryItem>> => {
       const parsed = memoryCreateInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', '记忆参数不合法');
+      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', mt('ipc.memoryInvalidInput'));
       try {
         const created = service.create(parsed.data);
         broadcast();
@@ -48,7 +52,7 @@ export const registerMemoryIpc = (): void => {
       } catch (error) {
         return fail(
           'MEMORY_CREATE_FAILED',
-          error instanceof Error ? error.message : '创建记忆失败'
+          error instanceof Error ? error.message : mt('ipc.memoryCreateFailed')
         );
       }
     }
@@ -58,14 +62,14 @@ export const registerMemoryIpc = (): void => {
     IPC_CHANNELS.memoryUpdate,
     async (_event, rawInput: unknown): Promise<Result<MemoryItem>> => {
       const parsed = memoryUpdateInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', '记忆参数不合法');
+      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', mt('ipc.memoryInvalidInput'));
       try {
         const updated = service.update(parsed.data);
-        return updated ? ok(updated) : fail('MEMORY_NOT_FOUND', '记忆不存在');
+        return updated ? ok(updated) : fail('MEMORY_NOT_FOUND', mt('ipc.memoryNotFound'));
       } catch (error) {
         return fail(
           'MEMORY_UPDATE_FAILED',
-          error instanceof Error ? error.message : '更新记忆失败'
+          error instanceof Error ? error.message : mt('ipc.memoryUpdateFailed')
         );
       }
     }
@@ -77,7 +81,7 @@ export const registerMemoryIpc = (): void => {
     } catch (error) {
       return fail(
         'MEMORY_SETTINGS_READ_FAILED',
-        error instanceof Error ? error.message : '读取记忆设置失败'
+        error instanceof Error ? error.message : mt('ipc.memorySettingsReadFailed')
       );
     }
   });
@@ -86,7 +90,8 @@ export const registerMemoryIpc = (): void => {
     IPC_CHANNELS.memorySetSettings,
     async (_event, rawInput: unknown): Promise<Result<MemorySettings>> => {
       const parsed = memorySettingsSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', '记忆设置参数不合法');
+      if (!parsed.success)
+        return fail('MEMORY_INVALID_INPUT', mt('ipc.memorySettingsInvalidInput'));
       try {
         const settings = service.updateSettings(parsed.data);
         broadcast();
@@ -94,7 +99,7 @@ export const registerMemoryIpc = (): void => {
       } catch (error) {
         return fail(
           'MEMORY_SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : '保存记忆设置失败'
+          error instanceof Error ? error.message : mt('ipc.memorySettingsWriteFailed')
         );
       }
     }
@@ -106,7 +111,7 @@ export const registerMemoryIpc = (): void => {
     } catch (error) {
       return fail(
         'MEMORY_REBUILD_FAILED',
-        error instanceof Error ? error.message : '重建记忆索引失败'
+        error instanceof Error ? error.message : mt('ipc.memoryRebuildFailed')
       );
     }
   });
@@ -115,7 +120,7 @@ export const registerMemoryIpc = (): void => {
     IPC_CHANNELS.memoryDelete,
     async (_event, rawInput: unknown): Promise<Result<{ removed: boolean }>> => {
       const parsed = memoryIdInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', '记忆参数不合法');
+      if (!parsed.success) return fail('MEMORY_INVALID_INPUT', mt('ipc.memoryInvalidInput'));
       try {
         const removed = service.remove(parsed.data.id);
         if (removed) broadcast();
@@ -123,7 +128,7 @@ export const registerMemoryIpc = (): void => {
       } catch (error) {
         return fail(
           'MEMORY_DELETE_FAILED',
-          error instanceof Error ? error.message : '删除记忆失败'
+          error instanceof Error ? error.message : mt('ipc.memoryDeleteFailed')
         );
       }
     }

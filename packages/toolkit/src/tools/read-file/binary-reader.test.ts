@@ -26,7 +26,7 @@ describe('readTextFileOrExtract', () => {
     await writeFile(file, 'hello world');
     const result = await readTextFileOrExtract(file, 5);
     expect(result.output).toContain('hello');
-    expect(result.output).toContain('已截断');
+    expect(result.output).toContain('truncated');
   });
 
   it('lists zip entries instead of injecting binary data', async () => {

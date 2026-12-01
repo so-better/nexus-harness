@@ -164,7 +164,7 @@ export class ProviderStore {
   async save(input: ProviderSettings): Promise<ProviderPublic> {
     const file = await this.readFile();
     const existing = input.id ? file.providers.find((item) => item.id === input.id) : undefined;
-    if (input.id && !existing) throw new Error(`Provider 不存在：${input.id}`);
+    if (input.id && !existing) throw new Error(`Provider not found: ${input.id}`);
 
     const id = input.id ?? randomUUID();
     const defaultModelId = input.models.some((model) => model.id === input.defaultModelId)
@@ -173,21 +173,26 @@ export class ProviderStore {
 
     const protocol = input.protocol ?? existing?.protocol ?? 'openai';
     const apiKey = input.apiKey || existing?.apiKey || '';
-    if (!apiKey) throw new Error('保存 Provider 需要 API Key');
+    if (!apiKey) throw new Error('Saving a provider requires an API key');
 
     const headers = input.headers !== undefined ? input.headers : existing?.headers;
     for (const model of input.models) {
       // Anthropic 不使用字段名（固定 thinking block），跳过校验
       if (protocol !== 'anthropic' && !isValidReasoningField(model.reasoningField)) {
-        throw new Error(`思考内容字段不合法：${model.reasoningField}`);
+        throw new Error(`Invalid reasoning field: ${model.reasoningField}`);
       }
       if (!model.extraParams) continue;
       // thinking / reasoning_effort 等思考参数直接写在 extraParams 中，由用户按模型自行配置
       const reserved = findReservedProviderParams(model.extraParams);
-      if (reserved.length) throw new Error(`模型额外参数不能覆盖保留字段：${reserved.join(', ')}`);
+      if (reserved.length)
+        throw new Error(
+          `Model extra params must not override reserved fields: ${reserved.join(', ')}`
+        );
       const sensitive = findSensitiveProviderParams(model.extraParams);
       if (sensitive.length)
-        throw new Error(`模型额外参数不能包含敏感字段：${sensitive.join(', ')}`);
+        throw new Error(
+          `Model extra params must not contain sensitive fields: ${sensitive.join(', ')}`
+        );
     }
 
     const provider: StoredProvider = {

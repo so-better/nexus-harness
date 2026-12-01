@@ -2,6 +2,7 @@
  * 检查点 IPC：按会话与检查点 ID 恢复文件。
  */
 
+import { mt } from '../i18n';
 import { ipcMain, shell } from 'electron';
 import { realpath } from 'node:fs/promises';
 import { sep } from 'node:path';
@@ -35,14 +36,18 @@ export const registerCheckpointIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<CheckpointDiffResult>> => {
       const parsed = checkpointDiffInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('CHECKPOINT_INVALID_INPUT', '检查点参数不合法', parsed.error.flatten());
+        return fail(
+          'CHECKPOINT_INVALID_INPUT',
+          mt('ipc.checkpointInvalidInput'),
+          parsed.error.flatten()
+        );
       }
       try {
         return ok(await checkpoints.diff(parsed.data.sessionId, parsed.data.checkpointId));
       } catch (error) {
         return fail(
           'CHECKPOINT_DIFF_FAILED',
-          error instanceof Error ? error.message : '读取检查点 diff 失败'
+          error instanceof Error ? error.message : mt('ipc.checkpointDiffFailed')
         );
       }
     }
@@ -53,7 +58,11 @@ export const registerCheckpointIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<CheckpointOpenResult>> => {
       const parsed = checkpointOpenInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('CHECKPOINT_INVALID_INPUT', '检查点参数不合法', parsed.error.flatten());
+        return fail(
+          'CHECKPOINT_INVALID_INPUT',
+          mt('ipc.checkpointInvalidInput'),
+          parsed.error.flatten()
+        );
       }
       try {
         const filePath = await checkpoints.getFilePath(
@@ -61,17 +70,17 @@ export const registerCheckpointIpc = (): void => {
           parsed.data.checkpointId
         );
         const real = await realpath(filePath).catch(() => undefined);
-        if (!real) return fail('CHECKPOINT_FILE_MISSING', '文件不存在或已被移动');
+        if (!real) return fail('CHECKPOINT_FILE_MISSING', mt('ipc.checkpointFileMissing'));
         const roots = sessions.listRoots(parsed.data.sessionId).map((root) => root.path);
         const allowed = roots.some((root) => real === root || real.startsWith(`${root}${sep}`));
-        if (!allowed) return fail('CHECKPOINT_PATH_DENIED', '文件不在会话授权范围内');
+        if (!allowed) return fail('CHECKPOINT_PATH_DENIED', mt('ipc.checkpointPathDenied'));
         const error = await shell.openPath(real);
         if (error) return fail('CHECKPOINT_OPEN_FAILED', error);
         return ok({ opened: true });
       } catch (error) {
         return fail(
           'CHECKPOINT_OPEN_FAILED',
-          error instanceof Error ? error.message : '打开文件失败'
+          error instanceof Error ? error.message : mt('ipc.checkpointOpenFailed')
         );
       }
     }
@@ -82,7 +91,11 @@ export const registerCheckpointIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<CheckpointRestoreResult>> => {
       const parsed = checkpointRestoreInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('CHECKPOINT_INVALID_INPUT', '检查点参数不合法', parsed.error.flatten());
+        return fail(
+          'CHECKPOINT_INVALID_INPUT',
+          mt('ipc.checkpointInvalidInput'),
+          parsed.error.flatten()
+        );
       }
 
       try {
@@ -102,7 +115,7 @@ export const registerCheckpointIpc = (): void => {
       } catch (error) {
         return fail(
           'CHECKPOINT_RESTORE_FAILED',
-          error instanceof Error ? error.message : '恢复检查点失败'
+          error instanceof Error ? error.message : mt('ipc.checkpointRestoreFailed')
         );
       }
     }

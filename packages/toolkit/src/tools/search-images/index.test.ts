@@ -42,6 +42,6 @@ describe('search_images', () => {
   });
 
   it('requires an API key', async () => {
-    await expect(searchImages('cat', 1)).rejects.toThrow('未配置 Pexels API Key');
+    await expect(searchImages('cat', 1)).rejects.toThrow('Pexels API key is not configured');
   });
 });

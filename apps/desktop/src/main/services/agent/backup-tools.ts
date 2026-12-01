@@ -38,17 +38,26 @@ const tool = (
 });
 
 export const backupToolDefinitions: AgentToolDefinition[] = [
-  tool('backup_status', '读取是否有等待重启恢复的备份，以及最近导出路径。', {}, [], false),
+  // 工具说明（英文）：读取是否有等待重启恢复的备份，以及最近导出路径
+  tool(
+    'backup_status',
+    'Read whether a backup is staged for restore on next start, and the most recent export path.',
+    {},
+    [],
+    false
+  ),
+  // 工具说明（英文）：导出完整数据备份
   tool(
     'backup_export',
-    '导出完整数据备份；默认保存到系统下载目录；相对路径按下载目录解析，也可指定绝对路径。',
+    'Export a full data backup; saved to the system Downloads folder by default; relative paths resolve against Downloads, or an absolute path can be given.',
     { path: { type: 'string' } },
     [],
     true
   ),
+  // 工具说明（英文）：校验并暂存备份文件，下一次启动时恢复
   tool(
     'backup_import',
-    '校验并暂存备份文件，下一次启动时恢复；相对路径按下载目录解析，需要重启。',
+    'Validate and stage a backup file to restore on next start; relative paths resolve against Downloads; a restart is required.',
     { path: { type: 'string' } },
     ['path'],
     true
@@ -86,18 +95,23 @@ export const executeBackupTool = async (
   const paths = options.paths ?? getAppDataPaths();
 
   if (name === 'backup_status') {
+    // 错误信息（英文）：参数不合法
     if (!backupStatusSchema.safeParse(input).success) {
-      return failure('BACKUP_INVALID_INPUT', '参数不合法');
+      return failure('BACKUP_INVALID_INPUT', 'Invalid parameters');
     }
     return success(await getBackupStatus(paths));
   }
 
   if (name === 'backup_export') {
     const parsed = backupExportSchema.safeParse(input);
-    if (!parsed.success) return failure('BACKUP_INVALID_INPUT', '备份参数不合法');
-    if (!options.database) return failure('BACKUP_DATABASE_UNAVAILABLE', '数据库未初始化');
+    // 错误信息（英文）：备份参数不合法
+    if (!parsed.success) return failure('BACKUP_INVALID_INPUT', 'Invalid backup parameters');
+    // 错误信息（英文）：数据库未初始化
+    if (!options.database)
+      return failure('BACKUP_DATABASE_UNAVAILABLE', 'Database is not initialized');
     if (hasOtherActiveRuns(options.runId)) {
-      return failure('BACKUP_BUSY', '有其他人任务正在运行，暂不能导出');
+      // 错误信息（英文）：有其他人任务正在运行，暂不能导出
+      return failure('BACKUP_BUSY', 'Another task is running; cannot export now');
     }
     const destination = parsed.data.path
       ? isAbsolute(parsed.data.path)
@@ -106,7 +120,11 @@ export const executeBackupTool = async (
       : defaultBackupPath();
     const target = destination.toLowerCase().endsWith('.zip') ? destination : `${destination}.zip`;
     if (isInside(paths.root, target)) {
-      return failure('BACKUP_INVALID_PATH', '备份文件不能写入应用数据目录');
+      // 错误信息（英文）：备份文件不能写入应用数据目录
+      return failure(
+        'BACKUP_INVALID_PATH',
+        'Backup file cannot be written into the app data directory'
+      );
     }
     let snapshotDir: string | undefined;
     try {
@@ -118,7 +136,11 @@ export const executeBackupTool = async (
       options.database.exec(`VACUUM INTO '${escaped}'`);
       return success(await createBackup(options.database, target, paths, snapshot));
     } catch (error) {
-      return failure('BACKUP_EXPORT_FAILED', error instanceof Error ? error.message : '导出失败');
+      // 错误信息（英文）：导出失败
+      return failure(
+        'BACKUP_EXPORT_FAILED',
+        error instanceof Error ? error.message : 'Export failed'
+      );
     } finally {
       if (snapshotDir) await rm(snapshotDir, { recursive: true, force: true });
     }
@@ -126,9 +148,11 @@ export const executeBackupTool = async (
 
   if (name === 'backup_import') {
     const parsed = backupImportSchema.safeParse(input);
-    if (!parsed.success) return failure('BACKUP_INVALID_INPUT', '备份路径不合法');
+    // 错误信息（英文）：备份路径不合法
+    if (!parsed.success) return failure('BACKUP_INVALID_INPUT', 'Invalid backup path');
     if (hasOtherActiveRuns(options.runId)) {
-      return failure('BACKUP_BUSY', '有其他人任务正在运行，暂不能导入');
+      // 错误信息（英文）：有其他人任务正在运行，暂不能导入
+      return failure('BACKUP_BUSY', 'Another task is running; cannot import now');
     }
     const source = isAbsolute(parsed.data.path)
       ? parsed.data.path
@@ -137,9 +161,14 @@ export const executeBackupTool = async (
       const result = await stageBackup(source, paths);
       return success({ ...result, restartRequired: true });
     } catch (error) {
-      return failure('BACKUP_IMPORT_FAILED', error instanceof Error ? error.message : '导入失败');
+      // 错误信息（英文）：导入失败
+      return failure(
+        'BACKUP_IMPORT_FAILED',
+        error instanceof Error ? error.message : 'Import failed'
+      );
     }
   }
 
-  return failure('BACKUP_UNKNOWN_ACTION', `未知备份操作：${name}`);
+  // 错误信息（英文）：未知备份操作
+  return failure('BACKUP_UNKNOWN_ACTION', `Unknown backup action: ${name}`);
 };

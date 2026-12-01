@@ -2,6 +2,7 @@
  * 会话 IPC：列表、创建、读取、重命名与删除。
  */
 
+import { mt } from '../i18n';
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -64,10 +65,10 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionEvents,
     async (_event, rawId: unknown): Promise<Result<NexusEvent[]>> => {
       if (typeof rawId !== 'string' || !rawId) {
-        return fail('SESSION_INVALID_INPUT', '会话 id 不合法');
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionIdInvalid'));
       }
       if (!sessions.get(rawId)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${rawId}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: rawId }));
       }
 
       try {
@@ -75,7 +76,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_EVENTS_FAILED',
-          error instanceof Error ? error.message : '读取会话事件失败'
+          error instanceof Error ? error.message : mt('ipc.sessionEventsFailed')
         );
       }
     }
@@ -85,13 +86,16 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionSearch,
     async (_event, rawQuery: unknown): Promise<Result<SessionSearchResult[]>> => {
       if (typeof rawQuery !== 'string') {
-        return fail('SESSION_INVALID_INPUT', '搜索关键词不合法');
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionSearchQueryInvalid'));
       }
 
       try {
         return ok(searchSessions(db, rawQuery));
       } catch (error) {
-        return fail('SESSION_SEARCH_FAILED', error instanceof Error ? error.message : '搜索失败');
+        return fail(
+          'SESSION_SEARCH_FAILED',
+          error instanceof Error ? error.message : mt('ipc.sessionSearchFailed')
+        );
       }
     }
   );
@@ -100,7 +104,10 @@ export const registerSessionIpc = (): void => {
     try {
       return ok(sessions.list());
     } catch (error) {
-      return fail('SESSION_LIST_FAILED', error instanceof Error ? error.message : '读取会话失败');
+      return fail(
+        'SESSION_LIST_FAILED',
+        error instanceof Error ? error.message : mt('ipc.sessionListFailed')
+      );
     }
   });
 
@@ -109,7 +116,11 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionCreateInputSchema.safeParse(rawInput ?? {});
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '会话参数不合法', parsed.error.flatten());
+        return fail(
+          'SESSION_INVALID_INPUT',
+          mt('ipc.sessionCreateInvalid'),
+          parsed.error.flatten()
+        );
       }
 
       try {
@@ -117,7 +128,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_CREATE_FAILED',
-          error instanceof Error ? error.message : '创建会话失败'
+          error instanceof Error ? error.message : mt('ipc.sessionCreateFailed')
         );
       }
     }
@@ -127,10 +138,12 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionGet,
     async (_event, rawId: unknown): Promise<Result<SessionSummary>> => {
       if (typeof rawId !== 'string' || !rawId)
-        return fail('SESSION_INVALID_INPUT', '会话 id 不合法');
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionIdInvalid'));
 
       const session = sessions.get(rawId);
-      return session ? ok(session) : fail('SESSION_NOT_FOUND', `会话不存在：${rawId}`);
+      return session
+        ? ok(session)
+        : fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: rawId }));
     }
   );
 
@@ -139,17 +152,24 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionRenameInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '会话名称不合法', parsed.error.flatten());
+        return fail(
+          'SESSION_INVALID_INPUT',
+          mt('ipc.sessionRenameInvalid'),
+          parsed.error.flatten()
+        );
       }
 
       if (!sessions.get(parsed.data.id)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.id}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
 
       try {
         return ok(sessions.rename(parsed.data));
       } catch (error) {
-        return fail('SESSION_RENAME_FAILED', error instanceof Error ? error.message : '重命名失败');
+        return fail(
+          'SESSION_RENAME_FAILED',
+          error instanceof Error ? error.message : mt('ipc.sessionRenameFailed')
+        );
       }
     }
   );
@@ -157,7 +177,7 @@ export const registerSessionIpc = (): void => {
   ipcMain.handle(IPC_CHANNELS.sessionClearAll, async (): Promise<Result<SessionClearAllResult>> => {
     const items = sessions.list();
     const busy = items.find((session) => hasRunForSession(session.id));
-    if (busy) return fail('SESSION_BUSY', `会话有运行中的 Run：${busy.id}`);
+    if (busy) return fail('SESSION_BUSY', mt('ipc.sessionBusyWithRun', { id: busy.id }));
 
     try {
       const result = sessions.removeAll();
@@ -167,7 +187,10 @@ export const registerSessionIpc = (): void => {
       }
       return ok(result);
     } catch (error) {
-      return fail('SESSION_CLEAR_FAILED', error instanceof Error ? error.message : '清除会话失败');
+      return fail(
+        'SESSION_CLEAR_FAILED',
+        error instanceof Error ? error.message : mt('ipc.sessionClearFailed')
+      );
     }
   });
 
@@ -176,16 +199,19 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionSetPinnedInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '置顶参数不合法', parsed.error.flatten());
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionPinInvalid'), parsed.error.flatten());
       }
       if (!sessions.get(parsed.data.id)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.id}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
 
       try {
         return ok(sessions.setPinned(parsed.data.id, parsed.data.pinned));
       } catch (error) {
-        return fail('SESSION_PIN_FAILED', error instanceof Error ? error.message : '更新置顶失败');
+        return fail(
+          'SESSION_PIN_FAILED',
+          error instanceof Error ? error.message : mt('ipc.sessionPinFailed')
+        );
       }
     }
   );
@@ -195,10 +221,10 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionSetModelInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '会话模型参数不合法', parsed.error.flatten());
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionModelInvalid'), parsed.error.flatten());
       }
       if (!sessions.get(parsed.data.id)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.id}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
 
       try {
@@ -206,7 +232,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_MODEL_FAILED',
-          error instanceof Error ? error.message : '更新会话模型失败'
+          error instanceof Error ? error.message : mt('ipc.sessionModelFailed')
         );
       }
     }
@@ -217,13 +243,13 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionSetModeInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '会话模式参数不合法', parsed.error.flatten());
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionModeInvalid'), parsed.error.flatten());
       }
       if (!sessions.get(parsed.data.id)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.id}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
       if (hasRunForSession(parsed.data.id)) {
-        return fail('SESSION_BUSY', `会话有运行中的 Run：${parsed.data.id}`);
+        return fail('SESSION_BUSY', mt('ipc.sessionBusyWithRun', { id: parsed.data.id }));
       }
 
       try {
@@ -231,7 +257,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_MODE_FAILED',
-          error instanceof Error ? error.message : '更新会话模式失败'
+          error instanceof Error ? error.message : mt('ipc.sessionModeFailed')
         );
       }
     }
@@ -242,26 +268,30 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionSummary>> => {
       const parsed = sessionSetApprovalPolicyInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '审批策略参数不合法', parsed.error.flatten());
+        return fail(
+          'SESSION_INVALID_INPUT',
+          mt('ipc.sessionApprovalPolicyInvalid'),
+          parsed.error.flatten()
+        );
       }
       if (!sessions.get(parsed.data.id)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.id}`);
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
       if (hasRunForSession(parsed.data.id)) {
-        return fail('SESSION_BUSY', '会话有运行中的任务，暂不能切换审批策略');
+        return fail('SESSION_BUSY', mt('ipc.sessionApprovalPolicyBusy'));
       }
       if (
         parsed.data.approvalPolicy === 'workspace' &&
         sessions.listRoots(parsed.data.id).length === 0
       ) {
-        return fail('SESSION_WORKSPACE_REQUIRED', '工作区信任模式需要先选择工作区');
+        return fail('SESSION_WORKSPACE_REQUIRED', mt('ipc.sessionWorkspaceRequired'));
       }
       try {
         return ok(sessions.setApprovalPolicy(parsed.data));
       } catch (error) {
         return fail(
           'SESSION_APPROVAL_POLICY_FAILED',
-          error instanceof Error ? error.message : '更新审批策略失败'
+          error instanceof Error ? error.message : mt('ipc.sessionApprovalPolicyFailed')
         );
       }
     }
@@ -271,9 +301,10 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionRoots,
     async (_event, rawId: unknown): Promise<Result<SessionRoot[]>> => {
       if (typeof rawId !== 'string' || !rawId) {
-        return fail('SESSION_INVALID_INPUT', '会话 id 不合法');
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionIdInvalid'));
       }
-      if (!sessions.get(rawId)) return fail('SESSION_NOT_FOUND', `会话不存在：${rawId}`);
+      if (!sessions.get(rawId))
+        return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: rawId }));
       return ok(sessions.listRoots(rawId));
     }
   );
@@ -283,10 +314,17 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionRoot[]>> => {
       const parsed = sessionAddRootsInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '工作区路径不合法', parsed.error.flatten());
+        return fail(
+          'SESSION_INVALID_INPUT',
+          mt('ipc.sessionAddRootsInvalid'),
+          parsed.error.flatten()
+        );
       }
       if (!sessions.get(parsed.data.sessionId)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.sessionId}`);
+        return fail(
+          'SESSION_NOT_FOUND',
+          mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
+        );
       }
 
       try {
@@ -296,7 +334,7 @@ export const registerSessionIpc = (): void => {
           error instanceof Error && 'code' in error && error.code === 'ENOENT'
             ? 'ROOT_NOT_FOUND'
             : 'ROOT_ADD_FAILED';
-        return fail(code, error instanceof Error ? error.message : '添加工作区失败');
+        return fail(code, error instanceof Error ? error.message : mt('ipc.sessionAddRootFailed'));
       }
     }
   );
@@ -306,10 +344,17 @@ export const registerSessionIpc = (): void => {
     async (_event, rawInput: unknown): Promise<Result<SessionRoot[]>> => {
       const parsed = sessionRemoveRootInputSchema.safeParse(rawInput);
       if (!parsed.success) {
-        return fail('SESSION_INVALID_INPUT', '工作区授权参数不合法', parsed.error.flatten());
+        return fail(
+          'SESSION_INVALID_INPUT',
+          mt('ipc.sessionRemoveRootInvalid'),
+          parsed.error.flatten()
+        );
       }
       if (!sessions.get(parsed.data.sessionId)) {
-        return fail('SESSION_NOT_FOUND', `会话不存在：${parsed.data.sessionId}`);
+        return fail(
+          'SESSION_NOT_FOUND',
+          mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
+        );
       }
       return ok(sessions.removeRoot(parsed.data.sessionId, parsed.data.rootId));
     }
@@ -319,19 +364,22 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionExport,
     async (event, rawInput: unknown): Promise<Result<SessionExportResult>> => {
       const parsed = sessionExportInputSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('SESSION_INVALID_INPUT', '导出参数不合法');
+      if (!parsed.success) return fail('SESSION_INVALID_INPUT', mt('ipc.sessionExportInvalid'));
       const session = sessions.get(parsed.data.sessionId);
-      if (!session) return fail('SESSION_NOT_FOUND', '会话不存在');
+      if (!session) return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFound'));
 
       const title = session.title.replace(/[\\/:*?"<>|]/g, '_') || 'session';
       const extension = parsed.data.format === 'markdown' ? 'md' : parsed.data.format;
       const window = BrowserWindow.fromWebContents(event.sender);
       const result = window
         ? await dialog.showSaveDialog(window, {
-            title: '导出会话',
+            title: mt('dialog.exportSession'),
             defaultPath: `${title}.${extension}`
           })
-        : await dialog.showSaveDialog({ title: '导出会话', defaultPath: `${title}.${extension}` });
+        : await dialog.showSaveDialog({
+            title: mt('dialog.exportSession'),
+            defaultPath: `${title}.${extension}`
+          });
       if (result.canceled || !result.filePath) return ok({ saved: false });
 
       const sessionEvents = events.list(session.id);
@@ -393,7 +441,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_EXPORT_FAILED',
-          error instanceof Error ? error.message : '导出会话失败'
+          error instanceof Error ? error.message : mt('ipc.sessionExportFailed')
         );
       }
     }
@@ -403,10 +451,10 @@ export const registerSessionIpc = (): void => {
     IPC_CHANNELS.sessionRemove,
     async (_event, rawId: unknown): Promise<Result<SessionRemoveResult>> => {
       if (typeof rawId !== 'string' || !rawId)
-        return fail('SESSION_INVALID_INPUT', '会话 id 不合法');
+        return fail('SESSION_INVALID_INPUT', mt('ipc.sessionIdInvalid'));
 
       if (hasRunForSession(rawId)) {
-        return fail('SESSION_BUSY', `会话有运行中的 Run：${rawId}`);
+        return fail('SESSION_BUSY', mt('ipc.sessionBusyWithRun', { id: rawId }));
       }
 
       try {
@@ -417,7 +465,7 @@ export const registerSessionIpc = (): void => {
       } catch (error) {
         return fail(
           'SESSION_REMOVE_FAILED',
-          error instanceof Error ? error.message : '删除会话失败'
+          error instanceof Error ? error.message : mt('ipc.sessionRemoveFailed')
         );
       }
     }

@@ -337,11 +337,11 @@ export class McpService {
       typeof raw.mcpServers !== 'object' ||
       Array.isArray(raw.mcpServers)
     ) {
-      throw new Error('mcp.json 必须包含 mcpServers 对象');
+      throw new Error('mcp.json must contain an mcpServers object');
     }
     for (const [id, value] of Object.entries(raw.mcpServers as Record<string, unknown>)) {
       if (!id || !mcpServerConfigSchema.safeParse(value).success) {
-        throw new Error(`MCP Server 配置不合法：${id}`);
+        throw new Error(`Invalid MCP server config: ${id}`);
       }
     }
     await mkdir(this.directory, { recursive: true });
@@ -352,11 +352,11 @@ export class McpService {
   }
 
   /**
-   * 启动 stdio Server；uvx 先走离线缓存，缺失时自动在线准备依赖。
+   * 启动 stdio Server；uvx 先走离线缓存，缺失时自动preparing dependencies online。
    * 首次安装不能要求用户手动执行命令，因此给 uvx 单独的较长启动窗口。
    */
   private async connectStdio(config: McpConfig): Promise<Client> {
-    if (!config.command) throw new Error('缺少 command');
+    if (!config.command) throw new Error('Missing command');
     const defaultWorkdir = getMcpWorkdirPath(this.directory);
     const workdir = config.cwd ? resolve(this.directory, config.cwd) : defaultWorkdir;
     await mkdir(workdir, { recursive: true });
@@ -395,7 +395,7 @@ export class McpService {
       };
 
       const offline = await attempt(
-        '应用缓存',
+        'app cache',
         { ...cachedEnv, UV_OFFLINE: '1' },
         CONNECT_TIMEOUT_MS
       );
@@ -404,7 +404,7 @@ export class McpService {
 
       if (!customCache) {
         const userCache = await attempt(
-          '本机 uv 缓存',
+          'local uv cache',
           { ...env, UV_OFFLINE: '1' },
           CONNECT_TIMEOUT_MS
         );
@@ -415,7 +415,7 @@ export class McpService {
       this.preparing.add(config.id);
       try {
         const online = await attempt(
-          '在线准备依赖',
+          'preparing dependencies online',
           cachedEnv,
           config.startupTimeoutMs ?? UVX_INSTALL_TIMEOUT_MS
         );
@@ -454,7 +454,7 @@ export class McpService {
     timeoutMs: number
   ): Promise<Client> {
     const command = config.command;
-    if (!command) throw new Error('缺少 command');
+    if (!command) throw new Error('Missing command');
     const client = new Client({ name: 'nexus', version: '0.1.0' }, { capabilities: {} });
     let stderr = '';
     const transport = new StdioClientTransport({
@@ -470,7 +470,11 @@ export class McpService {
     });
     transport.stderr?.on('error', () => undefined);
     try {
-      await withTimeout(client.connect(transport), `MCP ${config.id} 连接超时`, timeoutMs);
+      await withTimeout(
+        client.connect(transport),
+        `MCP ${config.id} connection timed out`,
+        timeoutMs
+      );
       return client;
     } catch (error) {
       await client.close().catch(() => undefined);
@@ -488,21 +492,21 @@ export class McpService {
     try {
       if (config.transport === 'http' || config.transport === 'sse') {
         client = new Client({ name: 'nexus', version: '0.1.0' }, { capabilities: {} });
-        if (!config.url) throw new Error('缺少 URL');
+        if (!config.url) throw new Error('Missing URL');
         const url = await assertPublicUrl(config.url);
         if (config.transport === 'sse') {
           const { SSEClientTransport } = await import('@modelcontextprotocol/sdk/client/sse.js');
           const transport = new SSEClientTransport(url, {
             requestInit: { headers: config.headers }
           });
-          await withTimeout(client.connect(transport), `MCP ${config.id} 连接超时`);
+          await withTimeout(client.connect(transport), `MCP ${config.id} connection timed out`);
         } else {
           const { StreamableHTTPClientTransport } =
             await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
           const transport = new StreamableHTTPClientTransport(url, {
             requestInit: { headers: config.headers }
           });
-          await withTimeout(client.connect(transport), `MCP ${config.id} 连接超时`);
+          await withTimeout(client.connect(transport), `MCP ${config.id} connection timed out`);
         }
       } else {
         client = await this.connectStdio(config);
@@ -514,7 +518,7 @@ export class McpService {
           : CONNECT_TIMEOUT_MS);
       const listed = await withTimeout(
         client.listTools(),
-        `MCP ${config.id} 列举工具超时`,
+        `MCP ${config.id} list tools timed out`,
         listTimeout
       );
       this.preparing.delete(config.id);
@@ -531,11 +535,11 @@ export class McpService {
       }));
       const resources = await withTimeout(
         client.listResources().then((result) => result.resources ?? []),
-        `MCP ${config.id} 列举资源超时`
+        `MCP ${config.id} list resources timed out`
       ).catch(() => []);
       const prompts = await withTimeout(
         client.listPrompts().then((result) => result.prompts ?? []),
-        `MCP ${config.id} 列举提示词超时`
+        `MCP ${config.id} list prompts timed out`
       ).catch(() => []);
       return {
         config,
@@ -586,7 +590,7 @@ export class McpService {
       raw && typeof raw === 'object' && raw.mcpServers && typeof raw.mcpServers === 'object'
         ? Object.entries(raw.mcpServers as Record<string, unknown>)
         : [];
-    if (servers.length === 0) throw new Error('mcpServers 不能为空');
+    if (servers.length === 0) throw new Error('mcpServers must not be empty');
     const results: Array<{
       id: string;
       ok: boolean;
@@ -599,7 +603,7 @@ export class McpService {
     for (const [id, value] of servers) {
       const parsed = mcpServerConfigSchema.safeParse(value);
       if (!parsed.success) {
-        results.push({ id, ok: false, error: '配置格式不合法' });
+        results.push({ id, ok: false, error: 'Invalid config format' });
         continue;
       }
       if (parsed.data.enabled === false) {
@@ -608,7 +612,7 @@ export class McpService {
       }
       try {
         const connected = await this.connect(toConfig(id, parsed.data), true);
-        if (!connected) throw new Error('连接失败');
+        if (!connected) throw new Error('Connection failed');
         results.push({
           id,
           ok: true,
@@ -732,7 +736,7 @@ export class McpService {
     return [...this.connected.values()].flatMap((server) => {
       const tools: AgentToolDefinition[] = server.tools.map((tool) => ({
         name: aliasFor(server.config.id, tool.name),
-        description: tool.description ?? `MCP 工具 ${tool.name}`,
+        description: tool.description ?? `MCP tool ${tool.name}`,
         permission: 'execute' as const,
         requiresApproval: true,
         // 规范化 key 顺序，避免服务器返回顺序抖动破坏 prompt 前缀缓存
@@ -742,14 +746,14 @@ export class McpService {
         tools.push(
           {
             name: aliasFor(server.config.id, 'resources_list'),
-            description: `列出 MCP ${server.config.name} 的资源`,
+            description: `List MCP ${server.config.name} resources`,
             permission: 'execute',
             requiresApproval: true,
             inputSchema: { type: 'object', properties: {} }
           },
           {
             name: aliasFor(server.config.id, 'resources_read'),
-            description: `读取 MCP ${server.config.name} 的资源`,
+            description: `Read MCP ${server.config.name} resource`,
             permission: 'execute',
             requiresApproval: true,
             inputSchema: {
@@ -764,14 +768,14 @@ export class McpService {
         tools.push(
           {
             name: aliasFor(server.config.id, 'prompts_list'),
-            description: `列出 MCP ${server.config.name} 的提示词`,
+            description: `List MCP ${server.config.name} prompts`,
             permission: 'execute',
             requiresApproval: true,
             inputSchema: { type: 'object', properties: {} }
           },
           {
             name: aliasFor(server.config.id, 'prompts_get'),
-            description: `获取 MCP ${server.config.name} 的提示词`,
+            description: `Get MCP ${server.config.name} prompt`,
             permission: 'execute',
             requiresApproval: true,
             inputSchema: {
@@ -812,7 +816,7 @@ export class McpService {
       try {
         const result = await withTimeout(
           configured.client.listResources(),
-          `MCP ${name} 调用超时`,
+          `MCP ${name} call timed out`,
           CALL_TIMEOUT_MS
         );
         return { ok: true, output: JSON.stringify(result) };
@@ -833,13 +837,13 @@ export class McpService {
         return {
           ok: false,
           output: '',
-          error: { code: 'MCP_INVALID_INPUT', message: '资源 URI 不能为空' }
+          error: { code: 'MCP_INVALID_INPUT', message: 'Resource URI must not be empty' }
         };
       }
       try {
         const result = await withTimeout(
           configured.client.readResource({ uri: args.uri }),
-          `MCP ${name} 调用超时`,
+          `MCP ${name} call timed out`,
           CALL_TIMEOUT_MS
         );
         const normalized = normalizeResourceResult(result);
@@ -863,7 +867,7 @@ export class McpService {
       try {
         const result = await withTimeout(
           configured.client.listPrompts(),
-          `MCP ${name} 调用超时`,
+          `MCP ${name} call timed out`,
           CALL_TIMEOUT_MS
         );
         return { ok: true, output: JSON.stringify(result) };
@@ -888,7 +892,7 @@ export class McpService {
           name: tool.name,
           arguments: input as Record<string, unknown>
         }),
-        `MCP ${name} 调用超时`,
+        `MCP ${name} call timed out`,
         CALL_TIMEOUT_MS
       );
       const normalized = normalizeResult(result);

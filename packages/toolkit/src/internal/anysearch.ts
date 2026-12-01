@@ -43,17 +43,18 @@ export const requestAnySearch = async <T>(
   try {
     payload = JSON.parse(text) as AnySearchEnvelope<T>;
   } catch {
-    throw new Error(`AnySearch 返回非 JSON 响应：HTTP ${response.status}`);
+    // 非 JSON 响应；请求失败、限流重试与未知错误提示
+    throw new Error(`AnySearch returned a non-JSON response: HTTP ${response.status}`);
   }
   if (!response.ok) {
     const retry =
       retryAfterSeconds(response.headers.get('retry-after')) ?? payload.retry_after_seconds;
-    const suffix = retry === undefined ? '' : `，请在 ${retry} 秒后重试`;
-    const detail = payload.message ? `：${payload.message.slice(0, 200)}` : '';
-    throw new Error(`AnySearch 请求失败：HTTP ${response.status}${suffix}${detail}`);
+    const suffix = retry === undefined ? '' : `; please retry after ${retry} seconds`;
+    const detail = payload.message ? `: ${payload.message.slice(0, 200)}` : '';
+    throw new Error(`AnySearch request failed: HTTP ${response.status}${suffix}${detail}`);
   }
   if (payload.code !== 0) {
-    throw new Error(`AnySearch 请求失败：${payload.message ?? '未知错误'}`);
+    throw new Error(`AnySearch request failed: ${payload.message ?? 'unknown error'}`);
   }
   return (payload.data ?? {}) as T;
 };
