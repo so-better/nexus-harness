@@ -377,12 +377,12 @@ const groups = computed<SessionGroup[]>(() => {
   overflow: hidden;
   flex-direction: column;
   border-right: 1px solid var(--nh-border-subtle);
-  background: var(--nh-surface-elevated);
+  background: var(--nh-surface-base);
 }
 
 // 皮肤下降低侧栏不透明度，让列表卡片真正透出背景
 :root[data-skin='active'] .nh-sidebar {
-  background: color-mix(in srgb, var(--nh-surface-elevated) 80%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-base) 80%, transparent);
   backdrop-filter: blur(18px) saturate(120%);
 }
 

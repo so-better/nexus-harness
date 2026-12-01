@@ -172,7 +172,7 @@ const selectTheme = (key: string | number): void => {
   justify-content: space-between;
   padding: 0 24px;
   border-top: 1px solid var(--nh-border-subtle);
-  background: var(--nh-surface-elevated);
+  background: var(--nh-surface-base);
   box-shadow: var(--nh-highlight);
   font-size: 12px;
 }

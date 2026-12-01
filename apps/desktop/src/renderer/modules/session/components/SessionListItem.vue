@@ -1,9 +1,18 @@
 <template>
-  <div class="nh-session-item" :class="{
-    'nh-session-item--active': active,
-    'nh-session-item--actions-visible': menuOpen
-  }" role="button" tabindex="0" :title="session.title" :aria-current="active ? 'page' : undefined" @click="select"
-    @keydown.enter="select" @keydown.space.prevent="select">
+  <div
+    class="nh-session-item"
+    :class="{
+      'nh-session-item--active': active,
+      'nh-session-item--actions-visible': menuOpen
+    }"
+    role="button"
+    tabindex="0"
+    :title="session.title"
+    :aria-current="active ? 'page' : undefined"
+    @click="select"
+    @keydown.enter="select"
+    @keydown.space.prevent="select"
+  >
     <span class="nh-session-item__icon">
       <AppIcon name="message" :size="15" />
     </span>
@@ -12,13 +21,28 @@
       <div class="nh-session-item__title-row">
         <span v-if="!renaming" class="nh-session-item__title">{{ session.title }}</span>
         <span v-else class="nh-session-item__rename" @click.stop @keydown.stop>
-          <NInput ref="renameInput" size="tiny" :value="draft" @update:value="(value: string) => (draft = value)"
-            @keydown.enter.prevent="commitRename" @keydown.esc.prevent="cancelRename" @blur="commitRename" />
+          <NInput
+            ref="renameInput"
+            size="tiny"
+            :value="draft"
+            @update:value="(value: string) => (draft = value)"
+            @keydown.enter.prevent="commitRename"
+            @keydown.esc.prevent="cancelRename"
+            @blur="commitRename"
+          />
         </span>
-        <AppIcon v-if="session.pinned && !renaming" class="nh-session-item__pin" name="pin" :size="12" />
+        <AppIcon
+          v-if="session.pinned && !renaming"
+          class="nh-session-item__pin"
+          name="pin"
+          :size="12"
+        />
       </div>
       <div v-if="!renaming" class="nh-session-item__meta">
-        <span class="nh-session-item__status" :class="`nh-session-item__status--${sessionStatusTone(session.status)}`">
+        <span
+          class="nh-session-item__status"
+          :class="`nh-session-item__status--${sessionStatusTone(session.status)}`"
+        >
           <span class="nh-session-item__status-dot" />
           {{ statusLabel }}
         </span>
@@ -29,10 +53,23 @@
 
     <div v-if="!renaming" class="nh-session-item__actions" @click.stop>
       <span class="nh-session-item__more">
-        <NDropdown trigger="click" placement="bottom-end" :options="menuOptions" :menu-props="dropdownMenuProps"
-          scrollable @select="handleMenu" @update:show="menuOpen = $event">
-          <NButton text size="tiny" class="nh-session-item__action" :title="t('session.more')"
-            :aria-label="t('session.more')" @click.stop>
+        <NDropdown
+          trigger="click"
+          placement="bottom-end"
+          :options="menuOptions"
+          :menu-props="dropdownMenuProps"
+          scrollable
+          @select="handleMenu"
+          @update:show="menuOpen = $event"
+        >
+          <NButton
+            text
+            size="tiny"
+            class="nh-session-item__action"
+            :title="t('session.more')"
+            :aria-label="t('session.more')"
+            @click.stop
+          >
             <template #icon>
               <AppIcon name="more" :size="20" />
             </template>
@@ -50,13 +87,7 @@
 
 import { dropdownMenuProps } from '@/app/menu-props';
 import { computed, h, nextTick, ref } from 'vue';
-import {
-  NButton,
-  NDropdown,
-  NInput,
-  type DropdownOption,
-  type InputInst
-} from 'naive-ui';
+import { NButton, NDropdown, NInput, type DropdownOption, type InputInst } from 'naive-ui';
 import type { SessionSummary } from '@shared/ipc/contracts';
 import { locale, t } from '@/app/i18n';
 import { sessionStatusLabel, sessionStatusTone } from '@/app/session-status';
@@ -194,7 +225,8 @@ const relativeTime = computed(() => {
   padding: 11px 12px;
   border: 1px solid color-mix(in srgb, var(--nh-border-subtle) 82%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--nh-surface-base) 77%, transparent);
+  // 侧栏底色已与内容区同为 surface-base，卡片用抬起面保持对比
+  background: var(--nh-surface-elevated);
   color: var(--nh-color-text-primary);
   cursor: pointer;
   text-align: left;
@@ -215,9 +247,7 @@ const relativeTime = computed(() => {
 
 .nh-session-item--active {
   border-color: color-mix(in srgb, var(--nh-color-accent) 50%, var(--nh-border-subtle));
-  background: color-mix(in srgb,
-      var(--nh-color-accent) 14%,
-      color-mix(in srgb, var(--nh-surface-base) 77%, transparent));
+  background: color-mix(in srgb, var(--nh-color-accent) 14%, var(--nh-surface-elevated));
   box-shadow: var(--nh-highlight);
 }
 
@@ -241,7 +271,7 @@ const relativeTime = computed(() => {
   flex: none;
   place-items: center;
   border-radius: 7px;
-  background: var(--nh-surface-elevated);
+  background: color-mix(in srgb, var(--nh-color-text-secondary) 14%, transparent);
   color: var(--nh-color-text-secondary);
 }
 

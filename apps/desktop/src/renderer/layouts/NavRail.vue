@@ -170,7 +170,7 @@ const brandId = (part: string): string => `nh-brand-${part}-${uid}`;
   flex-direction: column;
   padding: 0 8px;
   border-right: 1px solid var(--nh-border-subtle);
-  background: var(--nh-surface-elevated);
+  background: var(--nh-surface-base);
 }
 
 .nh-rail__header {
