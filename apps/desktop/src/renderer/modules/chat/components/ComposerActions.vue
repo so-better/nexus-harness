@@ -41,7 +41,7 @@
         <template #icon>
           <AppIcon name="send" />
         </template>
-        {{ running ? t('chat.steer') : t('app.send') }}
+        {{ t('app.send') }}
       </NButton>
     </div>
   </div>

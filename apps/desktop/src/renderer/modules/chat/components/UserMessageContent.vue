@@ -1,8 +1,7 @@
 <template>
   <div class="nh-user-message">
-    <p v-if="steer || skill || parts.text" class="nh-user-message__text">
-      <span v-if="steer" class="nh-user-message__steer">{{ t('chat.steer') }}</span
-      ><SkillTag v-if="skill" :id="skill.id" /><span
+    <p v-if="skill || parts.text" class="nh-user-message__text">
+      <SkillTag v-if="skill" :id="skill.id" /><span
         v-if="displayText"
         class="nh-user-message__prompt"
         >{{ displayText }}</span
@@ -22,6 +21,9 @@
         :attachment="attachment"
       />
     </div>
+    <p v-if="steerPending" class="nh-user-message__steer-pending">
+      <span class="nh-user-message__steer-dot" />{{ t('chat.steerPending') }}
+    </p>
   </div>
 </template>
 
@@ -45,8 +47,8 @@ const props = defineProps<{
   references?: MessageFileReference[] | undefined;
   attachments?: MessageAttachment[] | undefined;
   sessionId?: string | undefined;
-  /** 运行中注入的引导消息标记 */
-  steer?: boolean | undefined;
+  /** 运行中引导尚未被 AI 读取：在消息末尾显示“引导中”效果 */
+  steerPending?: boolean | undefined;
 }>();
 const parts = computed(() => {
   if (props.references?.length) {
@@ -84,16 +86,39 @@ const displayText = computed(() => skill.value?.prompt ?? parts.value.text);
   vertical-align: middle;
 }
 
-// 引导消息标记：小尺寸、低对比，避免抢正文
-.nh-user-message__steer {
-  margin-right: 6px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--nh-surface-hover);
+// 引导尚未被读取：消息末尾的小号“引导中”效果，读取后消失、与普通消息无异
+.nh-user-message__steer-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
   color: var(--nh-color-text-secondary);
-  font-size: 10px;
-  line-height: 16px;
-  vertical-align: middle;
+  font-size: 11px;
+}
+
+.nh-user-message__steer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nh-color-accent);
+  animation: nh-steer-pulse 1.2s var(--nh-ease-standard) infinite;
+}
+
+@keyframes nh-steer-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nh-user-message__steer-dot {
+    animation: none;
+  }
 }
 
 .nh-user-message__references {

@@ -121,6 +121,8 @@ export interface ChatMessageView {
   attachments?: MessageAttachment[];
   /** 运行中注入的引导消息标记 */
   steer?: boolean;
+  /** 引导尚未被 AI 读取：用于消息末尾的“引导中”效果 */
+  steerPending?: boolean;
   timeline?: ChatTimelineSegment[];
 }
 

@@ -120,11 +120,17 @@ const finishApprovals = (approvals: ChatApproval[], messages: ChatMessageView[])
 
 /**
  * 同一 Run 的助手消息合并为一个气泡；工具调用、文件和文本按发生顺序拼接。
+ * 用户消息（如运行中引导）会打断合并，使其后的助手消息另起新气泡。
  */
 const mergeAssistantRuns = (messages: ChatMessageView[], askUsers: ChatAskUser[]): void => {
   const baseByRun = new Map<string, ChatMessageView>();
 
   for (const message of messages) {
+    // 用户引导插在中间：此后的助手输出应作为新气泡，而不是并回前一条
+    if (message.role === 'user') {
+      baseByRun.clear();
+      continue;
+    }
     if (message.role !== 'assistant' || !message.runId || message.hidden || message.superseded) {
       continue;
     }
@@ -920,8 +926,19 @@ export const projectEvents = (
 
   mergeAssistantRuns(messages, askUsers);
 
+  // 引导消息：若其后已出现助手消息（说明已被读取），去掉“引导中”效果，与普通消息无异
+  const visibleMessages = messages.filter((message) => !message.superseded && !message.hidden);
+  let lastAssistantIndex = -1;
+  for (let index = 0; index < visibleMessages.length; index += 1) {
+    if (visibleMessages[index]?.role === 'assistant') lastAssistantIndex = index;
+  }
+  for (let index = 0; index < visibleMessages.length; index += 1) {
+    const message = visibleMessages[index];
+    if (message?.steer) message.steerPending = index > lastAssistantIndex;
+  }
+
   return {
-    messages: messages.filter((message) => !message.superseded && !message.hidden),
+    messages: visibleMessages,
     approvals,
     askUsers,
     usage,

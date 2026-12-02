@@ -3541,25 +3541,6 @@ ${assistant.slice(0, 3_000)}`;
                       ? { images: [...loaded.map((entry) => entry.image), ...attachments.images] }
                       : {})
                   });
-                  eventBus.publish(
-                    createNexusEvent({
-                      sessionId: input.sessionId,
-                      runId,
-                      seq: 1,
-                      type: 'message.completed',
-                      payload: {
-                        messageId: randomUUID(),
-                        role: 'user',
-                        content: item.prompt,
-                        steer: true,
-                        ...(item.references?.length ? { references: item.references } : {}),
-                        ...(attachments.attachments.length
-                          ? { attachments: attachments.attachments }
-                          : {}),
-                        ...(loaded.length ? { images: loaded.map((entry) => entry.reference) } : {})
-                      }
-                    })
-                  );
                 }
                 return injected;
               }

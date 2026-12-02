@@ -8,7 +8,7 @@ import { stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { createNexusEvent } from '@nexus/core';
-import type { NexusEvent } from '@shared/events';
+import type { MessageAttachment, NexusEvent } from '@shared/events';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
   agentQueueInputSchema,
@@ -682,6 +682,30 @@ export const registerAgentIpc = (): void => {
       if (!enqueueRunInput(parsed.data.sessionId, parsed.data)) {
         return fail('SESSION_NOT_RUNNING', mt('ipc.sessionNotRunning'));
       }
+      // 立即落一条用户消息事件，使引导在会话流中即时可见；
+      // 循环取走队列时只注入上下文，不再重复发事件。
+      const steerAttachments = (parsed.data.attachmentIds ?? [])
+        .map((id) => attachments.get(id, parsed.data.sessionId))
+        .filter((item): item is MessageAttachment => Boolean(item));
+      const steerEvent = events.append(
+        createNexusEvent({
+          sessionId: parsed.data.sessionId,
+          runId: run.runId,
+          seq: 1,
+          type: 'message.completed',
+          payload: {
+            messageId: randomUUID(),
+            role: 'user',
+            content: parsed.data.prompt,
+            steer: true,
+            ...(parsed.data.references?.length ? { references: parsed.data.references } : {}),
+            ...(steerAttachments.length ? { attachments: steerAttachments } : {})
+          }
+        })
+      );
+      if (!event.sender.isDestroyed()) event.sender.send(IPC_CHANNELS.agentEvent, steerEvent);
+      broadcastPluginEvent(steerEvent);
+      getPluginHost()?.emitEvent(steerEvent);
       return ok({ queued: true });
     }
   );

@@ -13,7 +13,7 @@ All notable changes to Nexus are documented here. Versions follow SemVer.
 - Model config page in the left navigation (provider and image generation tabs).
 - Memory page in the left navigation.
 - Model config, memory, and knowledge entries in the app menu and tray.
-- Send mid-run guidance (text, images, file references) from the composer to steer the running agent.
+- Send mid-run guidance (text, images, file references) from the composer to steer the running agent; the sent guidance shows an inline “Steering” indicator until the agent reads it, then looks like a normal message.
 
 ### Changed
 
@@ -29,3 +29,4 @@ All notable changes to Nexus are documented here. Versions follow SemVer.
 - The skin selector stayed on its previous value on the first selection.
 - Sessions could open without the message list pinned to the bottom.
 - System prompts and test coverage for small context windows.
+- A mid-run steer message is no longer merged into the run's assistant bubble; it sits between, and the reply is a new bubble.

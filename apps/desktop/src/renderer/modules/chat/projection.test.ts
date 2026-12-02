@@ -44,6 +44,77 @@ describe('projectEvents', () => {
     });
   });
 
+  it('breaks the assistant-run merge at a user steer message', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.delta',
+        payload: { messageId: 'assistant-1', text: '第一段' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'message.completed',
+        payload: { messageId: 'assistant-1', role: 'assistant', content: '第一段' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 3,
+        type: 'message.completed',
+        payload: { messageId: 'user-1', role: 'user', content: '注意保持公共 API', steer: true }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 4,
+        type: 'message.delta',
+        payload: { messageId: 'assistant-2', text: '第二段' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 5,
+        type: 'message.completed',
+        payload: { messageId: 'assistant-2', role: 'assistant', content: '第二段' }
+      })
+    ]);
+
+    expect(projection.messages.map((message) => `${message.id}:${message.role}`)).toEqual([
+      'assistant-1:assistant',
+      'user-1:user',
+      'assistant-2:assistant'
+    ]);
+    expect(projection.messages[1]?.steer).toBe(true);
+    // 其后已有助手消息，说明引导已被读取
+    expect(projection.messages[1]?.steerPending).toBe(false);
+  });
+
+  it('marks a steer message as pending until an assistant message follows it', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.completed',
+        payload: { messageId: 'assistant-1', role: 'assistant', content: '第一段' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'message.completed',
+        payload: { messageId: 'user-1', role: 'user', content: '引导未读', steer: true }
+      })
+    ]);
+
+    expect(projection.messages.map((message) => message.id)).toEqual(['assistant-1', 'user-1']);
+    expect(projection.messages[1]?.steerPending).toBe(true);
+  });
+
   it('records the model from usage.recorded on the assistant message', () => {
     const projection = projectEvents([
       event({

@@ -51,7 +51,6 @@ export const useMainChatActions = (deps: ChatActionDeps) => {
           attachmentIds
         );
         if (!queued) message.error(chat.error ?? t('chat.steerFailed'));
-        else message.success(t('chat.steerQueued'));
         return;
       }
       const started = await chat.send(
