@@ -49,8 +49,10 @@ const NO_WORKSPACE_PLAN_PROMPT =
 const IMAGE_RULES =
   'Images: when multiple image models are available and none is specified, ask the user via ask_user.';
 
+// 引导模型对长任务先规划再分解：子代理承担自包含块（按块大小设置 maxSteps），只读检索用 explore，
+// 批量验证，避免主循环一次性硬跑到步数上限。
 const DECOMPOSITION_RULES =
-  'Large tasks: plan first, then split into focused subtasks and execute in order; dispatch self-contained chunks to a general subagent via task, use explore for read-only research to keep this context lean, and verify in batches.';
+  'Large, multi-step tasks: plan first, split into focused subtasks and run them in order; dispatch self-contained implementation chunks to a general subagent via task (set its maxSteps to fit the chunk), use explore for read-only research to keep this context lean, and verify in batches.';
 
 const ARTIFACT_RULES =
   'Artifacts: when the user explicitly asks to save/download a file, call save_file/save_* or write_file directly; in reasoning write only plans and verification—no full code blocks or whole files; for long content write in segments or split files, then report the files and verification.';

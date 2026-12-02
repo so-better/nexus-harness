@@ -15,7 +15,13 @@ import type { NexusEvent } from '@shared/events';
 import type { AskQuestion } from '@shared/ask-user';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabase } from '../storage/database';
-import { AgentService, buildModelExtraParams, createAgentProvider } from './agent-service';
+import {
+  AgentService,
+  SUBAGENT_DEFAULT_MAX_STEPS,
+  SUBAGENT_MAX_STEPS,
+  buildModelExtraParams,
+  createAgentProvider
+} from './agent-service';
 import { AttachmentService } from '../attachments/attachment-service';
 import { MemoryService } from '../memory/memory-service';
 import type { SkillService } from '../skills/skill-service';
@@ -1128,6 +1134,12 @@ describe('AgentService', () => {
     expect(output).toContain('通用:任务B');
     const subagentDone = events.find((event) => event.type === 'subagent.completed');
     expect((subagentDone?.payload as { agent?: string } | undefined)?.agent).toBe('general');
+  });
+
+  it('gives general subagents enough steps for a self-contained chunk', () => {
+    expect(SUBAGENT_DEFAULT_MAX_STEPS.general).toBeGreaterThanOrEqual(12);
+    expect(SUBAGENT_DEFAULT_MAX_STEPS.general).toBeGreaterThan(SUBAGENT_DEFAULT_MAX_STEPS.explore);
+    expect(SUBAGENT_MAX_STEPS).toBeGreaterThanOrEqual(SUBAGENT_DEFAULT_MAX_STEPS.general);
   });
 
   it('detects parallel general subagents writing the same file', async () => {

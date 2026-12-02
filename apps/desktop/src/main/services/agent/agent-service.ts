@@ -719,6 +719,15 @@ const SUBAGENT_GENERAL_PROMPT =
   'You are a subagent: complete the given subtask in an isolated context and finish with a concise conclusion; do not ask the user—explain any blocker instead.';
 
 /**
+ * 子代理默认步数：explore 用于快速只读检索，general 用于自包含实现块——默认给足以完成一个块，
+ * 模型仍可按块大小显式传 maxSteps 覆盖。
+ */
+export const SUBAGENT_DEFAULT_MAX_STEPS = { explore: 8, general: 14 } as const;
+
+/** 单个子代理步数上限，避免一次派生吞掉过多预算。 */
+export const SUBAGENT_MAX_STEPS = 24;
+
+/**
  * task 工具输入：自包含子任务说明；explore 只读，general 完整工具（写/执行仍审批）。
  */
 const taskInputSchema = z
@@ -727,7 +736,7 @@ const taskInputSchema = z
     prompts: z.array(z.string().min(1).max(20_000)).min(1).max(4).optional(),
     agent: z.enum(['explore', 'general']).optional(),
     description: z.string().max(200).optional(),
-    maxSteps: z.number().int().positive().max(20).optional()
+    maxSteps: z.number().int().positive().max(SUBAGENT_MAX_STEPS).optional()
   })
   .refine((value) => Boolean(value.prompt) || Boolean(value.prompts?.length), {
     // 错误信息（英文）：prompt 或 prompts 必填
@@ -764,10 +773,10 @@ const taskToolDefinition: AgentToolDefinition = {
       },
       // 参数说明（英文）：简短描述，用于展示
       description: { type: 'string', description: 'Short description for display' },
-      // 参数说明（英文）：子代理最大步数，默认 explore=8 / general=6
+      // 参数说明（英文）：子代理最大步数，默认 explore=8 / general=14
       maxSteps: {
         type: 'number',
-        description: 'Max steps for the subagent, default explore=8 / general=6'
+        description: 'Max steps for the subagent, default explore=8 / general=14'
       }
     },
     additionalProperties: false
@@ -786,7 +795,7 @@ const tasksInputSchema = z.object({
   prompts: z.array(z.string().min(1).max(20_000)).min(1).max(4),
   agent: z.enum(['explore', 'general']).optional(),
   description: z.string().max(200).optional(),
-  maxSteps: z.number().int().positive().max(20).optional()
+  maxSteps: z.number().int().positive().max(SUBAGENT_MAX_STEPS).optional()
 });
 
 const PLAN_ALLOWED_TOOLS = new Set([
@@ -2903,7 +2912,11 @@ ${assistant.slice(0, 3_000)}`;
           ...(agent === 'general' && hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
           ...(agent === 'general' && hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
           ...(hooks.signal ? { signal: hooks.signal } : {}),
-          maxSteps: parsed.data.maxSteps ?? (agent === 'explore' ? 8 : 6),
+          maxSteps:
+            parsed.data.maxSteps ??
+            (agent === 'explore'
+              ? SUBAGENT_DEFAULT_MAX_STEPS.explore
+              : SUBAGENT_DEFAULT_MAX_STEPS.general),
           finalStepInstruction: SUBAGENT_FINAL_INSTRUCTION,
           maxTokens: modelConfig.maxOutputTokens,
           ...(extraParams ? { extraParams } : {})
@@ -3303,7 +3316,11 @@ ${assistant.slice(0, 3_000)}`;
                 ? { autoApprove: hooks.autoApprove }
                 : {}),
               ...(hooks.signal ? { signal: hooks.signal } : {}),
-              maxSteps: parsed.data.maxSteps ?? (agent === 'explore' ? 8 : 6),
+              maxSteps:
+                parsed.data.maxSteps ??
+                (agent === 'explore'
+                  ? SUBAGENT_DEFAULT_MAX_STEPS.explore
+                  : SUBAGENT_DEFAULT_MAX_STEPS.general),
               finalStepInstruction: SUBAGENT_FINAL_INSTRUCTION,
               maxTokens: modelConfig.maxOutputTokens,
               ...(extraParams ? { extraParams } : {})

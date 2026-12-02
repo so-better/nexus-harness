@@ -31,7 +31,9 @@ describe('agent system prompt', () => {
     expect(prompt).toContain('reasoning write only plans');
     expect(prompt).toContain('ask_user');
     expect(prompt).toContain('full code blocks');
-    expect(prompt).toContain('Large tasks:');
+    expect(prompt).toContain('Large, multi-step tasks:');
+    expect(prompt).toContain('general subagent');
+    expect(prompt).toContain('maxSteps');
     expect(prompt).not.toContain('No workspace');
   });
 
@@ -64,6 +66,7 @@ describe('agent system prompt', () => {
     expect(planPrompt).toContain('No workspace');
     expect(planPrompt).not.toContain('save_file');
     expect(planPrompt).not.toContain('open_url');
+    expect(planPrompt).not.toContain('Large, multi-step tasks:');
   });
 
   it('formats platform, local time and timezone', () => {
