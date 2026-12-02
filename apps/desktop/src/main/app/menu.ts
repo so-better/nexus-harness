@@ -32,7 +32,6 @@ const labels = (language: AppLanguage) =>
         extensions: 'Extensions',
         memory: 'Memory',
         knowledge: 'Knowledge',
-        terminal: 'Toggle Terminal',
         theme: 'Toggle Theme',
         window: 'Window',
         help: 'Help',
@@ -56,7 +55,6 @@ const labels = (language: AppLanguage) =>
         extensions: '扩展',
         memory: '记忆',
         knowledge: '知识库',
-        terminal: '显示/隐藏终端',
         theme: '切换主题',
         window: '窗口',
         help: '帮助',
@@ -114,7 +112,6 @@ export const installApplicationMenu = (language: AppLanguage): void => {
     command(text.extensions, 'CmdOrCtrl+Shift+E', 'extensions.open'),
     navItem(text.memory, 'memory.open'),
     navItem(text.knowledge, 'knowledge.open'),
-    command(text.terminal, 'CmdOrCtrl+J', 'terminal.toggle'),
     command(text.theme, 'CmdOrCtrl+Shift+L', 'theme.toggle')
   ];
   viewMenu.push(

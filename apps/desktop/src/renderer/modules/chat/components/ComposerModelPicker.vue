@@ -8,7 +8,7 @@
       size="small"
       @click="emit('open-models')"
     >
-      <template #icon><AppIcon name="settings" :size="14" /></template>
+      <template #icon><AppIcon name="sliders" :size="14" /></template>
       {{ t('chat.configureModel') }}
     </NButton>
     <template v-else>

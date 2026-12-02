@@ -57,6 +57,7 @@
       </NDropdown>
 
       <NButton
+        v-if="showTerminal"
         text
         size="tiny"
         :class="{ 'nh-statusbar__terminal--active': terminalOpen }"
@@ -95,6 +96,8 @@ const props = defineProps<{
   themeSource: ThemeSource;
   version: string;
   terminalOpen: boolean;
+  /** 是否显示终端入口；终端面板仅存在于会话页 */
+  showTerminal: boolean;
   sessionId?: string | undefined;
 }>();
 

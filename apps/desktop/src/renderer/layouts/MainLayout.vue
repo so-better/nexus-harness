@@ -42,8 +42,9 @@
       :theme-source="themeSource"
       :version="version"
       :terminal-open="terminal.open"
+      :show-terminal="showTerminal"
       :session-id="activeId ?? undefined"
-      @toggle-terminal="terminal.togglePanel"
+      @toggle-terminal="toggleTerminal"
       @update-theme="setTheme"
       @open-settings="settingsOpen = true"
       @open-changelog="changelogOpen = true"
@@ -159,6 +160,12 @@ const {
 
 // 非会话区块（模型配置 / 知识库 / 扩展 / 记忆 / 插件）在主区整页展示，隐藏会话侧栏与对话区
 const isMainSection = computed(() => activeSection.value !== SESSIONS_NAV_ID);
+// 终端面板仅存在于会话页：非会话页隐藏入口，并让快捷键与菜单命令一并失效
+const showTerminal = computed(() => activeSection.value === SESSIONS_NAV_ID);
+const toggleTerminal = (): void => {
+  if (!showTerminal.value) return;
+  terminal.togglePanel();
+};
 const openModelsPage = (): void => selectSection(MODELS_NAV_ID);
 const openKnowledgePage = (): void => selectSection(KNOWLEDGE_NAV_ID);
 const openExtensionsPage = (): void => selectSection(EXTENSIONS_NAV_ID);
@@ -275,7 +282,8 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
   openKnowledge: openKnowledgePage,
   openMemory: openMemoryPage,
   openModels: openModelsPage,
-  toggleTerminal: () => terminal.togglePanel(),
+  toggleTerminal,
+  terminalAvailable: () => showTerminal.value,
   openChangelog: () => {
     changelogOpen.value = true;
   },

@@ -31,6 +31,8 @@ interface AppCommandOptions {
   openMemory: () => void;
   openModels: () => void;
   toggleTerminal: () => void;
+  /** 终端是否可用（仅会话页）；不可用时禁用命令与快捷键 */
+  terminalAvailable: () => boolean;
   openChangelog: () => void;
   toggleTheme: () => void;
   stop: () => Promise<void>;
@@ -161,7 +163,8 @@ export const useAppCommands = (options: AppCommandOptions) => {
       id: 'terminal.toggle',
       title: () => t('terminal.title'),
       shortcut: shortcutFor('terminal.toggle'),
-      handler: options.toggleTerminal
+      handler: options.toggleTerminal,
+      isEnabled: () => options.terminalAvailable()
     },
     {
       id: 'changelog.open',
@@ -189,7 +192,7 @@ export const useAppCommands = (options: AppCommandOptions) => {
     'extensions.open': 'plug',
     'knowledge.open': 'database',
     'memory.open': 'brain',
-    'models.open': 'spark',
+    'models.open': 'sliders',
     'terminal.toggle': 'terminal',
     'changelog.open': 'history',
     'theme.toggle': 'sun',

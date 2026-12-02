@@ -19,6 +19,7 @@ All notable changes to Nexus are documented here. Versions follow SemVer.
 - The settings modal now only keeps general, appearance, terminal, shortcuts, cache, and migration; providers, image generation, and memory moved to the left navigation.
 - Adding or editing a provider or image model now uses a dialog instead of replacing the list inline.
 - Left navigation order is now Sessions, Model config, Extensions, Memory, Knowledge.
+- The status-bar terminal entry (and `Cmd/Ctrl+J`) is now only available on the Sessions page.
 
 ### Fixed
 

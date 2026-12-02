@@ -51,7 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: MODELS_NAV_ID,
     labelKey: 'models.open',
-    icon: () => h(AppIcon, { name: 'spark', size: NAV_ICON_SIZE })
+    icon: () => h(AppIcon, { name: 'sliders', size: NAV_ICON_SIZE })
   },
   {
     id: EXTENSIONS_NAV_ID,
