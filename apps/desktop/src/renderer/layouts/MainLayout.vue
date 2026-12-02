@@ -30,6 +30,7 @@
         <PluginViewHost v-if="isPluginSection" :view="pluginRuntime.mainView" />
         <KnowledgePage v-else-if="activeSection === KNOWLEDGE_NAV_ID" />
         <ExtensionsPage v-else-if="activeSection === EXTENSIONS_NAV_ID" />
+        <MemoryPage v-else-if="activeSection === MEMORY_NAV_ID" />
       </div>
     </div>
 
@@ -103,6 +104,7 @@ import SessionsView from './SessionsView.vue';
 import {
   EXTENSIONS_NAV_ID,
   KNOWLEDGE_NAV_ID,
+  MEMORY_NAV_ID,
   NAV_SHORTCUT_LIMIT,
   SESSIONS_NAV_ID
 } from './nav-items';
@@ -124,6 +126,9 @@ const KnowledgePage = defineAsyncComponent(
 );
 const ExtensionsPage = defineAsyncComponent(
   () => import('@/plugin-runtime/components/ExtensionsPage.vue')
+);
+const MemoryPage = defineAsyncComponent(
+  () => import('@/modules/memory/views/MemoryPage.vue')
 );
 const message = useMessage();
 setAppMessageApi(message);
@@ -149,6 +154,7 @@ const {
 const isMainSection = computed(() => activeSection.value !== SESSIONS_NAV_ID);
 const openKnowledgePage = (): void => selectSection(KNOWLEDGE_NAV_ID);
 const openExtensionsPage = (): void => selectSection(EXTENSIONS_NAV_ID);
+const openMemoryPage = (): void => selectSection(MEMORY_NAV_ID);
 
 watch(
   () => Boolean(pluginRuntime.activeSkinMount),
@@ -259,6 +265,7 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
   },
   openExtensions: openExtensionsPage,
   openKnowledge: openKnowledgePage,
+  openMemory: openMemoryPage,
   toggleTerminal: () => terminal.togglePanel(),
   openChangelog: () => {
     changelogOpen.value = true;

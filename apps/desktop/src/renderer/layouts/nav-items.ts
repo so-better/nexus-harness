@@ -29,6 +29,9 @@ export const KNOWLEDGE_NAV_ID = 'knowledge';
 /** 内置区块 id：扩展管理整页 */
 export const EXTENSIONS_NAV_ID = 'extensions';
 
+/** 内置区块 id：记忆整页 */
+export const MEMORY_NAV_ID = 'memory';
+
 /** 导航项快捷键上限：默认 Cmd/Ctrl+1..9 */
 export const NAV_SHORTCUT_LIMIT = 9;
 
@@ -43,14 +46,19 @@ export const NAV_ITEMS: NavItem[] = [
     icon: () => h(AppIcon, { name: 'message', size: NAV_ICON_SIZE })
   },
   {
-    id: KNOWLEDGE_NAV_ID,
-    labelKey: 'knowledge.open',
-    icon: () => h(AppIcon, { name: 'database', size: NAV_ICON_SIZE })
-  },
-  {
     id: EXTENSIONS_NAV_ID,
     labelKey: 'plugins.open',
     icon: () => h(AppIcon, { name: 'plug', size: NAV_ICON_SIZE })
+  },
+  {
+    id: MEMORY_NAV_ID,
+    labelKey: 'memory.open',
+    icon: () => h(AppIcon, { name: 'brain', size: NAV_ICON_SIZE })
+  },
+  {
+    id: KNOWLEDGE_NAV_ID,
+    labelKey: 'knowledge.open',
+    icon: () => h(AppIcon, { name: 'database', size: NAV_ICON_SIZE })
   }
 ];
 

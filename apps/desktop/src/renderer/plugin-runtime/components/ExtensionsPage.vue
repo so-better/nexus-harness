@@ -193,20 +193,15 @@ const remove = async (id: string): Promise<void> => {
 </script>
 
 <style scoped lang="less">
+@import '@/styles/page-shell.less';
+
 .nh-extensions-page {
-  height: 100%;
-  overflow: hidden;
+  .nh-page-shell();
 }
 
 // 整页纵向 flex：Tab 栏与各面板头部固定，列表区域滚动
 .nh-extensions-page__inner {
-  display: flex;
-  width: min(1200px, 100%);
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  margin: 0 auto;
-  padding: 24px;
+  .nh-page-shell__inner();
 }
 
 .nh-extensions-page__inner :deep(.n-tabs) {

@@ -308,20 +308,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="less">
+@import '@/styles/page-shell.less';
+
 .nh-knowledge-page {
-  height: 100%;
-  overflow: hidden;
+  .nh-page-shell();
 }
 
 // 整页为纵向 flex：头部固定，仅来源列表滚动
 .nh-knowledge-page__inner {
-  display: flex;
-  width: min(1200px, 100%);
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  margin: 0 auto;
-  padding: 24px;
+  .nh-page-shell__inner();
 }
 
 .nh-knowledge__header {

@@ -260,6 +260,13 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   flex-direction: column;
   gap: 14px;
+  // 顶部内容固定，仅列表滚动：容器裁剪溢出，滚动交给 .nh-memory__list
+  overflow: hidden;
+}
+
+// 以下顶部区块不参与伸缩，始终固定在列表上方
+.nh-memory__hint {
+  flex: none;
 }
 
 .nh-memory__hint,
@@ -272,6 +279,7 @@ onBeforeUnmount(() => {
 
 .nh-memory__settings {
   display: flex;
+  flex: none;
   flex-direction: column;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
@@ -302,6 +310,7 @@ onBeforeUnmount(() => {
 
 .nh-memory__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -309,6 +318,7 @@ onBeforeUnmount(() => {
 
 .nh-memory__conflicts {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 10px;
   padding: 14px;
@@ -368,7 +378,8 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--nh-color-bg-base) 54%, transparent);
+  // 内容面走 surface token，皮肤激活时随透明度显示
+  background: color-mix(in srgb, var(--nh-surface-elevated) 60%, transparent);
 }
 
 .nh-memory__conflict-copy {
@@ -399,9 +410,11 @@ onBeforeUnmount(() => {
 
 .nh-memory__empty {
   display: flex;
-  min-height: 220px;
+  min-height: 0;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
+  overflow-y: auto;
   padding: 28px;
   border: 1px dashed var(--nh-border-subtle);
   border-radius: 14px;
@@ -422,7 +435,8 @@ onBeforeUnmount(() => {
   padding: 12px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
-  background: var(--nh-color-bg-elevated);
+  // 内容面走 surface token，皮肤激活时随透明度显示
+  background: var(--nh-surface-elevated);
 }
 
 .nh-memory__item-head {

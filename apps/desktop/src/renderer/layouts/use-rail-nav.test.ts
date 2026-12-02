@@ -59,7 +59,12 @@ vi.mock('@/plugin-runtime/api/plugin.api', () => ({
 import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
 import { listPlugins } from '@/plugin-runtime/api/plugin.api';
 import { useRailNav } from './use-rail-nav';
-import { EXTENSIONS_NAV_ID, KNOWLEDGE_NAV_ID, SESSIONS_NAV_ID } from './nav-items';
+import {
+  EXTENSIONS_NAV_ID,
+  KNOWLEDGE_NAV_ID,
+  MEMORY_NAV_ID,
+  SESSIONS_NAV_ID
+} from './nav-items';
 
 const assetPlugin: PluginPublic = {
   ...navPlugin,
@@ -88,11 +93,12 @@ describe('useRailNav', () => {
     const { items } = useRailNav();
     expect(items.value.map((item) => item.key)).toEqual([
       SESSIONS_NAV_ID,
-      KNOWLEDGE_NAV_ID,
       EXTENSIONS_NAV_ID,
+      MEMORY_NAV_ID,
+      KNOWLEDGE_NAV_ID,
       'plugin:nexus.test-nav:demo'
     ]);
-    expect(items.value[3]).toMatchObject({ pluginId: 'nexus.test-nav', viewId: 'demo.view' });
+    expect(items.value[4]).toMatchObject({ pluginId: 'nexus.test-nav', viewId: 'demo.view' });
   });
 
   it('iconAsset 优先：以插件资源 URL 做 mask 单色渲染', async () => {
