@@ -97,7 +97,7 @@ describe('notification service', () => {
         sessionId: 'session-1',
         type: 'run.failed',
         seq: 1,
-        payload: { error: { code: 'PROVIDER_TIMEOUT', message: '请求超时' } }
+        payload: { error: { code: 'PROVIDER_HTTP_401', message: '认证失败' } }
       }),
       '测试会话'
     );

@@ -11,9 +11,14 @@ describe('isRecoverableFailure', () => {
     }
   });
 
+  it('treats transient provider stream/timeout failures as recoverable', () => {
+    expect(isRecoverableFailure('PROVIDER_STREAM_FAILED')).toBe(true);
+    expect(isRecoverableFailure('PROVIDER_TIMEOUT')).toBe(true);
+  });
+
   it('rejects undefined and other codes', () => {
     expect(isRecoverableFailure(undefined)).toBe(false);
-    expect(isRecoverableFailure('PROVIDER_TIMEOUT')).toBe(false);
+    expect(isRecoverableFailure('PROVIDER_HTTP_401')).toBe(false);
     expect(isRecoverableFailure('AGENT_NO_PROGRESS')).toBe(false);
   });
 });

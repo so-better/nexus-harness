@@ -458,7 +458,7 @@ export const registerAgentIpc = (): void => {
             runs.updateStatus(runId, 'succeeded');
             sessions.setStatus(parsed.data.sessionId, 'completed');
           } else if (agentEvent.type === 'run.failed') {
-            // 可续跑失败（步数上限、推理超限）标记为 interrupted 而非 failed，UI 提供「继续」
+            // 可续跑失败（步数上限、输出超限、空回复、模型网络中断）标记为 interrupted 而非 failed，UI 提供「继续」
             const failure = agentEvent.payload as { error?: { code?: string } };
             const status = isRecoverableFailure(failure.error?.code) ? 'interrupted' : 'failed';
             runs.updateStatus(runId, status);

@@ -1,5 +1,5 @@
 /**
- * 「继续」入口判定：最近一次 Run 因可续跑失败（步数上限 / 输出上限 / 空响应）结束、
+ * 「继续」入口判定：最近一次 Run 因可续跑失败（步数上限 / 输出上限 / 空响应 / 模型网络中断）结束、
  * 未运行且已配置模型时提供；点击后发送一条“继续”用户消息续跑。
  */
 
@@ -11,11 +11,13 @@ import type { ChatMessageView, ChatProjection } from './types';
 const CONTINUE_HINT_KEYS: Record<string, MessageKey> = {
   RUN_MAX_STEPS: 'chat.maxStepsContinueHint',
   AGENT_OUTPUT_LIMIT: 'chat.continuePausedHint',
-  AGENT_EMPTY_RESPONSE: 'chat.continuePausedHint'
+  AGENT_EMPTY_RESPONSE: 'chat.continuePausedHint',
+  PROVIDER_STREAM_FAILED: 'chat.streamFailedContinueHint',
+  PROVIDER_TIMEOUT: 'chat.timeoutContinueHint'
 };
 
 /**
- * 继续条提示文案 key：按失败原因区分（步数上限 / 输出上限 / 空响应）。
+ * 继续条提示文案 key：按失败原因区分（步数上限 / 输出上限 / 空响应 / 模型网络中断）。
  */
 export const continueHintFor = (errorCode: string | undefined): MessageKey =>
   (errorCode && CONTINUE_HINT_KEYS[errorCode]) || 'chat.maxStepsContinueHint';

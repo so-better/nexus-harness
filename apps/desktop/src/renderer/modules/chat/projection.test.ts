@@ -628,6 +628,44 @@ describe('projectEvents', () => {
     });
   });
 
+  it('uses dedicated text for a transient provider stream failure', () => {
+    const projection = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'run.started',
+        payload: { model: 'mock-model' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'run.failed',
+        payload: { error: { code: 'PROVIDER_STREAM_FAILED', message: 'terminated' } }
+      }),
+      event({
+        sessionId: 'session-1',
+        seq: 3,
+        type: 'message.completed',
+        payload: {
+          messageId: 'error-1',
+          role: 'assistant',
+          content: 'terminated',
+          error: true
+        }
+      })
+    ]);
+
+    // 瞬时网络中断归为可续跑，并展示专用文案而非通用 provider 文案
+    expect(projection.status).toBe('interrupted');
+    expect(projection.errorCode).toBe('PROVIDER_STREAM_FAILED');
+    expect(projection.messages[0]).toMatchObject({
+      role: 'assistant',
+      content: '模型连接中途断开，任务未完成。可点「继续」接着做，或稍后重试。'
+    });
+  });
+
   it('exposes the failure code and clears it on the next run', () => {
     const failed = projectEvents([
       event({

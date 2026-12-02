@@ -20,6 +20,7 @@ All notable changes to Nexus are documented here. Versions follow SemVer.
 - Adding or editing a provider or image model now uses a dialog instead of replacing the list inline.
 - Left navigation order is now Sessions, Model config, Extensions, Memory, Knowledge.
 - The status-bar terminal entry (and `Cmd/Ctrl+J`) is now only available on the Sessions page.
+- Model stream drops and timeouts are now resumable: the run ends as interrupted and the input offers a "Continue" entry instead of a hard failure.
 
 ### Fixed
 

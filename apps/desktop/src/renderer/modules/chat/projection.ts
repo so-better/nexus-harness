@@ -25,10 +25,12 @@ const FAILURE_MESSAGE_KEYS: Partial<Record<string, MessageKey>> = {
   RUN_MAX_STEPS: 'chat.failure.maxSteps',
   AGENT_OUTPUT_LIMIT: 'chat.failure.outputLimit',
   AGENT_EMPTY_RESPONSE: 'chat.failure.emptyResponse',
-  AGENT_NO_PROGRESS: 'chat.failure.noProgress'
+  AGENT_NO_PROGRESS: 'chat.failure.noProgress',
+  PROVIDER_STREAM_FAILED: 'chat.failure.streamFailed',
+  PROVIDER_TIMEOUT: 'chat.failure.timeout'
 };
 
-/** 按错误码取界面文案 key；模型服务类错误统一映射到通用文案 */
+/** 按错误码取界面文案 key；映射外的模型服务类错误回退到通用文案 */
 const failureMessageKey = (code: string | undefined): MessageKey | undefined => {
   if (!code) return undefined;
   if (FAILURE_MESSAGE_KEYS[code]) return FAILURE_MESSAGE_KEYS[code];

@@ -3,11 +3,17 @@
  * 可续跑失败：结束当前 Run 后由 UI 提供「继续」入口，不当作硬失败展示。
  */
 
-/** 可通过「继续」续跑的失败错误码：步数上限、输出超限、空回复 */
+/**
+ * 可通过「继续」续跑的失败错误码：步数上限、输出超限、空回复，
+ * 以及模型服务的瞬时网络中断（上游切断流、首字节/空闲超时）；这些场景工具尚未执行，
+ * 直接续跑不会重放已完成的工具调用。
+ */
 export const RECOVERABLE_FAILURE_CODES = [
   'RUN_MAX_STEPS',
   'AGENT_OUTPUT_LIMIT',
-  'AGENT_EMPTY_RESPONSE'
+  'AGENT_EMPTY_RESPONSE',
+  'PROVIDER_STREAM_FAILED',
+  'PROVIDER_TIMEOUT'
 ] as const;
 
 export type RecoverableFailureCode = (typeof RECOVERABLE_FAILURE_CODES)[number];

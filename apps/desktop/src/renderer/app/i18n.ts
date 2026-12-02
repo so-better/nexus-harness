@@ -267,6 +267,8 @@ const zhCN = {
   'chat.continue': '继续',
   'chat.maxStepsContinueHint': '已达最大执行步骤，点「继续」接着完成。',
   'chat.continuePausedHint': '已暂停，点「继续」接着完成。',
+  'chat.streamFailedContinueHint': '模型连接中途断开，点「继续」接着完成。',
+  'chat.timeoutContinueHint': '模型响应超时，点「继续」接着完成。',
   'chat.failure.maxSteps': '已达最大执行步骤，本次执行已停止。点「继续」可以接着做，或发送新消息。',
   'chat.failure.outputLimit': '模型输出达到上限，任务未完成。请缩小范围，或让它用工具分段生成。',
   'chat.failure.emptyResponse':
@@ -274,6 +276,8 @@ const zhCN = {
   'chat.failure.noProgress':
     '检测到重复的相同工具调用且结果未变，已停止本次执行。请调整方法或补充信息。',
   'chat.failure.provider': '模型服务出错，请检查提供商配置或稍后重试。',
+  'chat.failure.streamFailed': '模型连接中途断开，任务未完成。可点「继续」接着做，或稍后重试。',
+  'chat.failure.timeout': '等待模型响应超时，任务未完成。可点「继续」接着做，或稍后重试。',
   'file.saveAs': '另存为',
   'file.preview': '预览',
   'common.loading': '加载中…',
@@ -933,6 +937,8 @@ const enUS: Record<MessageKey, string> = {
   'chat.continue': 'Continue',
   'chat.maxStepsContinueHint': 'Reached the step limit. Click “Continue” to keep going.',
   'chat.continuePausedHint': 'Paused. Click “Continue” to keep going.',
+  'chat.streamFailedContinueHint': 'The model connection dropped. Click “Continue” to keep going.',
+  'chat.timeoutContinueHint': 'The model response timed out. Click “Continue” to keep going.',
   'chat.failure.maxSteps':
     'Reached the maximum steps; the run stopped. Click “Continue” to keep going, or send a new message.',
   'chat.failure.outputLimit':
@@ -943,6 +949,10 @@ const enUS: Record<MessageKey, string> = {
     'Repeated identical tool calls with unchanged results were detected, so the run stopped. Change the approach or add information.',
   'chat.failure.provider':
     'The model service failed. Check the provider configuration or retry later.',
+  'chat.failure.streamFailed':
+    'The model connection dropped before the run finished. Click “Continue” to keep going, or retry later.',
+  'chat.failure.timeout':
+    'Timed out waiting for the model response. Click “Continue” to keep going, or retry later.',
   'file.saveAs': 'Save as',
   'file.preview': 'Preview',
   'common.loading': 'Loading…',

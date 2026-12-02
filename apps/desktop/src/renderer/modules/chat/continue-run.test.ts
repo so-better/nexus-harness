@@ -1,5 +1,5 @@
 /**
- * 「继续」入口判定：步数上限 / 输出上限 / 空响应失败、未运行且已配置模型时提供。
+ * 「继续」入口判定：步数上限 / 输出上限 / 空响应 / 模型网络中断失败、未运行且已配置模型时提供。
  */
 import { describe, expect, it } from 'vitest';
 import type { ChatMessageView, ChatProjection } from './types';
@@ -53,10 +53,25 @@ describe('shouldOfferContinue', () => {
     ).toBe(false);
   });
 
+  it('offers continue for transient provider stream/timeout failures', () => {
+    expect(
+      shouldOfferContinue(
+        { ...base, status: 'interrupted', errorCode: 'PROVIDER_STREAM_FAILED' },
+        { running: false, hasModel: true }
+      )
+    ).toBe(true);
+    expect(
+      shouldOfferContinue(
+        { ...base, status: 'interrupted', errorCode: 'PROVIDER_TIMEOUT' },
+        { running: false, hasModel: true }
+      )
+    ).toBe(true);
+  });
+
   it('hides for other failure codes', () => {
     expect(
       shouldOfferContinue(
-        { ...base, errorCode: 'PROVIDER_TIMEOUT' },
+        { ...base, errorCode: 'PROVIDER_HTTP_401' },
         { running: false, hasModel: true }
       )
     ).toBe(false);
@@ -119,9 +134,14 @@ describe('continueHintFor', () => {
     expect(continueHintFor('AGENT_EMPTY_RESPONSE')).toBe('chat.continuePausedHint');
   });
 
+  it('maps transient provider failures to their dedicated hints', () => {
+    expect(continueHintFor('PROVIDER_STREAM_FAILED')).toBe('chat.streamFailedContinueHint');
+    expect(continueHintFor('PROVIDER_TIMEOUT')).toBe('chat.timeoutContinueHint');
+  });
+
   it('falls back to the max-steps hint for a missing/unknown code', () => {
     expect(continueHintFor(undefined)).toBe('chat.maxStepsContinueHint');
-    expect(continueHintFor('PROVIDER_TIMEOUT')).toBe('chat.maxStepsContinueHint');
+    expect(continueHintFor('UNKNOWN_CODE')).toBe('chat.maxStepsContinueHint');
   });
 });
 
