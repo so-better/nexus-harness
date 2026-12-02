@@ -31,6 +31,23 @@ describe('AnthropicProvider', () => {
     });
   });
 
+  it('merges a tool-result image message into the preceding user block', () => {
+    const converted = toAnthropicMessages([
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: 'call-1', name: 'screenshot', arguments: {} }]
+      },
+      { role: 'tool', toolCallId: 'call-1', content: 'shot.png' },
+      { role: 'user', content: 'inspect', images: [{ mimeType: 'image/png', data: 'AAAA' }] }
+    ]);
+
+    // 工具结果与回注图片同属一个 user 轮次，不产生连续 user 消息（Anthropic 要求交替）
+    expect(converted.messages).toHaveLength(2);
+    const content = converted.messages[1]?.content as Array<{ type: string }>;
+    expect(content.map((block) => block.type)).toEqual(['tool_result', 'text', 'image']);
+  });
+
   it('passes back signed assistant thinking blocks when reasoning passback is enabled', () => {
     const messages = [
       {

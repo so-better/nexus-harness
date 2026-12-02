@@ -104,6 +104,56 @@ describe('AgentLoop', () => {
     ]);
   });
 
+  it('injects tool-result images as a vision user message', async () => {
+    const { bus, events } = createCollector();
+    const provider = new MockProvider([
+      {
+        text: '截图并查看',
+        toolCalls: [{ id: 'call-img', name: 'screenshot', arguments: {} }],
+        finishReason: 'tool_calls'
+      },
+      { text: '看到了', finishReason: 'stop' }
+    ]);
+    const image = { mimeType: 'image/png', data: 'AAAA' };
+    const executeTool = vi.fn().mockResolvedValue({
+      ok: true,
+      output: 'shot.png',
+      images: [image],
+      imageRefs: [{ path: '/tmp/shot.png', mime: 'image/png' }]
+    });
+
+    const loop = new AgentLoop({
+      provider,
+      model: 'mock-model',
+      sessionId: 'session-1',
+      runId: 'run-1',
+      messages: [{ role: 'user', content: '截图看一下' }],
+      tools: [
+        {
+          name: 'screenshot',
+          description: '截图',
+          inputSchema: {},
+          permission: 'read',
+          requiresApproval: false
+        }
+      ],
+      permissionGateway: new PermissionGateway(['read']),
+      executeTool,
+      eventBus: bus
+    });
+
+    const result = await loop.run();
+
+    const injected = result.messages.find(
+      (message) => message.role === 'user' && message.images?.length
+    );
+    expect(injected?.images?.[0]).toEqual(image);
+    const completed = events.find((event) => event.type === 'tool.completed');
+    expect((completed?.payload as { images?: unknown }).images).toEqual([
+      { path: '/tmp/shot.png', mime: 'image/png' }
+    ]);
+  });
+
   it('emits text deltas with the same message id as the completed message', async () => {
     const { bus, events } = createCollector();
     const provider: ChatProvider = {

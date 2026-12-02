@@ -25,6 +25,15 @@ describe('read_file', () => {
     expect(result).toEqual({ ok: true, output: 'hello world' });
   });
 
+  it('returns image files as visual content with a local reference', async () => {
+    await writeFile(join(root, 'pic.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    const result = await runReadFileTool({ roots: [root], primaryRoot: root }, { path: 'pic.png' });
+    expect(result.ok).toBe(true);
+    expect(result.images?.[0]?.mime).toBe('image/png');
+    expect(result.imageRefs?.[0]?.mime).toBe('image/png');
+    expect(result.imageRefs?.[0]?.path.endsWith('pic.png')).toBe(true);
+  });
+
   it('truncates when maxBytes is exceeded', async () => {
     const result = await runReadFileTool(
       { roots: [root], primaryRoot: root },

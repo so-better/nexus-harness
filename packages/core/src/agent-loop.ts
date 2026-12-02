@@ -4,6 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type {
+  ChatImage,
   ChatMessage,
   ChatProvider,
   ChatReasoningBlock,
@@ -22,6 +23,10 @@ export interface ToolExecutionResult {
   output: string;
   artifactId?: string;
   bytes?: number;
+  /** 工具产出的图片（视觉内容）；由循环在工具结果后作为 user 消息回注给模型 */
+  images?: ChatImage[];
+  /** 图片的本地引用，写入 tool.completed 事件供历史重建回注 */
+  imageRefs?: { path: string; mime: string }[];
   error?: { code: string; message: string };
 }
 
@@ -108,6 +113,11 @@ const REPEAT_ABORT_THRESHOLD = 6;
 const POLLING_TOOLS: ReadonlySet<string> = new Set(['terminal_wait']);
 const NO_PROGRESS_HINT =
   'You are repeating the same tool call with an unchanged result. Stop and change your approach, or give your final answer; do not call the same tool with the same arguments again.';
+/** 单步最多回注到模型的工具图片数量，避免视觉上下文膨胀。 */
+export const MAX_TOOL_RESULT_IMAGES = 4;
+/** 工具图片回注提示（英文）：工具返回的图片已作为视觉内容附加，供模型查看。 */
+export const TOOL_RESULT_IMAGE_NOTE =
+  'The previous tool returned image(s); they are attached for you to inspect.';
 
 /**
  * 稳定序列化：对对象键排序，避免同义参数因键顺序不同而漏判重复调用。
@@ -310,6 +320,7 @@ export class AgentLoop {
         };
       }
 
+      const stepImages: ChatImage[] = [];
       for (const call of result.toolCalls) {
         this.emit('tool.requested', {
           toolCallId: call.id,
@@ -350,7 +361,8 @@ export class AgentLoop {
             ok: true,
             output: toolResult.output,
             ...(toolResult.artifactId === undefined ? {} : { artifactId: toolResult.artifactId }),
-            ...(toolResult.bytes === undefined ? {} : { bytes: toolResult.bytes })
+            ...(toolResult.bytes === undefined ? {} : { bytes: toolResult.bytes }),
+            ...(toolResult.imageRefs?.length ? { images: toolResult.imageRefs } : {})
           });
         } else {
           this.emit('tool.failed', {
@@ -378,6 +390,19 @@ export class AgentLoop {
           toolCallId: call.id,
           content: toolResult.ok ? toolResult.output : JSON.stringify(toolResult.error),
           ...(approvalStatus === undefined ? {} : { approvalStatus })
+        });
+        // 收集工具产出的图片，待本步所有工具结果写入后统一作为视觉内容回注
+        if (toolResult.ok && toolResult.images?.length) {
+          stepImages.push(...toolResult.images);
+        }
+      }
+
+      // 工具结果必须紧随助手 tool_calls 且不可插入其它角色，因此图片在整步工具结果后以一条 user 消息回注
+      if (stepImages.length) {
+        this.messages.push({
+          role: 'user',
+          content: TOOL_RESULT_IMAGE_NOTE,
+          images: stepImages.slice(0, MAX_TOOL_RESULT_IMAGES)
         });
       }
 

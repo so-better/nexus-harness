@@ -137,7 +137,12 @@ export const eventPayloadSchemas = {
     ok: z.boolean(),
     output: z.string().optional(),
     artifactId: z.string().optional(),
-    bytes: z.number().nonnegative().optional()
+    bytes: z.number().nonnegative().optional(),
+    /** 工具产出的图片引用（本地路径）；历史重建时据此把图片作为视觉内容回注 */
+    images: z
+      .array(z.object({ path: z.string(), mime: z.string() }))
+      .max(4)
+      .optional()
   }),
   'tool.failed': z.object({
     toolCallId: z.string(),

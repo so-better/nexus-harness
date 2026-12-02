@@ -3,6 +3,7 @@
  */
 
 import { readFileSync, statSync } from 'node:fs';
+import { TOOL_RESULT_IMAGE_NOTE } from '@nexus/core';
 import type { ChatImage, ChatMessage, ProviderToolCall } from '@nexus/providers';
 import type { EventPayloadMap } from '@shared/events';
 import { appendFileReferences } from '@shared/files';
@@ -53,7 +54,8 @@ export class SessionHistoryService {
     let skipFollowingTools = false;
 
     // 中断的 Run 可能留下没有结果的工具调用，必须补占位结果，避免历史非法
-    const flushPending = (): void => {
+    const pendingImages: Array<{ path: string; mime: string }> = [];
+    const flushPending = async (): Promise<void> => {
       for (const toolCallId of pendingCalls) {
         pendingCalls.delete(toolCallId);
         const approvalStatus = approvalByCall.get(toolCallId);
@@ -68,6 +70,13 @@ export class SessionHistoryService {
         });
       }
       pendingCalls.clear();
+      // 工具产出的图片：与循环一致，在本步工具结果后作为一条 user 消息回注
+      if (pendingImages.length) {
+        const images = await loadHistoryImages(pendingImages.splice(0));
+        if (images.length) {
+          messages.push({ role: 'user', content: TOOL_RESULT_IMAGE_NOTE, images });
+        }
+      }
     };
 
     // 子代理事件不进入父会话上下文；实时嵌套只用于 UI
@@ -142,7 +151,7 @@ export class SessionHistoryService {
     for (const event of sourceEvents) {
       if (event.type === 'message.completed') {
         const payload = event.payload as EventPayloadMap['message.completed'];
-        flushPending();
+        await flushPending();
         if (supersededIds.has(payload.messageId)) {
           lastAssistant = undefined;
           skipFollowingTools = payload.role === 'assistant';
@@ -237,10 +246,15 @@ export class SessionHistoryService {
           content,
           ...(approvalStatus === undefined ? {} : { approvalStatus })
         });
+        // 工具产出的图片引用：暂存，待本步工具结果后统一回注（与循环一致）
+        if (event.type === 'tool.completed') {
+          const images = (event.payload as EventPayloadMap['tool.completed']).images;
+          if (images?.length) pendingImages.push(...images);
+        }
       }
     }
 
-    flushPending();
+    await flushPending();
     return messages;
   }
 }

@@ -93,6 +93,52 @@ describe('SessionHistoryService', () => {
     expect(history[3]).toMatchObject({ role: 'assistant', content: '读取完成' });
   });
 
+  it('re-injects tool-result images as a vision user message', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'nexus-history-img-'));
+    try {
+      const imagePath = join(dir, 'shot.png');
+      await writeFile(imagePath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+      const events = [
+        createNexusEvent({
+          sessionId: 'session-1',
+          runId: 'run-1',
+          seq: 1,
+          type: 'message.completed',
+          payload: { messageId: 'assistant-1', role: 'assistant', content: '' }
+        }),
+        createNexusEvent({
+          sessionId: 'session-1',
+          runId: 'run-1',
+          seq: 2,
+          type: 'tool.requested',
+          payload: { toolCallId: 'call-1', name: 'read_file', input: { path: 'shot.png' } }
+        }),
+        createNexusEvent({
+          sessionId: 'session-1',
+          runId: 'run-1',
+          seq: 3,
+          type: 'tool.completed',
+          payload: {
+            toolCallId: 'call-1',
+            ok: true,
+            output: 'Image shot.png',
+            images: [{ path: imagePath, mime: 'image/png' }]
+          }
+        })
+      ] as NexusEvent[];
+
+      const store = { list: () => events } as unknown as EventStore;
+      const history = await new SessionHistoryService(store).load('session-1');
+
+      const withImage = history.find(
+        (message) => message.role === 'user' && message.images?.length
+      );
+      expect(withImage?.images?.[0]?.mimeType).toBe('image/png');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('reuses the latest compaction snapshot and appends newer events', async () => {
     const events = [
       createNexusEvent({

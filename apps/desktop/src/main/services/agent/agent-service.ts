@@ -11,6 +11,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   AgentLoop,
   EventBus,
+  MAX_TOOL_RESULT_IMAGES,
   PermissionGateway,
   createNexusEvent,
   type AgentToolDefinition,
@@ -31,7 +32,7 @@ import {
   readTextFileOrExtract,
   runCommandInputSchema
 } from '@nexus/toolkit';
-import type { PptDeck } from '@nexus/toolkit';
+import type { FileToolResult, PptDeck } from '@nexus/toolkit';
 import { detectDangerousCommand, isSensitivePath } from '@nexus/runtime-utils';
 import { appendFileReferences, imageMimeForName } from '@shared/files';
 import {
@@ -878,6 +879,58 @@ const ATTACHMENT_EXTRACT_LIMIT_BYTES = 25 * 1024 * 1024;
 const IMAGE_ATTACHMENT_MIME = /^image\//i;
 const EXTRACTABLE_ATTACHMENT =
   /\.(pdf|docx|xlsx|pptx|zip|txt|md|json|csv|log|xml|ya?ml|html?|css|js|ts|tsx|jsx|py|java|go|rs|sql|sh)$/i;
+
+/**
+ * 把工具产出的图片转为视觉内容：降采样、限数量、限大小；
+ * 同时返回本地路径引用，供写入 tool.completed 事件用于历史重建。
+ */
+const toToolResultImages = async (
+  items: readonly { data: Buffer; mime: string; path?: string }[]
+): Promise<{ images: ChatImage[]; imageRefs: { path: string; mime: string }[] }> => {
+  const images: ChatImage[] = [];
+  const imageRefs: { path: string; mime: string }[] = [];
+  for (const item of items) {
+    if (images.length >= MAX_TOOL_RESULT_IMAGES) break;
+    if (!IMAGE_ATTACHMENT_MIME.test(item.mime) || item.data.byteLength > MAX_IMAGE_BYTES) continue;
+    try {
+      const scaled = await downscaleImage(item.data, item.mime);
+      images.push({ mimeType: scaled.mimeType, data: scaled.data });
+      if (item.path) imageRefs.push({ path: item.path, mime: item.mime });
+    } catch {
+      // 单张图片解码失败时跳过，不影响其它结果
+    }
+  }
+  return { images, imageRefs };
+};
+
+/**
+ * 归一化文件工具结果：图片转为视觉内容并保留本地引用，其余原样返回。
+ */
+const normalizeFileToolResult = async (result: FileToolResult): Promise<ToolExecutionResult> => {
+  if (!result.ok || !result.images?.length) {
+    return {
+      ok: result.ok,
+      output: result.output,
+      ...(result.error ? { error: result.error } : {})
+    };
+  }
+  const { images } = await toToolResultImages(
+    result.images.map((image) => ({ data: Buffer.from(image.data, 'base64'), mime: image.mime }))
+  );
+  return {
+    ok: true,
+    output: result.output,
+    ...(images.length ? { images } : {}),
+    ...(result.imageRefs?.length ? { imageRefs: result.imageRefs } : {})
+  };
+};
+
+/**
+ * 生成子代理审计产物时剔除工具图片回注产生的人造 user 消息与内联图片：
+ * 避免产物体积膨胀，也避免在子代理时间线里出现无意义的用户气泡。
+ */
+const toTranscriptMessages = (messages: readonly ChatMessage[]): ChatMessage[] =>
+  messages.filter((message) => !(message.role === 'user' && message.images?.length));
 
 const escapeAttachmentAttr = (value: string): string =>
   value
@@ -1749,6 +1802,7 @@ ${assistant.slice(0, 3_000)}`;
             };
           }
           const saved = [];
+          const visionItems: { data: Buffer; mime: string; path?: string }[] = [];
           for (const attachment of result.attachments) {
             const extension = attachment.mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'bin';
             const file = await files.save({
@@ -1775,10 +1829,22 @@ ${assistant.slice(0, 3_000)}`;
               })
             );
             saved.push(file);
+            // 图片附件同时作为视觉内容回注模型，使其能直接看到截图等
+            if (IMAGE_ATTACHMENT_MIME.test(attachment.mime)) {
+              const storedPath = files.getStoredPath(file.id, input.sessionId);
+              visionItems.push({
+                data: Buffer.from(attachment.data),
+                mime: attachment.mime,
+                ...(storedPath ? { path: storedPath } : {})
+              });
+            }
           }
+          const { images: toolImages, imageRefs } = await toToolResultImages(visionItems);
           return {
             ok: true,
-            output: JSON.stringify({ content: result.output, files: saved })
+            output: JSON.stringify({ content: result.output, files: saved }),
+            ...(toolImages.length ? { images: toolImages } : {}),
+            ...(imageRefs.length ? { imageRefs } : {})
           };
         }
         if (call.name === 'save_file') {
@@ -2148,6 +2214,7 @@ ${assistant.slice(0, 3_000)}`;
             });
             generatedImageCount += images.length;
             const saved = [];
+            const visionItems: { data: Buffer; mime: string; path?: string }[] = [];
             for (const [index, image] of images.entries()) {
               const extension = image.mime === 'image/jpeg' ? 'jpg' : 'png';
               const file = await files.save({
@@ -2174,7 +2241,15 @@ ${assistant.slice(0, 3_000)}`;
                 })
               );
               saved.push(file);
+              // 生成结果同时作为视觉内容回注模型，模型可基于结果继续修改
+              const storedPath = files.getStoredPath(file.id, input.sessionId);
+              visionItems.push({
+                data: image.buffer,
+                mime: image.mime,
+                ...(storedPath ? { path: storedPath } : {})
+              });
             }
+            const { images: toolImages, imageRefs } = await toToolResultImages(visionItems);
             return {
               ok: true,
               output: JSON.stringify({
@@ -2187,7 +2262,9 @@ ${assistant.slice(0, 3_000)}`;
                 prompt: args.prompt,
                 // 工具输出给模型的提示（英文）：图片已自动显示在会话中，请勿重复输出图片链接、fileId 或本地路径
                 note: 'Images are already shown in the conversation automatically; do not repeat image links, fileIds, or local paths.'
-              })
+              }),
+              ...(toolImages.length ? { images: toolImages } : {}),
+              ...(imageRefs.length ? { imageRefs } : {})
             };
           } catch (error) {
             return {
@@ -2509,7 +2586,8 @@ ${assistant.slice(0, 3_000)}`;
           );
         }
         // 工具完整输出直接回给模型；超长输出由上下文压缩按预算落 Artifact，可用 read_artifact 回读
-        return result;
+        // 读取图片（如 read_file 命中图片路径）时把图片转为视觉内容回注，并保留本地引用供历史重建
+        return normalizeFileToolResult(result);
       };
       const memoryContext =
         this.memory?.settings().retrieval === false ? undefined : this.memory?.context();
@@ -2746,7 +2824,9 @@ ${assistant.slice(0, 3_000)}`;
               });
             }
             if (toolset && exploreNames.has(childCall.name)) {
-              return toolset.execute(childCall.name, childCall.arguments);
+              return normalizeFileToolResult(
+                await toolset.execute(childCall.name, childCall.arguments)
+              );
             }
             return {
               ok: false,
@@ -3203,7 +3283,9 @@ ${assistant.slice(0, 3_000)}`;
                   });
                 }
                 if (exploreNames.has(childCall.name)) {
-                  return fileToolset.execute(childCall.name, childCall.arguments);
+                  return normalizeFileToolResult(
+                    await fileToolset.execute(childCall.name, childCall.arguments)
+                  );
                 }
                 return {
                   ok: false,
@@ -3368,7 +3450,7 @@ ${assistant.slice(0, 3_000)}`;
               input.sessionId,
               'subagent-transcript',
               JSON.stringify({
-                messages: childMessages,
+                messages: toTranscriptMessages(childMessages),
                 approvals: approvalRecords,
                 createdAt: Date.now()
               }),

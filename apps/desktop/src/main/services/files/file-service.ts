@@ -174,6 +174,13 @@ export class FileService {
   }
 
   /**
+   * 解析输出文件的磁盘路径；仅供主进程内部（如把图片作为视觉内容回注模型）使用，不暴露给渲染层。
+   */
+  getStoredPath(fileId: string, sessionId: string): string | undefined {
+    return this.get(fileId, sessionId)?.stored_path;
+  }
+
+  /**
    * 读取输出文件内容；仅供渲染层预览，路径完全由主进程解析。
    */
   async read(fileId: string, sessionId: string, maxBytes = 20_000_000): Promise<FileReadResult> {

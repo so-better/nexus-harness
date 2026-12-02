@@ -118,7 +118,14 @@ export const toAnthropicMessages = (
           source: { type: 'base64', media_type: image.mimeType, data: image.data }
         });
       }
-      result.push({ role: message.role, content });
+      // 回注的工具图片与工具结果同属一次 user 轮次：合并而非新起 user 消息（Anthropic 要求交替）
+      const previous = result.at(-1);
+      if (previous?.role === 'user' && message.role === 'user') {
+        if (Array.isArray(previous.content)) previous.content.push(...content);
+        else previous.content = [{ type: 'text', text: previous.content }, ...content];
+      } else {
+        result.push({ role: message.role, content });
+      }
       continue;
     }
 

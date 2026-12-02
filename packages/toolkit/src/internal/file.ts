@@ -18,6 +18,10 @@ export interface FileToolDefinition {
 export interface FileToolResult {
   ok: boolean;
   output: string;
+  /** 图片文件读取结果（base64）；由宿主转为视觉内容回注模型 */
+  images?: { mime: string; data: string }[];
+  /** 图片的本地引用（绝对路径），供宿主写入事件用于历史重建 */
+  imageRefs?: { path: string; mime: string }[];
   error?: { code: string; message: string };
 }
 
