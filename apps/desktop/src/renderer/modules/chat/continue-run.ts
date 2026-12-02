@@ -5,6 +5,7 @@
 
 import { isRecoverableFailure } from '@shared/agent-errors';
 import type { MessageKey } from '@/app/i18n';
+import { conversationLanguageFor } from './conversation-language';
 import type { ChatMessageView, ChatProjection } from './types';
 
 /** 各可续跑场景对应的提示文案 key，未命中时回退到步数上限文案 */
@@ -22,30 +23,16 @@ const CONTINUE_HINT_KEYS: Record<string, MessageKey> = {
 export const continueHintFor = (errorCode: string | undefined): MessageKey =>
   (errorCode && CONTINUE_HINT_KEYS[errorCode]) || 'chat.maxStepsContinueHint';
 
-/** 中日韩统一表意文字（含扩展 A 与兼容区），用于判断对话是否以中文为主。 */
-const HAN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
-
 /**
  * 继续文案：刻意跟随“对话语言”，不随 UI 语言走，因此不进 i18n 字典。
  */
 const CONTINUE_PROMPT = { zh: '继续', en: 'Continue' } as const;
 
 /**
- * 对话是否以中文为主：最后一条非空用户消息含汉字即视为中文。
- * 说明：当前仅区分中/英；纯日文假名或韩文会回退英文，含汉字的日文会判为中文。
- */
-const isChineseConversation = (messages: readonly ChatMessageView[]): boolean => {
-  const lastUser = [...messages]
-    .reverse()
-    .find((message) => message.role === 'user' && message.content.trim());
-  return HAN.test(lastUser?.content ?? '');
-};
-
-/**
  * 步数上限的继续文案：跟随“对话语言”，保持简短。
  */
 export const continuePromptFor = (messages: readonly ChatMessageView[]): string =>
-  isChineseConversation(messages) ? CONTINUE_PROMPT.zh : CONTINUE_PROMPT.en;
+  conversationLanguageFor(messages) === 'zh-CN' ? CONTINUE_PROMPT.zh : CONTINUE_PROMPT.en;
 
 /**
  * 实际发送的继续消息：简短「继续」，语言跟随对话。

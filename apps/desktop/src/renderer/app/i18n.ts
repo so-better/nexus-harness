@@ -1381,15 +1381,23 @@ export const setLocale = (language: AppLanguage): void => {
 };
 
 /**
- * 读取当前语言文案；缺失 key 时回退中文。
+ * 按指定语言读取文案，并替换 {name} 形式的简单占位符；用于需跟随「对话语言」
+ * 而非 UI 语言的场景（如错误气泡、继续消息）。
  */
-/**
- * 读取当前语言文案，并替换 {name} 形式的简单占位符。
- */
-export const t = (key: MessageKey, params?: Record<string, string | number>): string => {
-  const value = dictionaries[locale.value][key] ?? dictionaries['zh-CN'][key] ?? key;
+export const translate = (
+  language: AppLanguage,
+  key: MessageKey,
+  params?: Record<string, string | number>
+): string => {
+  const value = dictionaries[language][key] ?? dictionaries['zh-CN'][key] ?? key;
   if (!params) return value;
   return value.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match
   );
 };
+
+/**
+ * 读取当前语言文案，并替换 {name} 形式的简单占位符。
+ */
+export const t = (key: MessageKey, params?: Record<string, string | number>): string =>
+  translate(locale.value, key, params);

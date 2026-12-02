@@ -4,10 +4,22 @@
 
 import type { NexusEvent } from '@shared/events';
 import { describe, expect, it } from 'vitest';
+import { translate } from '@/app/i18n';
 import { clearSubagentProjectionCache, projectEvents } from './projection';
+import type { ChatTimelineSegment } from './types';
 
 const event = (input: Omit<NexusEvent, 'id' | 'version' | 'ts'>): NexusEvent =>
   ({ ...input, id: `event-${input.seq}`, version: 1, ts: input.seq }) as NexusEvent;
+
+/** 拼接消息时间线里的正文段文本；界面渲染的是它，而非 message.content。 */
+const contentTimelineText = (message: { timeline?: ChatTimelineSegment[] } | undefined): string =>
+  (message?.timeline ?? [])
+    .filter(
+      (segment): segment is Extract<ChatTimelineSegment, { kind: 'content' }> =>
+        segment.kind === 'content'
+    )
+    .map((segment) => segment.text)
+    .join('');
 
 describe('projectEvents', () => {
   it('merges message deltas into one completed message', () => {
@@ -695,8 +707,11 @@ describe('projectEvents', () => {
     expect(projection.status).toBe('failed');
     expect(projection.messages[0]).toMatchObject({
       role: 'assistant',
-      content: '模型服务出错，请检查提供商配置或稍后重试。'
+      content: translate('en-US', 'chat.failure.provider')
     });
+    expect(contentTimelineText(projection.messages[0])).toBe(
+      translate('en-US', 'chat.failure.provider')
+    );
   });
 
   it('uses dedicated text for a transient provider stream failure', () => {
@@ -733,8 +748,11 @@ describe('projectEvents', () => {
     expect(projection.errorCode).toBe('PROVIDER_STREAM_FAILED');
     expect(projection.messages[0]).toMatchObject({
       role: 'assistant',
-      content: '模型连接中途断开，任务未完成。可点「继续」接着做，或稍后重试。'
+      content: translate('en-US', 'chat.failure.streamFailed')
     });
+    expect(contentTimelineText(projection.messages[0])).toBe(
+      translate('en-US', 'chat.failure.streamFailed')
+    );
   });
 
   it('exposes the failure code and clears it on the next run', () => {
@@ -785,6 +803,64 @@ describe('projectEvents', () => {
 
     expect(continued.status).toBe('running');
     expect(continued.errorCode).toBeUndefined();
+  });
+
+  it('localizes the failure bubble by conversation language, not UI language', () => {
+    const failureBubble = (seq: number, messageId: string) =>
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq,
+        type: 'message.completed',
+        payload: {
+          messageId,
+          role: 'assistant',
+          content:
+            'Reached the maximum steps (100). The run stopped; click “Continue” to keep going, or send a new message.',
+          error: true
+        }
+      });
+
+    const zh = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 1,
+        type: 'message.completed',
+        payload: { messageId: 'u-1', role: 'user', content: '帮我加一个游戏关卡' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-1',
+        seq: 2,
+        type: 'run.failed',
+        payload: { error: { code: 'RUN_MAX_STEPS', message: 'raw' } }
+      }),
+      failureBubble(3, 'error-1')
+    ]);
+    expect(zh.messages[1]?.content).toBe(translate('zh-CN', 'chat.failure.maxSteps'));
+    // 渲染走时间线正文段，必须也是本地化后的文案
+    expect(contentTimelineText(zh.messages[1])).toBe(translate('zh-CN', 'chat.failure.maxSteps'));
+
+    const en = projectEvents([
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 1,
+        type: 'message.completed',
+        payload: { messageId: 'u-2', role: 'user', content: 'please add a level' }
+      }),
+      event({
+        sessionId: 'session-1',
+        runId: 'run-2',
+        seq: 2,
+        type: 'run.failed',
+        payload: { error: { code: 'RUN_MAX_STEPS', message: 'raw' } }
+      }),
+      failureBubble(3, 'error-2')
+    ]);
+    expect(en.messages[1]?.content).toBe(translate('en-US', 'chat.failure.maxSteps'));
+    expect(contentTimelineText(en.messages[1])).toBe(translate('en-US', 'chat.failure.maxSteps'));
   });
 
   it('stores per-message duration and character count', () => {

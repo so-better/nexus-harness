@@ -4,7 +4,8 @@
 
 import type { EventPayloadMap, NexusEvent } from '@shared/events';
 import { isRecoverableFailure } from '@shared/agent-errors';
-import { t, type MessageKey } from '@/app/i18n';
+import { t, translate, type MessageKey } from '@/app/i18n';
+import { conversationLanguageFor } from './conversation-language';
 import type {
   ChatAskUser,
   ChatApproval,
@@ -411,7 +412,8 @@ export const projectEvents = (
       let displayContent = payload.content;
       if (payload.error) {
         const key = failureMessageKey(errorCode);
-        if (key) displayContent = t(key);
+        // 错误气泡跟随「对话语言」，而非 UI 语言（与「继续」消息一致）
+        if (key) displayContent = translate(conversationLanguageFor(messages), key);
       }
       const existing = messages.find((item) => item.id === payload.messageId);
       if (existing) {
@@ -441,7 +443,8 @@ export const projectEvents = (
           if (segments.length === 1 && first && first.text !== text) first.text = text;
         };
         if (payload.reasoning) reconcile('reasoning', payload.reasoning);
-        if (payload.content) reconcile('content', payload.content);
+        // 正文用本地化后的 displayContent，避免错误气泡的时间线仍显示原始英文
+        if (displayContent) reconcile('content', displayContent);
         if (event.runId) existing.runId = event.runId;
         attachUsageMeta(payload.messageId);
         if (payload.references?.length) existing.references = payload.references;
@@ -459,12 +462,12 @@ export const projectEvents = (
                 }
               ]
             : []),
-          ...(payload.content
+          ...(displayContent
             ? [
                 {
                   kind: 'content' as const,
                   id: `${payload.messageId}:content-0`,
-                  text: payload.content
+                  text: displayContent
                 }
               ]
             : [])
