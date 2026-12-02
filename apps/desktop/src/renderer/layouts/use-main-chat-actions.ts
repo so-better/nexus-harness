@@ -41,6 +41,19 @@ export const useMainChatActions = (deps: ChatActionDeps) => {
       }
     }
     if (activeId.value) {
+      // 运行中：作为引导注入当前 Run，而不是新起一个 Run
+      if (deps.activeRunning.value) {
+        const queued = await chat.queueUserInput(
+          activeId.value,
+          prompt,
+          imagePaths,
+          references,
+          attachmentIds
+        );
+        if (!queued) message.error(chat.error ?? t('chat.steerFailed'));
+        else message.success(t('chat.steerQueued'));
+        return;
+      }
       const started = await chat.send(
         activeId.value,
         prompt,

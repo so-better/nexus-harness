@@ -13,6 +13,7 @@ import {
   cancelAgent,
   cancelAgentSession,
   loadEvents,
+  queueAgentInput,
   resolveApproval,
   runAgent,
   subscribeAgentEvents
@@ -143,6 +144,32 @@ export const useChatStore = defineStore('chat', () => {
     });
 
   /**
+   * 运行中追加用户引导；失败写入 error 并返回 false。
+   */
+  const queueUserInput = async (
+    sessionId: string,
+    prompt: string,
+    imagePaths?: string[],
+    references?: MessageFileReference[],
+    attachmentIds?: string[]
+  ): Promise<boolean> => {
+    error.value = undefined;
+    try {
+      await queueAgentInput({
+        sessionId,
+        prompt,
+        ...(imagePaths?.length ? { imagePaths } : {}),
+        ...(references?.length ? { references } : {}),
+        ...(attachmentIds?.length ? { attachmentIds } : {})
+      });
+      return true;
+    } catch (reason) {
+      error.value = reason instanceof Error ? reason.message : String(reason);
+      return false;
+    }
+  };
+
+  /**
    * 编辑用户消息并重新发送。
    */
   const editMessage = async (
@@ -243,6 +270,7 @@ export const useChatStore = defineStore('chat', () => {
     dispose,
     loadHistory,
     send,
+    queueUserInput,
     editMessage,
     regenerateMessage,
     stop,

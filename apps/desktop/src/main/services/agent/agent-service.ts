@@ -68,6 +68,7 @@ import { readArtifactToolDefinition, runReadArtifactTool } from './read-artifact
 import type { MessageAttachment, NexusEvent } from '@shared/events';
 import type {
   AgentProviderConfig,
+  AgentQueueInput,
   AgentRunInput,
   AgentRunResult,
   GeneralSettingsState,
@@ -146,6 +147,8 @@ export interface AgentRunHooks {
     input: unknown;
     parentToolCallId?: string;
   }) => Promise<string[] | undefined>;
+  /** 取走运行中排队的用户引导输入（文本 + 图片 / 文件引用 / 附件），由循环注入 */
+  takePendingInputs?: () => AgentQueueInput[];
   terminalOwnerId?: number;
 }
 
@@ -3469,6 +3472,8 @@ ${assistant.slice(0, 3_000)}`;
           ...(memoryContext?.text ? { memory: memoryContext.text } : {})
         })
       );
+      // 运行中注入的用户引导：构建为 user 消息 + 事件，交由循环在步间追加
+      const takePendingInputs = hooks.takePendingInputs;
       const loop = new AgentLoop({
         provider,
         providerName: providerConfig.name,
@@ -3499,6 +3504,67 @@ ${assistant.slice(0, 3_000)}`;
         },
         ...(hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
         ...(hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
+        ...(takePendingInputs
+          ? {
+              takeUserInputs: async (): Promise<ChatMessage[]> => {
+                const pending = takePendingInputs();
+                if (!pending.length) return [];
+                const injected: ChatMessage[] = [];
+                for (const item of pending) {
+                  let loaded: Awaited<ReturnType<typeof loadImages>> = [];
+                  let attachments: Awaited<ReturnType<typeof loadAttachmentContext>> = {
+                    attachments: [],
+                    images: [],
+                    items: [],
+                    textBytes: 0
+                  };
+                  try {
+                    loaded = item.imagePaths?.length
+                      ? await loadImages(item.imagePaths, input.rootPaths)
+                      : [];
+                    attachments = await loadAttachmentContext(
+                      attachmentService,
+                      input.sessionId,
+                      item.attachmentIds ?? [],
+                      {
+                        imageLimit: Math.max(0, 4 - loaded.length),
+                        textBudget: attachmentTextBudget
+                      }
+                    );
+                  } catch {
+                    // 图片 / 附件加载失败（越界、敏感、超限等）时退化为纯文本引导，不中断 Run
+                  }
+                  injected.push({
+                    role: 'user',
+                    content: `${appendFileReferences(item.prompt, item.references)}${toAttachmentPrompt(attachments.items)}`,
+                    ...(loaded.length || attachments.images.length
+                      ? { images: [...loaded.map((entry) => entry.image), ...attachments.images] }
+                      : {})
+                  });
+                  eventBus.publish(
+                    createNexusEvent({
+                      sessionId: input.sessionId,
+                      runId,
+                      seq: 1,
+                      type: 'message.completed',
+                      payload: {
+                        messageId: randomUUID(),
+                        role: 'user',
+                        content: item.prompt,
+                        steer: true,
+                        ...(item.references?.length ? { references: item.references } : {}),
+                        ...(attachments.attachments.length
+                          ? { attachments: attachments.attachments }
+                          : {}),
+                        ...(loaded.length ? { images: loaded.map((entry) => entry.reference) } : {})
+                      }
+                    })
+                  );
+                }
+                return injected;
+              }
+            }
+          : {}),
         eventBus,
         ...(extraParams ? { extraParams } : {}),
         ...(hooks.signal ? { signal: hooks.signal } : {}),

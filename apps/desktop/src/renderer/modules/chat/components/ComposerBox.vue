@@ -51,7 +51,7 @@
           :bordered="false"
           :autosize="{ minRows: 2, maxRows: 6 }"
           :placeholder="placeholder"
-          :disabled="disabled || running"
+          :disabled="disabled"
           @keydown="onComposerKeydown"
           @paste="onPaste"
           @blur="onInputBlur"
@@ -98,7 +98,7 @@
       class="nh-composer__file-input"
       type="file"
       multiple
-      :disabled="disabled || running || uploading"
+      :disabled="disabled || uploading"
       @change="onFilePick"
     />
     <ComposerActions
@@ -110,7 +110,7 @@
       :has-workspace="roots.length > 0"
       :can-send="hasSendableContent && !uploading"
       :can-reference="roots.length > 0"
-      :can-attach="!disabled && !running && !uploading"
+      :can-attach="!disabled && !uploading"
       @attach="fileInput?.click()"
       @stop="emit('stop')"
       @update-mode="emit('update-mode', $event)"
@@ -254,7 +254,6 @@ const { selectedReferences, addReference, removeReference, send } = useComposerR
   draft,
   sessionId: computed(() => props.sessionId),
   disabled: computed(() => props.disabled),
-  running: computed(() => props.running),
   hasAttachments,
   send: (prompt, imagePaths, references) => {
     emit(
@@ -283,7 +282,7 @@ const hasSendableContent = computed(() =>
 const submit = (): void => {
   closeReferences();
   const skill = selectedSkill.value;
-  if (!skill || !hasSendableContent.value || props.disabled || props.running) {
+  if (!skill || !hasSendableContent.value || props.disabled) {
     send();
     return;
   }

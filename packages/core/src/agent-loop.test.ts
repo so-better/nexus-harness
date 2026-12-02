@@ -679,4 +679,36 @@ describe('AgentLoop', () => {
     expect(typeof completed?.payload.durationMs).toBe('number');
     expect(completed?.payload.durationMs).toBeGreaterThanOrEqual(0);
   });
+
+  it('injects user guidance queued mid-run and keeps the loop going', async () => {
+    const { bus } = createCollector();
+    const provider = new MockProvider([
+      { text: '第一版结论', finishReason: 'stop' },
+      { text: '已按引导修正', finishReason: 'stop' }
+    ]);
+    const takeUserInputs = vi
+      .fn()
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([{ role: 'user', content: '请改用另一种方式' }])
+      .mockReturnValue([]);
+
+    const loop = new AgentLoop({
+      provider,
+      model: 'mock-model',
+      sessionId: 'session-1',
+      runId: 'run-1',
+      messages: [{ role: 'user', content: '开始' }],
+      takeUserInputs,
+      eventBus: bus
+    });
+
+    const result = await loop.run();
+
+    expect(result.steps).toBe(2);
+    expect(result.messages).toContainEqual({ role: 'user', content: '请改用另一种方式' });
+    expect(result.messages.at(-1)).toMatchObject({
+      role: 'assistant',
+      content: '已按引导修正'
+    });
+  });
 });

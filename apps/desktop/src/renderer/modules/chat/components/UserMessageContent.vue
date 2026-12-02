@@ -1,7 +1,8 @@
 <template>
   <div class="nh-user-message">
-    <p v-if="skill || parts.text" class="nh-user-message__text">
-      <SkillTag v-if="skill" :id="skill.id" /><span
+    <p v-if="steer || skill || parts.text" class="nh-user-message__text">
+      <span v-if="steer" class="nh-user-message__steer">{{ t('chat.steer') }}</span
+      ><SkillTag v-if="skill" :id="skill.id" /><span
         v-if="displayText"
         class="nh-user-message__prompt"
         >{{ displayText }}</span
@@ -33,6 +34,7 @@ import { computed } from 'vue';
 import type { MessageAttachment, MessageFileReference } from '@shared/events';
 import { parseExplicitSkill } from '@shared/skills';
 import { isImageFile } from '@shared/files';
+import { t } from '@/app/i18n';
 import SkillTag from './SkillTag.vue';
 import { splitUserMessageReferences } from '../message-references';
 import AttachmentChip from './AttachmentChip.vue';
@@ -43,6 +45,8 @@ const props = defineProps<{
   references?: MessageFileReference[] | undefined;
   attachments?: MessageAttachment[] | undefined;
   sessionId?: string | undefined;
+  /** 运行中注入的引导消息标记 */
+  steer?: boolean | undefined;
 }>();
 const parts = computed(() => {
   if (props.references?.length) {
@@ -77,6 +81,18 @@ const displayText = computed(() => skill.value?.prompt ?? parts.value.text);
 
 .nh-user-message__text :deep(.nh-skill-tag) {
   margin-right: 6px;
+  vertical-align: middle;
+}
+
+// 引导消息标记：小尺寸、低对比，避免抢正文
+.nh-user-message__steer {
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--nh-surface-hover);
+  color: var(--nh-color-text-secondary);
+  font-size: 10px;
+  line-height: 16px;
   vertical-align: middle;
 }
 

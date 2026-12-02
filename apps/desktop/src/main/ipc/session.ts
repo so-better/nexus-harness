@@ -3,7 +3,7 @@
  */
 
 import { mt } from '../i18n';
-import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,7 +27,9 @@ import {
   type SessionSummary
 } from '@shared/ipc/contracts';
 import { fail, ok, type Result } from '@shared/ipc/result';
-import { hasRunForSession } from '../services/agent/run-registry';
+import { getRunForSession, hasRunForSession } from '../services/agent/run-registry';
+import { approvalService } from '../services/agent/approval-service';
+import { canAutoApproveWorkspace } from '../services/agent/approval-policy';
 import { FileService } from '../services/files/file-service';
 import { createNexusEvent } from '@nexus/core';
 import { EventStore } from '../services/session/event-store';
@@ -277,9 +279,6 @@ export const registerSessionIpc = (): void => {
       if (!sessions.get(parsed.data.id)) {
         return fail('SESSION_NOT_FOUND', mt('ipc.sessionNotFoundId', { id: parsed.data.id }));
       }
-      if (hasRunForSession(parsed.data.id)) {
-        return fail('SESSION_BUSY', mt('ipc.sessionApprovalPolicyBusy'));
-      }
       if (
         parsed.data.approvalPolicy === 'workspace' &&
         sessions.listRoots(parsed.data.id).length === 0
@@ -287,7 +286,23 @@ export const registerSessionIpc = (): void => {
         return fail('SESSION_WORKSPACE_REQUIRED', mt('ipc.sessionWorkspaceRequired'));
       }
       try {
-        return ok(sessions.setApprovalPolicy(parsed.data));
+        const summary = sessions.setApprovalPolicy(parsed.data);
+        // 运行中切换策略：对当前挂起的审批按新策略放开（always 全放，workspace 仅工作区内）
+        const run = getRunForSession(parsed.data.id);
+        if (
+          run &&
+          (parsed.data.approvalPolicy === 'always' || parsed.data.approvalPolicy === 'workspace')
+        ) {
+          const policy = parsed.data.approvalPolicy;
+          const roots = sessions.listRoots(parsed.data.id);
+          const home = app.getPath('home');
+          await approvalService.resolveEligibleForRun(run.runId, async (pending) => {
+            if (policy === 'always') return true;
+            if (!pending.toolName) return false;
+            return canAutoApproveWorkspace(pending.toolName, pending.toolInput, roots, home);
+          });
+        }
+        return ok(summary);
       } catch (error) {
         return fail(
           'SESSION_APPROVAL_POLICY_FAILED',

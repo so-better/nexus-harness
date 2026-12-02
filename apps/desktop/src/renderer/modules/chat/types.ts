@@ -119,6 +119,8 @@ export interface ChatMessageView {
   files?: OutputFile[];
   references?: MessageFileReference[];
   attachments?: MessageAttachment[];
+  /** 运行中注入的引导消息标记 */
+  steer?: boolean;
   timeline?: ChatTimelineSegment[];
 }
 

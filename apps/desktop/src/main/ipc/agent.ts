@@ -11,9 +11,11 @@ import { createNexusEvent } from '@nexus/core';
 import type { NexusEvent } from '@shared/events';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
+  agentQueueInputSchema,
   agentRunInputSchema,
   approvalResolveInputSchema,
   type AgentCancelResult,
+  type AgentQueueInputResult,
   type AgentStartResult,
   type ApprovalResolveResult,
   type SessionSummary
@@ -49,10 +51,12 @@ import { loadImageSettings } from '../services/settings/image-settings';
 import { loadSearchSettings } from '../services/settings/search-settings';
 import { loadTerminalSettings } from '../services/settings/terminal-settings';
 import {
+  enqueueRunInput,
   getRun,
   getRunForSession,
   hasRunForSession,
   registerRun,
+  takeRunInputs,
   unregisterRun,
   type ActiveRun
 } from '../services/agent/run-registry';
@@ -542,10 +546,15 @@ export const registerAgentIpc = (): void => {
                   ))
                 );
               },
-              approveTool: (_call, _tool, approvalId) =>
-                approvalService.request(approvalId, runId, senderId),
+              approveTool: (call, _tool, approvalId) =>
+                approvalService.request(approvalId, runId, senderId, {
+                  name: call.name,
+                  input: call.arguments
+                }),
               askUser: (requestId, _questions) =>
                 askUserService.request(requestId, runId, senderId),
+              // 运行中注入的用户引导：取走队列，由 agent-service 构建为 user 消息并写入事件
+              takePendingInputs: () => takeRunInputs(runId),
               requestWorkspace: async (call) => {
                 if (sender.isDestroyed()) return undefined;
                 const requestId = randomUUID();
@@ -649,6 +658,31 @@ export const registerAgentIpc = (): void => {
           error instanceof Error ? error.message : mt('ipc.agentStartFailed')
         );
       }
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.agentQueueInput,
+    async (event, rawInput: unknown): Promise<Result<AgentQueueInputResult>> => {
+      const parsed = agentQueueInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return fail('AGENT_INVALID_INPUT', mt('ipc.agentRunInvalid'), parsed.error.flatten());
+      }
+      if (!sessions.get(parsed.data.sessionId)) {
+        return fail(
+          'SESSION_NOT_FOUND',
+          mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
+        );
+      }
+      // 只允许发起该 Run 的窗口追加引导
+      const run = getRunForSession(parsed.data.sessionId);
+      if (!run || run.senderId !== event.sender.id) {
+        return fail('SESSION_NOT_RUNNING', mt('ipc.sessionNotRunning'));
+      }
+      if (!enqueueRunInput(parsed.data.sessionId, parsed.data)) {
+        return fail('SESSION_NOT_RUNNING', mt('ipc.sessionNotRunning'));
+      }
+      return ok({ queued: true });
     }
   );
 

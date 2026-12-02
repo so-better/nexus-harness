@@ -62,7 +62,7 @@ export const useFileReference = (options: FileReferenceOptions) => {
 
   const update = async (): Promise<void> => {
     await nextTick();
-    if (options.disabled.value || options.running.value || !options.enabled.value) {
+    if (options.disabled.value || !options.enabled.value) {
       close();
       return;
     }

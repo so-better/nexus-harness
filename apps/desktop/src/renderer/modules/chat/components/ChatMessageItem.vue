@@ -78,6 +78,7 @@
             :references="message.references"
             :attachments="message.attachments"
             :session-id="sessionId"
+            :steer="message.steer"
           />
           <PluginSlot
             location="message.user.footer"

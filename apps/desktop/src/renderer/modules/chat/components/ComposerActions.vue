@@ -11,7 +11,7 @@
     <div class="nh-composer__send-group">
       <ApprovalPolicySelect
         :approval-policy="approvalPolicy"
-        :disabled="running"
+        :disabled="false"
         :has-workspace="hasWorkspace"
         @update-approval-policy="emit('update-approval-policy', $event)"
       />
@@ -37,11 +37,11 @@
         </template>
         {{ t('app.stop') }}
       </NButton>
-      <NButton v-else type="primary" :disabled="disabled || !canSend" attr-type="submit">
+      <NButton type="primary" :disabled="(!running && disabled) || !canSend" attr-type="submit">
         <template #icon>
           <AppIcon name="send" />
         </template>
-        {{ t('app.send') }}
+        {{ running ? t('chat.steer') : t('app.send') }}
       </NButton>
     </div>
   </div>

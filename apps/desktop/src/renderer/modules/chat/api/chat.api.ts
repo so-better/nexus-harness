@@ -5,7 +5,12 @@
 import { nexus } from '@/app/nexus-bridge';
 import type { MessageFileReference, NexusEvent } from '@shared/events';
 import type { AskUserResolveInput, AskUserResolveResult } from '@shared/ask-user';
-import type { AgentCancelResult, AgentStartResult, ProviderPublic } from '@shared/ipc/contracts';
+import type {
+  AgentCancelResult,
+  AgentStartResult,
+  AgentQueueInputResult,
+  ProviderPublic
+} from '@shared/ipc/contracts';
 import { unwrap } from '@/app/ipc';
 
 /**
@@ -34,6 +39,17 @@ export const runAgent = async (input: {
   imagePaths?: string[];
   references?: MessageFileReference[];
 }): Promise<AgentStartResult> => unwrap(await nexus.agent.run(input));
+
+/**
+ * 运行中追加一条用户引导输入（文本 + 可选图片 / 文件引用 / 附件）。
+ */
+export const queueAgentInput = async (input: {
+  sessionId: string;
+  prompt: string;
+  imagePaths?: string[];
+  references?: MessageFileReference[];
+  attachmentIds?: string[];
+}): Promise<AgentQueueInputResult> => unwrap(await nexus.agent.queueInput(input));
 
 /**
  * 取消 Run。

@@ -120,6 +120,7 @@ export const IPC_CHANNELS = {
   workspaceAuthorizationResolve: 'workspace:authorizationResolve',
   workspaceAuthorizationSettled: 'workspace:authorizationSettled',
   agentRun: 'agent:run',
+  agentQueueInput: 'agent:queueInput',
   agentCancel: 'agent:cancel',
   agentCancelSession: 'agent:cancelSession',
   agentEvent: 'agent:event',

@@ -109,7 +109,9 @@ export const eventPayloadSchemas = {
     partial: z.boolean().optional(),
     images: z.array(z.object({ path: z.string(), mime: z.string() })).optional(),
     references: z.array(messageFileReferenceSchema).max(64).optional(),
-    attachments: z.array(messageAttachmentSchema).max(8).optional()
+    attachments: z.array(messageAttachmentSchema).max(8).optional(),
+    /** 运行中注入的引导消息；用于在会话流中做轻量标记 */
+    steer: z.boolean().optional()
   }),
   'message.edited': z.object({
     messageId: z.string(),

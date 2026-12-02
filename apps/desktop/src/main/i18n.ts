@@ -182,6 +182,10 @@ const dict: Record<string, Entry> = {
     zh: '会话已有运行中的 Run：{id}',
     en: 'Session already has a running run: {id}'
   },
+  'ipc.sessionNotRunning': {
+    zh: '会话没有运行中的任务',
+    en: 'The session has no running task'
+  },
   'ipc.sessionClearFailed': { zh: '清除会话失败', en: 'Failed to clear sessions' },
   'ipc.sessionPinInvalid': { zh: '置顶参数不合法', en: 'Invalid pin input' },
   'ipc.sessionPinFailed': { zh: '更新置顶失败', en: 'Failed to update pin' },
@@ -192,10 +196,6 @@ const dict: Record<string, Entry> = {
   'ipc.sessionApprovalPolicyInvalid': {
     zh: '审批策略参数不合法',
     en: 'Invalid approval policy input'
-  },
-  'ipc.sessionApprovalPolicyBusy': {
-    zh: '会话有运行中的任务，暂不能切换审批策略',
-    en: 'Session has a running task; cannot switch approval policy yet'
   },
   'ipc.sessionWorkspaceRequired': {
     zh: '工作区信任模式需要先选择工作区',

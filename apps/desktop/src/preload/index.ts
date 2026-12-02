@@ -303,6 +303,7 @@ const bridge: NexusBridge = {
   },
   agent: {
     run: (input) => ipcRenderer.invoke(IPC_CHANNELS.agentRun, input),
+    queueInput: (input) => ipcRenderer.invoke(IPC_CHANNELS.agentQueueInput, input),
     cancel: (runId) => ipcRenderer.invoke(IPC_CHANNELS.agentCancel, runId),
     cancelSession: (sessionId) => ipcRenderer.invoke(IPC_CHANNELS.agentCancelSession, sessionId),
     answerUser: (input) => ipcRenderer.invoke(IPC_CHANNELS.agentAnswerUser, input),

@@ -15,7 +15,6 @@ interface ComposerReferenceOptions {
   draft: Ref<string>;
   sessionId: Ref<string | undefined>;
   disabled: Ref<boolean>;
-  running: Ref<boolean>;
   hasAttachments: Ref<boolean>;
   send: (
     prompt: string,
@@ -62,8 +61,7 @@ export const useComposerReferences = (options: ComposerReferenceOptions) => {
     const prompt = options.draft.value.trim();
     if (
       (!prompt && !selectedReferences.value.length && !options.hasAttachments.value) ||
-      options.disabled.value ||
-      options.running.value
+      options.disabled.value
     )
       return;
     const imagePaths = selectedReferences.value

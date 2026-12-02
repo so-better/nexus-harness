@@ -440,6 +440,7 @@ export const projectEvents = (
         attachUsageMeta(payload.messageId);
         if (payload.references?.length) existing.references = payload.references;
         if (payload.attachments?.length) existing.attachments = payload.attachments;
+        if (payload.steer) existing.steer = true;
         lastAssistant = payload.role === 'assistant' ? existing : undefined;
       } else {
         const timeline: ChatTimelineSegment[] = [
@@ -478,6 +479,7 @@ export const projectEvents = (
           timeline,
           ...(payload.references?.length ? { references: payload.references } : {}),
           ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+          ...(payload.steer ? { steer: true } : {}),
           ...(event.runId ? { runId: event.runId } : {})
         };
         messages.push(message);

@@ -7,6 +7,9 @@ interface PendingApproval {
   senderId: number;
   resolve: (approved: boolean) => void;
   timer: NodeJS.Timeout;
+  /** 触发审批的工具名与参数，供策略变更时判断是否可放行 */
+  toolName?: string;
+  toolInput?: unknown;
 }
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -17,15 +20,46 @@ export class ApprovalService {
   /**
    * 发起审批并等待用户决定；超时按拒绝处理。
    */
-  request(approvalId: string, runId: string, senderId: number): Promise<boolean> {
+  request(
+    approvalId: string,
+    runId: string,
+    senderId: number,
+    tool?: { name: string; input: unknown }
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(approvalId);
         resolve(false);
       }, DEFAULT_TIMEOUT_MS);
 
-      this.pending.set(approvalId, { runId, senderId, resolve, timer });
+      this.pending.set(approvalId, {
+        runId,
+        senderId,
+        resolve,
+        timer,
+        ...(tool ? { toolName: tool.name, toolInput: tool.input } : {})
+      });
     });
+  }
+
+  /**
+   * 审批策略变更后，对当前 Run 中满足条件的待处理审批直接放行。
+   * 只处理仍有 pending 的审批；判定为否的保持等待。
+   */
+  async resolveEligibleForRun(
+    runId: string,
+    predicate: (pending: {
+      toolName: string | undefined;
+      toolInput: unknown;
+    }) => boolean | Promise<boolean>
+  ): Promise<void> {
+    for (const [approvalId, item] of [...this.pending]) {
+      if (item.runId !== runId) continue;
+      if (!(await predicate({ toolName: item.toolName, toolInput: item.toolInput }))) continue;
+      clearTimeout(item.timer);
+      this.pending.delete(approvalId);
+      item.resolve(true);
+    }
   }
 
   /**

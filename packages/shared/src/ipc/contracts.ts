@@ -428,6 +428,7 @@ export interface NexusBridge {
   };
   agent: {
     run: (input: AgentRunInput) => Promise<Result<AgentStartResult>>;
+    queueInput: (input: AgentQueueInput) => Promise<Result<AgentQueueInputResult>>;
     cancel: (runId: string) => Promise<Result<AgentCancelResult>>;
     cancelSession: (sessionId: string) => Promise<Result<AgentCancelResult>>;
     onEvent: (handler: (event: NexusEvent) => void) => Unsubscribe;
@@ -544,6 +545,20 @@ export const agentRunInputSchema = z.object({
 
 export const agentStartResultSchema = z.object({ runId: z.string().min(1) });
 
+/**
+ * 运行中向当前 Run 追加一条用户引导输入（文本 + 可选图片 / 文件引用 / 附件）。
+ * 主进程在下一次模型调用前注入，使模型据此调整方向。
+ */
+export const agentQueueInputSchema = z.object({
+  sessionId: z.string().min(1),
+  prompt: z.string(),
+  imagePaths: z.array(z.string().min(1)).max(4).optional(),
+  references: z.array(messageFileReferenceSchema).max(64).optional(),
+  attachmentIds: z.array(z.string().min(1)).max(8).optional()
+});
+
+export const agentQueueInputResultSchema = z.object({ queued: z.boolean() });
+
 export const agentCancelResultSchema = z.object({
   runId: z.string().min(1),
   cancelled: z.boolean()
@@ -569,6 +584,8 @@ export type ProviderRemoveResult = z.infer<typeof providerRemoveResultSchema>;
 export type AgentProviderConfig = ProviderPublic;
 export type AgentRunInput = z.infer<typeof agentRunInputSchema>;
 export type AgentStartResult = z.infer<typeof agentStartResultSchema>;
+export type AgentQueueInput = z.infer<typeof agentQueueInputSchema>;
+export type AgentQueueInputResult = z.infer<typeof agentQueueInputResultSchema>;
 export type AgentCancelResult = z.infer<typeof agentCancelResultSchema>;
 export type AgentRunResult = z.infer<typeof agentRunResultSchema>;
 

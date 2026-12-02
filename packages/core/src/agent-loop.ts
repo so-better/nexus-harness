@@ -74,6 +74,11 @@ export interface AgentLoopOptions {
   ) => Promise<boolean>;
   autoApprove?: (call: ProviderToolCall, tool: AgentToolDefinition) => boolean | Promise<boolean>;
   /**
+   * 运行中注入的用户引导：每个 step 开始前取一次，返回的 user 消息追加到对话；
+   * 完成前若有待注入消息则继续循环，避免引导被丢弃。宿主负责在此回调内写入对应事件。
+   */
+  takeUserInputs?: () => ChatMessage[] | Promise<ChatMessage[]>;
+  /**
    * 审批前的动态门禁：返回非空即直接拒绝该调用（记为 tool.failed，不请求审批）。
    * 用于在不打扰用户的前提下做前置校验，例如未读取插件开发 Skill 前拒绝 plugin_write。
    */
@@ -180,6 +185,12 @@ export class AgentLoop {
         };
       }
 
+      // 注入运行中排队的用户引导（每个 step 开始前取一次）
+      if (this.options.takeUserInputs) {
+        const injected = await this.options.takeUserInputs();
+        if (injected.length) this.messages.push(...injected);
+      }
+
       // 最后一步：追加收尾指令并撤下工具，强制模型产出结论而不是被硬中断。
       // 追加到最后一条 user/tool 消息文本末尾（非 system），避免 provider 把
       // 中途 system 消息提升到顶层前缀而破坏 prompt cache 与位置强调。
@@ -281,6 +292,14 @@ export class AgentLoop {
             toolCalls: this.toolCallCount,
             finishReason: 'failed'
           };
+        }
+        // 完成前再取一次引导：有则继续本轮，避免用户刚要补充内容时被忽略
+        if (this.options.takeUserInputs) {
+          const lateInputs = await this.options.takeUserInputs();
+          if (lateInputs.length) {
+            this.messages.push(...lateInputs);
+            continue;
+          }
         }
         this.emit('run.completed', { durationMs: Date.now() - startedAt });
         return {
