@@ -269,8 +269,6 @@ const zhCN = {
   'chat.system': '系统',
   'chat.compactionNotice':
     '会话上下文较长，我已自动整理较早内容，保留关键目标和未完成事项。我们继续。',
-  'chat.reasoningRetryNotice': '本次思考超出预算，已暂停展开并重试。',
-  'chat.reasoningRetryAgainNotice': '思考再次超出预算，已继续重试。',
   'chat.composerPlaceholder': '描述任务，Enter 发送，Shift+Enter 换行',
   'chat.composerHint': 'Enter 发送 · Shift + Enter 换行 · @ 引用文件 · Tab 切换模式',
   'chat.composerHintNoFiles': 'Enter 发送 · Shift + Enter 换行 · Tab 切换模式',
@@ -310,9 +308,7 @@ const zhCN = {
   'chat.sendFailed': '发送消息失败',
   'chat.continue': '继续',
   'chat.maxStepsContinueHint': '已达最大执行步骤，点「继续」接着完成。',
-  'chat.reasoningContinueHint': '思考消耗超出预期，已暂停；点「继续」接着完成。',
-  'chat.failure.reasoningLimit':
-    '本次思考超出预算，已暂停。点「继续」我可以接着完成，也可以直接说明要生成的文件与要求。',
+  'chat.continuePausedHint': '已暂停，点「继续」接着完成。',
   'chat.failure.maxSteps': '已达最大执行步骤，本次执行已停止。点「继续」可以接着做，或发送新消息。',
   'chat.failure.outputLimit': '模型输出达到上限，任务未完成。请缩小范围，或让它用工具分段生成。',
   'chat.failure.emptyResponse':
@@ -528,8 +524,6 @@ const zhCN = {
   'settings.languageEn': 'English',
   'settings.autoLaunch': '开机自启',
   'settings.notificationBadge': '通知角标',
-  'settings.maxSteps': '最大执行步骤',
-  'settings.maxStepsHint': '单次 Run 最多允许的模型交互步骤数，范围 10–100',
   'settings.notificationBadgeHint': '选择 Dock 图标显示红点或未读数字。',
   'settings.notificationBadgeDot': '红点',
   'settings.notificationBadgeCount': '数字',
@@ -998,9 +992,6 @@ const enUS: Record<MessageKey, string> = {
   'chat.system': 'System',
   'chat.compactionNotice':
     'This conversation got long, so I summarized the earlier parts, keeping the key goals and open items. Let’s continue.',
-  'chat.reasoningRetryNotice':
-    'This reasoning pass exceeded its budget, so I paused it and retried.',
-  'chat.reasoningRetryAgainNotice': 'The reasoning exceeded its budget again, so I kept retrying.',
   'chat.composerPlaceholder': 'Describe a task. Enter to send, Shift+Enter for a new line',
   'chat.composerHint':
     'Enter to send · Shift + Enter for a new line · @ to reference files · Tab to switch mode',
@@ -1042,10 +1033,7 @@ const enUS: Record<MessageKey, string> = {
   'chat.sendFailed': 'Failed to send message',
   'chat.continue': 'Continue',
   'chat.maxStepsContinueHint': 'Reached the step limit. Click “Continue” to keep going.',
-  'chat.reasoningContinueHint':
-    'Reasoning used more budget than expected, so I paused. Click “Continue” to keep going.',
-  'chat.failure.reasoningLimit':
-    'Thinking exceeded its budget, so I paused. Click “Continue” and I’ll finish, or just tell me the file and requirements.',
+  'chat.continuePausedHint': 'Paused. Click “Continue” to keep going.',
   'chat.failure.maxSteps':
     'Reached the maximum steps; the run stopped. Click “Continue” to keep going, or send a new message.',
   'chat.failure.outputLimit':
@@ -1273,8 +1261,6 @@ const enUS: Record<MessageKey, string> = {
   'settings.languageEn': 'English',
   'settings.autoLaunch': 'Launch at login',
   'settings.notificationBadge': 'Notification badge',
-  'settings.maxSteps': 'Maximum steps',
-  'settings.maxStepsHint': 'Maximum model interaction steps per Run, from 10 to 100',
   'settings.notificationBadgeHint': 'Show a dot or an unread count on the Dock icon.',
   'settings.notificationBadgeDot': 'Dot',
   'settings.notificationBadgeCount': 'Count',

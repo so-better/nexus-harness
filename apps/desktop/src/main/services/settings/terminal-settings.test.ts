@@ -36,20 +36,4 @@ describe('terminal settings', () => {
     await writeFile(join(directory, 'terminal.json'), '{invalid', 'utf8');
     await expect(loadTerminalSettings(directory)).resolves.toEqual(DEFAULT_TERMINAL_SETTINGS);
   });
-
-  it('migrates legacy font settings to the 12px default', async () => {
-    await writeFile(
-      join(directory, 'terminal.json'),
-      JSON.stringify({
-        shell: null,
-        fontFamily: 'Menlo',
-        fontSize: 16,
-        scrollback: 5000,
-        copyOnSelect: false,
-        webgl: true
-      }),
-      'utf8'
-    );
-    await expect(loadTerminalSettings(directory)).resolves.toMatchObject({ fontSize: 12 });
-  });
 });

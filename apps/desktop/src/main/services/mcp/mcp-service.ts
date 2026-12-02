@@ -79,6 +79,16 @@ const toConfig = (id: string, server: McpServerConfig): McpConfig => ({
   transport: server.type ?? (server.command ? 'stdio' : 'http')
 });
 
+/**
+ * 补齐 enabled 默认值（缺失视为启用）；仅处理对象，非对象原样返回由调用方判定非法。
+ */
+const withDefaultEnabled = (value: unknown): unknown => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const server = { ...(value as Record<string, unknown>) };
+  if (server['enabled'] === undefined) server['enabled'] = true;
+  return server;
+};
+
 const CONNECT_TIMEOUT_MS = 10_000;
 const UVX_INSTALL_TIMEOUT_MS = 180_000;
 const NPX_INSTALL_TIMEOUT_MS = 180_000;
@@ -308,7 +318,7 @@ export class McpService {
       const error = this.lastErrors.get(config.id);
       return {
         id: config.id,
-        enabled: config.enabled !== false,
+        enabled: config.enabled,
         connected: this.connected.has(config.id),
         tools: this.connected.get(config.id)?.tools.length ?? 0,
         ...(this.preparing.has(config.id) ? { preparing: true } : {}),
@@ -339,10 +349,14 @@ export class McpService {
     ) {
       throw new Error('mcp.json must contain an mcpServers object');
     }
-    for (const [id, value] of Object.entries(raw.mcpServers as Record<string, unknown>)) {
-      if (!id || !mcpServerConfigSchema.safeParse(value).success) {
+    const servers = raw.mcpServers as Record<string, unknown>;
+    for (const [id, value] of Object.entries(servers)) {
+      // enabled 为必填字段：写入时补齐默认启用，避免出现缺少该字段的非法配置
+      const server = withDefaultEnabled(value);
+      if (!id || !mcpServerConfigSchema.safeParse(server).success) {
         throw new Error(`Invalid MCP server config: ${id}`);
       }
+      servers[id] = server;
     }
     await mkdir(this.directory, { recursive: true });
     await writeFile(join(this.directory, 'mcp.json'), `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
@@ -601,7 +615,7 @@ export class McpService {
       error?: string;
     }> = [];
     for (const [id, value] of servers) {
-      const parsed = mcpServerConfigSchema.safeParse(value);
+      const parsed = mcpServerConfigSchema.safeParse(withDefaultEnabled(value));
       if (!parsed.success) {
         results.push({ id, ok: false, error: 'Invalid config format' });
         continue;
@@ -674,7 +688,7 @@ export class McpService {
 
   private async loadTools(): Promise<AgentToolDefinition[]> {
     const generation = this.generation;
-    const configs = (await this.readConfigs()).filter((config) => config.enabled !== false);
+    const configs = (await this.readConfigs()).filter((config) => config.enabled);
     const enabledIds = new Set(configs.map((config) => config.id));
     // 配置被禁用或删除后，关闭旧连接，避免已连接的 Server 继续暴露工具
     let pruned = false;

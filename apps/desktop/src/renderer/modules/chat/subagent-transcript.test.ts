@@ -7,18 +7,20 @@ import { projectSubagentTranscript, readSubagentTranscript } from './subagent-tr
 
 describe('projectSubagentTranscript', () => {
   it('projects subagent messages and tool output into a renderable projection', () => {
-    const content = JSON.stringify([
-      { role: 'system', content: '子代理系统提示' },
-      { role: 'user', content: '找到 a.txt 的内容' },
-      {
-        role: 'assistant',
-        content: '',
-        reasoning: '先读文件',
-        toolCalls: [{ id: 'call-1', name: 'read_file', arguments: { path: 'a.txt' } }]
-      },
-      { role: 'tool', toolCallId: 'call-1', content: 'hello' },
-      { role: 'assistant', content: 'a.txt 的内容是 hello' }
-    ]);
+    const content = JSON.stringify({
+      messages: [
+        { role: 'system', content: '子代理系统提示' },
+        { role: 'user', content: '找到 a.txt 的内容' },
+        {
+          role: 'assistant',
+          content: '',
+          reasoning: '先读文件',
+          toolCalls: [{ id: 'call-1', name: 'read_file', arguments: { path: 'a.txt' } }]
+        },
+        { role: 'tool', toolCallId: 'call-1', content: 'hello' },
+        { role: 'assistant', content: 'a.txt 的内容是 hello' }
+      ]
+    });
 
     const projection = projectSubagentTranscript('session-1', content);
     const tool = projection.messages

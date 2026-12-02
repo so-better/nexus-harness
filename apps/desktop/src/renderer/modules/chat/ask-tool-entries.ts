@@ -8,26 +8,10 @@ import type { ChatAskUser, ChatToolCall } from './types';
  * 时间线条目：普通工具调用或已配对的提问。
  */
 export type ToolEntry =
-  | { kind: 'tool'; tool: ChatToolCall }
-  | { kind: 'ask'; tool: ChatToolCall; ask: ChatAskUser };
+  { kind: 'tool'; tool: ChatToolCall } | { kind: 'ask'; tool: ChatToolCall; ask: ChatAskUser };
 
 /**
- * 用问题 id 与文本生成指纹，处理未写入 toolCallId 的旧事件。
- */
-const questionKey = (questions: unknown): string => {
-  if (!Array.isArray(questions)) return '';
-  return questions
-    .map((item) => {
-      if (!item || typeof item !== 'object') return '';
-      const question = item as { id?: unknown; question?: unknown };
-      return `${String(question.id)}\u0000${String(question.question)}`;
-    })
-    .join('\u0001');
-};
-
-/**
- * 生成按工具调用顺序排列的时间线条目。
- * 优先使用显式 toolCallId；旧事件按问题指纹配对，最后按顺序回退。
+ * 生成按工具调用顺序排列的时间线条目；仅按显式 toolCallId 配对提问。
  */
 export const buildToolEntries = (
   toolCalls: ChatToolCall[],
@@ -43,15 +27,9 @@ export const buildToolEntries = (
       continue;
     }
 
-    const toolQuestions = (tool.input as { questions?: unknown } | undefined)?.questions;
-    const key = questionKey(toolQuestions);
-    const ask =
-      askUsers.find((item) => item.toolCallId === tool.id && !usedAskIds.has(item.requestId)) ??
-      askUsers.find(
-        (item) => !usedAskIds.has(item.requestId) && questionKey(item.questions) === key
-      ) ??
-      askUsers.find((item) => !item.toolCallId && !usedAskIds.has(item.requestId)) ??
-      askUsers.find((item) => !usedAskIds.has(item.requestId));
+    const ask = askUsers.find(
+      (item) => item.toolCallId === tool.id && !usedAskIds.has(item.requestId)
+    );
 
     if (!ask) {
       entries.push({ kind: 'tool', tool });
@@ -66,12 +44,9 @@ export const buildToolEntries = (
 };
 
 /**
- * 未被任何工具调用配对的提问；用于旧数据或工具调用缺失时的兜底展示。
+ * 未被任何工具调用配对的提问；用于工具调用缺失时的兜底展示。
  */
-export const unmatchedAskUsers = (
-  entries: ToolEntry[],
-  askUsers: ChatAskUser[]
-): ChatAskUser[] => {
+export const unmatchedAskUsers = (entries: ToolEntry[], askUsers: ChatAskUser[]): ChatAskUser[] => {
   const matched = new Set(
     entries.flatMap((entry) => (entry.kind === 'ask' ? [entry.ask.requestId] : []))
   );

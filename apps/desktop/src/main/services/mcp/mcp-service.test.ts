@@ -32,8 +32,8 @@ describe('McpService config', () => {
       join(root, 'mcp.json'),
       JSON.stringify({
         mcpServers: {
-          demo: { command: 'node', args: ['server.js'] },
-          remote: { url: 'https://example.com/mcp' }
+          demo: { command: 'node', args: ['server.js'], enabled: true },
+          remote: { url: 'https://example.com/mcp', enabled: true }
         }
       })
     );
@@ -43,7 +43,9 @@ describe('McpService config', () => {
   });
 
   it('saves raw JSON and reports invalid servers independently', async () => {
-    await service.saveRaw(JSON.stringify({ mcpServers: { demo: { command: 'node', args: [] } } }));
+    await service.saveRaw(
+      JSON.stringify({ mcpServers: { demo: { command: 'node', args: [], enabled: true } } })
+    );
     const raw = await service.readRaw();
     expect(raw).toContain('"demo"');
 
@@ -52,6 +54,16 @@ describe('McpService config', () => {
     );
     expect(result.results).toHaveLength(1);
     expect(result.results[0]).toMatchObject({ id: 'broken', ok: false });
+  });
+
+  it('defaults enabled to true when saving a config without it', async () => {
+    await service.saveRaw(
+      JSON.stringify({ mcpServers: { demo: { command: 'node', args: ['server.js'] } } })
+    );
+    const raw = JSON.parse((await service.readRaw()) ?? '{}') as {
+      mcpServers: Record<string, { enabled?: boolean }>;
+    };
+    expect(raw.mcpServers['demo']?.enabled).toBe(true);
   });
 
   it('does not load disabled servers into the Agent tools', async () => {
@@ -85,7 +97,9 @@ describe('McpService config', () => {
     await writeFile(
       join(root, 'mcp.json'),
       JSON.stringify({
-        mcpServers: { broken: { command: 'definitely-not-a-nexus-mcp-command', args: [] } }
+        mcpServers: {
+          broken: { command: 'definitely-not-a-nexus-mcp-command', args: [], enabled: true }
+        }
       })
     );
     const first = new McpService(root);
@@ -118,7 +132,7 @@ describe('McpService npx cache recovery', () => {
 
   it('extracts the corrupted npx cache dir from npm ENOENT errors', () => {
     const message =
-      "npm error path /Users/x/.npm/_npx/096c425e3a4cd48f/package.json\nnpm error code ENOENT";
+      'npm error path /Users/x/.npm/_npx/096c425e3a4cd48f/package.json\nnpm error code ENOENT';
     expect(extractCorruptedNpxCacheDir(message)).toBe('/Users/x/.npm/_npx/096c425e3a4cd48f');
   });
 
@@ -128,9 +142,7 @@ describe('McpService npx cache recovery', () => {
 
   it('extracts Windows absolute npx cache paths', () => {
     const message = "open 'C:\\Users\\x\\.npm\\_npx\\096c425e3a4cd48f\\package.json'";
-    expect(extractCorruptedNpxCacheDir(message)).toBe(
-      'C:\\Users\\x\\.npm\\_npx\\096c425e3a4cd48f'
-    );
+    expect(extractCorruptedNpxCacheDir(message)).toBe('C:\\Users\\x\\.npm\\_npx\\096c425e3a4cd48f');
   });
 
   it('ignores relative cache paths to avoid deleting the wrong directory', async () => {

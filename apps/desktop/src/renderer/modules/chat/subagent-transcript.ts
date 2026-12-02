@@ -143,26 +143,19 @@ const buildEvents = (
 };
 
 /**
- * 解析子代理过程 Artifact：兼容旧版裸消息数组与新版 { messages, approvals }。
+ * 解析子代理过程 Artifact（`{ messages, approvals }`）。
  */
 export const readSubagentTranscript = (
   sessionId: string,
   content: string
 ): SubagentTranscriptView => {
   const parsed: unknown = JSON.parse(content);
-  let source: TranscriptMessage[];
-  let approvals: SubagentTranscriptApproval[];
-  let createdAt = Date.now();
-  if (Array.isArray(parsed)) {
-    source = parsed as TranscriptMessage[];
-    approvals = [];
-  } else if (isRecord(parsed) && Array.isArray(parsed.messages)) {
-    source = parsed.messages as TranscriptMessage[];
-    approvals = parseApprovals(parsed.approvals);
-    if (typeof parsed.createdAt === 'number') createdAt = parsed.createdAt;
-  } else {
+  if (!isRecord(parsed) || !Array.isArray(parsed.messages)) {
     throw new Error('INVALID_SUBAGENT_TRANSCRIPT');
   }
+  const source = parsed.messages as TranscriptMessage[];
+  const approvals = parseApprovals(parsed.approvals);
+  const createdAt = typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now();
 
   return {
     projection: projectEvents(buildEvents(sessionId, source, createdAt)),

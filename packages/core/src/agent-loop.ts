@@ -63,13 +63,6 @@ export interface AgentLoopOptions {
    * 用于子代理：避免踩到步数上限就直接失败、丢弃已收集的信息。
    */
   finalStepInstruction?: string;
-  /** reasoning 字符预算；超过后中断本步并触发纠正 */
-  reasoningBudgetChars?: number;
-  /**
-   * 是否可用本地写/执行工具（有工作区且非 Plan 只读）。默认 true。
-   * 为 false 时，推理超限的纠正提示不引导 write_file / apply_patch / run_command，改为引导 save_file。
-   */
-  canUseLocalMutationTools?: boolean;
   extraParams?: Record<string, unknown>;
   prepareContext?: ContextPreparer;
   permissionGateway?: PermissionGateway;
@@ -98,18 +91,18 @@ export interface AgentLoopResult {
   finishReason: string;
 }
 
-const DEFAULT_MAX_STEPS = 50;
+/** 单次 Run 的最大步数默认值；仅作兜底、不对外配置，子代理可传入更小值。 */
+const DEFAULT_MAX_STEPS = 100;
 /**
- * 单步推理字符预算：仅作兜底，正常远不会触发。
- * 取值故意放大，避免模型“在思考里起草完整实现”时被中途掐断；
- * 真正的兜底是每步的 maxOutputTokens 与整体步数上限。
+ * 无进展检测：同一「工具 + 参数」结果连续相同达到 REPEAT_HINT_THRESHOLD(3) 次时注入纠正提示；
+ * 达到 REPEAT_ABORT_THRESHOLD(6) 次后，下一次相同调用在写入前终止（不再执行该次工具）。阈值不可配置。
  */
-const DEFAULT_REASONING_BUDGET_CHARS = 200_000;
-/**
- * 连续“同一工具 + 同一参数 + 同一结果”达到该次数即终止，避免无进展烧 token。
- * 只比较结果，不中途跳过，避免误伤 terminal_wait 之类的轮询调用。
- */
+const REPEAT_HINT_THRESHOLD = 3;
 const REPEAT_ABORT_THRESHOLD = 6;
+/** 轮询类工具：结果不变属正常，不参与无进展判定 */
+const POLLING_TOOLS: ReadonlySet<string> = new Set(['terminal_wait']);
+const NO_PROGRESS_HINT =
+  'You are repeating the same tool call with an unchanged result. Stop and change your approach, or give your final answer; do not call the same tool with the same arguments again.';
 
 /**
  * 稳定序列化：对对象键排序，避免同义参数因键顺序不同而漏判重复调用。
@@ -121,16 +114,6 @@ const stableStringify = (value: unknown): string => {
   const keys = Object.keys(record).sort();
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`).join(',')}}`;
 };
-/** 推理超限时最多注入几次纠正提示并重试。给模型的硬编码文本统一英文。 */
-const MAX_REASONING_RETRIES = 2;
-const REASONING_CORRECTION_PROMPT =
-  'You drafted a full implementation inside reasoning and hit the budget. Stop expanding code or file contents in reasoning now: to produce a file, immediately call the appropriate tool and put the full content in its arguments (e.g. write_file / apply_patch / plugin_write / save_file); to run a command, call run_command. Do not keep writing the body in your thinking.';
-/** 无工作区版本：不提及本地文件/命令工具，避免暗示模型去尝试它们 */
-const REASONING_CORRECTION_PROMPT_NO_LOCAL =
-  'You drafted a full implementation inside reasoning and hit the budget. Stop expanding code or file contents in reasoning now: there is no workspace, so local file/command tools are unavailable; to produce a file, immediately call save_file / save_* / plugin_write and put the full content in its arguments. Do not keep writing the body in your thinking.';
-/** 推理超限失败文案：作为持久化进会话的消息内容（模型可见），英文即可；界面展示由渲染层按错误码本地化 */
-const REASONING_LIMIT_MESSAGE =
-  'Thinking used more budget than expected, so I paused to avoid further spend. Click “Continue” and I’ll finish, or just tell me the file and requirements.';
 
 /**
  * 执行单次 Run；工具失败会作为 tool 消息回填，让模型自行调整。
@@ -151,8 +134,10 @@ export class AgentLoop {
   private repeatCount = 0;
   /** 是否已在最后一步注入收尾指令，避免重复注入 */
   private finalStepApplied = false;
-  /** 是否已注入推理超限的纠正指令，避免重复注入 */
-  private reasoningCorrectionApplied = false;
+  /** 本 Run 是否已因空回复自动重试一次 */
+  private emptyResponseRetried = false;
+  /** 无进展检测：是否已为当前重复签名注入过纠正提示 */
+  private noProgressHinted = false;
 
   constructor(options: AgentLoopOptions) {
     this.options = options;
@@ -181,7 +166,6 @@ export class AgentLoop {
   async run(): Promise<AgentLoopResult> {
     const startedAt = Date.now();
     const maxSteps = this.options.maxSteps ?? DEFAULT_MAX_STEPS;
-    let reasoningRetries = 0;
 
     this.emit('run.started', { model: this.options.model });
 
@@ -236,41 +220,24 @@ export class AgentLoop {
         throw new Error(`${result.error.code}: ${result.error.message}`);
       }
 
-      if (result.reasoningLimit) {
-        // 最后一步无法再重试（步数已用尽），直接以推理超限失败，避免落到 RUN_MAX_STEPS
-        if (!isFinalStep && reasoningRetries < MAX_REASONING_RETRIES) {
-          reasoningRetries += 1;
-          // 被中断的尝试只有 reasoning 增量，必须标记掉，避免重试后出现两个思考块
-          this.emit('message.superseded', {
-            messageId: assistantMessageId,
-            reason: 'reasoning_limit'
-          });
-          // 纠正指令追加到最后一条 user/tool 消息末尾，作为最后、最强的指令；
-          // 中途 system 消息可能被 provider 提升到顶层前缀而失去位置强调。
-          if (!this.reasoningCorrectionApplied) {
-            this.reasoningCorrectionApplied = true;
-            this.appendInstruction(
-              this.options.canUseLocalMutationTools === false
-                ? REASONING_CORRECTION_PROMPT_NO_LOCAL
-                : REASONING_CORRECTION_PROMPT
-            );
-          }
-          continue;
-        }
-        const failure = {
-          code: 'AGENT_REASONING_LIMIT',
-          message: REASONING_LIMIT_MESSAGE
-        };
-        this.emit('run.failed', { error: failure });
-        return {
-          messages: this.messages,
-          steps: step,
-          toolCalls: this.toolCallCount,
-          finishReason: 'failed'
-        };
-      }
-
       this.toolCallCount += result.toolCalls.length;
+
+      // 空回复（无正文、无工具、非截断）：自动重试一次，注入提示后重来；仍空则按失败处理。
+      if (
+        result.toolCalls.length === 0 &&
+        result.finishReason !== 'length' &&
+        !result.text.trim() &&
+        !this.emptyResponseRetried &&
+        !isFinalStep
+      ) {
+        this.emptyResponseRetried = true;
+        // 撤下本次（可能只有 reasoning 的）尝试，避免重试后留下空的思考块
+        this.emit('message.superseded', { messageId: assistantMessageId, reason: 'empty_retry' });
+        this.appendInstruction(
+          'Your previous reply was empty. Respond with text, or call a tool; do not return an empty message.'
+        );
+        continue;
+      }
 
       if (result.text || result.reasoning || result.toolCalls.length) {
         const assistantMessage: ChatMessage = {
@@ -331,9 +298,10 @@ export class AgentLoop {
           input: this.options.sanitizeToolInput?.(call) ?? call.arguments
         });
 
-        // 无进展检测：同一工具+参数且返回结果长期不变才终止，避免误伤轮询类工具
+        // 无进展检测：同一工具+参数且结果不变才判定；轮询类工具豁免
+        const isPolling = POLLING_TOOLS.has(call.name);
         const signature = `${call.name}\u0000${stableStringify(call.arguments)}`;
-        if (this.shouldAbortForNoProgress(signature)) {
+        if (!isPolling && this.shouldAbortForNoProgress(signature)) {
           const error = {
             code: 'AGENT_NO_PROGRESS',
             message: `Detected a repeated identical tool call (${call.name}) with an unchanged result; stopped this run. Change approach or provide more information.`
@@ -351,7 +319,7 @@ export class AgentLoop {
         const denied = await this.authorizeTool(call);
         if (denied) {
           this.recordToolFailure(call, denied);
-          this.noteOutcome(signature, `denied:${denied.code}`);
+          if (!isPolling) this.noteOutcome(signature, `denied:${denied.code}`);
           continue;
         }
 
@@ -375,7 +343,14 @@ export class AgentLoop {
         const outcome = toolResult.ok
           ? toolResult.output
           : JSON.stringify(toolResult.error ?? { code: 'TOOL_FAILED' });
-        this.noteOutcome(signature, outcome);
+        // 先提示后终止：达到提示阈值时注入纠正指令；到终止阈值才失败（在下次调用前判定）
+        if (!isPolling) {
+          this.noteOutcome(signature, outcome);
+          if (this.repeatCount >= REPEAT_HINT_THRESHOLD && !this.noProgressHinted) {
+            this.noProgressHinted = true;
+            this.appendInstruction(NO_PROGRESS_HINT);
+          }
+        }
 
         const approvalStatus = this.approvalStatuses.get(call.id);
         this.approvalStatuses.delete(call.id);
@@ -483,9 +458,11 @@ export class AgentLoop {
    * 追加到消息文本末尾（而非中途 system 消息），保证指令处于最后、位置强调不被 provider 提升到顶层。
    */
   private appendInstruction(instruction: string): void {
-    const last = this.messages[this.messages.length - 1];
+    const index = this.messages.length - 1;
+    const last = this.messages[index];
     if (last && (last.role === 'user' || last.role === 'tool')) {
-      last.content = `${last.content}\n\n${instruction}`;
+      // 用新对象替换而非就地修改，避免已经发往 provider 的请求快照被后续指令污染
+      this.messages[index] = { ...last, content: `${last.content}\n\n${instruction}` };
       return;
     }
     this.messages.push({ role: 'user', content: instruction });
@@ -503,7 +480,6 @@ export class AgentLoop {
     reasoningBlocks: ChatReasoningBlock[];
     toolCalls: ProviderToolCall[];
     finishReason: string;
-    reasoningLimit?: boolean;
     error?: { code: string; message: string };
   }> {
     // toolsOverride 传空数组表示本步不提供工具（用于强制收尾）
@@ -521,7 +497,6 @@ export class AgentLoop {
     let reasoning = '';
     const reasoningBlocks: ChatReasoningBlock[] = [];
     let finishReason = 'stop';
-    let reasoningLimit = false;
     let error: { code: string; message: string } | undefined;
     const toolCalls: ProviderToolCall[] = [];
     let deltaBuffer = '';
@@ -551,7 +526,7 @@ export class AgentLoop {
     };
 
     try {
-      streamLoop: for await (const event of this.options.provider.stream(request)) {
+      for await (const event of this.options.provider.stream(request)) {
         switch (event.type) {
           case 'reasoning-delta':
             reasoning += event.text;
@@ -624,18 +599,6 @@ export class AgentLoop {
         }
 
         if (error) break;
-
-        // 只在还没有正文和工具调用时触发；留给最终回答和工具参数足够预算
-        if (
-          !reasoningLimit &&
-          !text.trim() &&
-          toolCalls.length === 0 &&
-          reasoning.length > (this.options.reasoningBudgetChars ?? DEFAULT_REASONING_BUDGET_CHARS)
-        ) {
-          reasoningLimit = true;
-          finishReason = 'reasoning_limit';
-          break streamLoop;
-        }
       }
     } catch (streamError) {
       error = {
@@ -652,7 +615,6 @@ export class AgentLoop {
       reasoningBlocks,
       toolCalls,
       finishReason,
-      ...(reasoningLimit ? { reasoningLimit: true } : {}),
       ...(error ? { error } : {})
     };
   }
@@ -675,6 +637,7 @@ export class AgentLoop {
     this.lastCallSignature = signature;
     this.lastCallOutcome = outcome;
     this.repeatCount = 1;
+    this.noProgressHinted = false;
   }
 
   /**

@@ -33,9 +33,9 @@ describe('ContinueRunBar', () => {
   });
 
   it('renders a custom hint when provided', async () => {
-    const host = mount(() => {}, 'chat.reasoningContinueHint');
+    const host = mount(() => {}, 'chat.continuePausedHint');
     await nextTick();
 
-    expect(host.textContent).toContain('思考消耗超出预期');
+    expect(host.textContent).toContain('已暂停');
   });
 });

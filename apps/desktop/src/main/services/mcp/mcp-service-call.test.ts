@@ -58,7 +58,7 @@ describe('McpService tool calls', () => {
     });
     await writeFile(
       join(root, 'mcp.json'),
-      JSON.stringify({ mcpServers: { demo: { command: 'node', args: [] } } })
+      JSON.stringify({ mcpServers: { demo: { command: 'node', args: [], enabled: true } } })
     );
   });
 
@@ -81,7 +81,9 @@ describe('McpService tool calls', () => {
     await writeFile(
       join(root, 'mcp.json'),
       JSON.stringify({
-        mcpServers: { demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'] } }
+        mcpServers: {
+          demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'], enabled: true }
+        }
       })
     );
     mocks.connect
@@ -107,7 +109,9 @@ describe('McpService tool calls', () => {
     await writeFile(
       join(root, 'mcp.json'),
       JSON.stringify({
-        mcpServers: { demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'] } }
+        mcpServers: {
+          demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'], enabled: true }
+        }
       })
     );
     mocks.connect.mockRejectedValue(new Error('spawn uvx ENOENT'));
@@ -121,7 +125,9 @@ describe('McpService tool calls', () => {
     await writeFile(
       join(root, 'mcp.json'),
       JSON.stringify({
-        mcpServers: { demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'] } }
+        mcpServers: {
+          demo: { command: 'uvx', args: ['--from', 'demo-package', 'demo'], enabled: true }
+        }
       })
     );
     let finishOnline: (() => void) | undefined;
@@ -151,7 +157,7 @@ describe('McpService tool calls', () => {
     await writeFile(
       join(root, 'mcp.json'),
       JSON.stringify({
-        mcpServers: { demo: { command: 'node', args: [], cwd: 'custom-workdir' } }
+        mcpServers: { demo: { command: 'node', args: [], cwd: 'custom-workdir', enabled: true } }
       })
     );
     await service.listTools();
@@ -187,8 +193,8 @@ describe('McpService tool calls', () => {
       join(root, 'mcp.json'),
       JSON.stringify({
         mcpServers: {
-          one: { command: 'node', args: [] },
-          two: { command: 'node', args: [] }
+          one: { command: 'node', args: [], enabled: true },
+          two: { command: 'node', args: [], enabled: true }
         }
       })
     );
@@ -233,7 +239,9 @@ describe('McpService tool calls', () => {
     await service.listTools();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
 
-    await service.saveRaw(JSON.stringify({ mcpServers: { demo: { command: 'node', args: [] } } }));
+    await service.saveRaw(
+      JSON.stringify({ mcpServers: { demo: { command: 'node', args: [], enabled: true } } })
+    );
     await service.listTools();
     expect(mocks.connect).toHaveBeenCalledTimes(2);
   });

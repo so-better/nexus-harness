@@ -506,90 +506,6 @@ describe('AgentLoop', () => {
     expect(result.messages.at(-1)?.content).toBe('完成');
   });
 
-  it('forces a tool call after the reasoning budget is exceeded', async () => {
-    const { bus, events } = createCollector();
-    const provider = new MockProvider([
-      { reasoning: 'x'.repeat(5_000), finishReason: 'stop' },
-      {
-        toolCalls: [{ id: 'call-1', name: 'read_file', arguments: { path: 'a.txt' } }],
-        finishReason: 'tool_calls'
-      },
-      { text: '读取完成', finishReason: 'stop' }
-    ]);
-    const executeTool = vi.fn().mockResolvedValue({ ok: true, output: 'hello' });
-    const loop = new AgentLoop({
-      provider,
-      model: 'mock-model',
-      sessionId: 'session-1',
-      messages: [{ role: 'user', content: '读取 a.txt' }],
-      tools: [readTool],
-      permissionGateway: new PermissionGateway(['read']),
-      executeTool,
-      reasoningBudgetChars: 100,
-      eventBus: bus
-    });
-
-    const result = await loop.run();
-
-    expect(result.finishReason).toBe('stop');
-    expect(executeTool).toHaveBeenCalledTimes(1);
-    expect(result.messages.some((message) => message.content.includes('thinking'))).toBe(true);
-    expect(events.some((event) => event.type === 'run.failed')).toBe(false);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'message.superseded',
-        payload: { messageId: expect.any(String), reason: 'reasoning_limit' }
-      })
-    );
-  });
-
-  it('omits local file/command tools from the correction prompt when unavailable', async () => {
-    const loop = new AgentLoop({
-      provider: new MockProvider([
-        { reasoning: 'x'.repeat(5_000), finishReason: 'stop' },
-        { text: '好的', finishReason: 'stop' }
-      ]),
-      model: 'mock-model',
-      sessionId: 'session-1',
-      messages: [{ role: 'user', content: '生成页面' }],
-      reasoningBudgetChars: 100,
-      canUseLocalMutationTools: false
-    });
-
-    const result = await loop.run();
-
-    const correction = result.messages.find((message) =>
-      message.content.includes('hit the budget')
-    );
-    expect(correction?.content).toContain('save_file');
-    expect(correction?.content).not.toContain('write_file');
-  });
-
-  it('fails when the model keeps drafting in reasoning after two corrections', async () => {
-    const { bus, events } = createCollector();
-    const loop = new AgentLoop({
-      provider: new MockProvider([
-        { reasoning: 'x'.repeat(5_000), finishReason: 'stop' },
-        { reasoning: 'y'.repeat(5_000), finishReason: 'stop' },
-        { reasoning: 'z'.repeat(5_000), finishReason: 'stop' }
-      ]),
-      model: 'mock-model',
-      sessionId: 'session-1',
-      messages: [{ role: 'user', content: '生成页面' }],
-      reasoningBudgetChars: 100,
-      eventBus: bus
-    });
-
-    const result = await loop.run();
-
-    expect(result.finishReason).toBe('failed');
-    const failure = events.find((event) => event.type === 'run.failed');
-    expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_REASONING_LIMIT' }
-    });
-    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
-  });
-
   it('denies a tool via preAuthorize before requesting approval', async () => {
     const { bus, events } = createCollector();
     const approveTool = vi.fn().mockResolvedValue(true);
@@ -741,40 +657,6 @@ describe('AgentLoop', () => {
     ).toBe(false);
     expect(events.some((event) => event.type === 'run.failed')).toBe(false);
     expect(events.some((event) => event.type === 'run.completed')).toBe(true);
-  });
-
-  it('fails with a reasoning limit on the forced final step instead of max steps', async () => {
-    const { bus, events } = createCollector();
-    const provider = new MockProvider([
-      {
-        toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }],
-        finishReason: 'tool_calls'
-      },
-      { reasoning: 'x'.repeat(50), finishReason: 'stop' }
-    ]);
-
-    const loop = new AgentLoop({
-      provider,
-      model: 'mock-model',
-      sessionId: 'session-1',
-      messages: [{ role: 'user', content: '循环' }],
-      tools: [readTool],
-      permissionGateway: new PermissionGateway(['read']),
-      maxSteps: 2,
-      finalStepInstruction: '请立即总结',
-      reasoningBudgetChars: 10,
-      executeTool: async () => ({ ok: true, output: 'ok' }),
-      eventBus: bus
-    });
-
-    const result = await loop.run();
-
-    expect(result.finishReason).toBe('failed');
-    const failure = events.find((event) => event.type === 'run.failed');
-    expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_REASONING_LIMIT' }
-    });
-    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
   });
 
   it('records a non-negative duration on message.completed', async () => {

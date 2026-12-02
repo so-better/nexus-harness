@@ -74,8 +74,6 @@ export const IPC_CHANNELS = {
   settingsImportBackup: 'settings:importBackup',
   settingsBackupStatus: 'settings:backupStatus',
   settingsGeneralChanged: 'settings:generalChanged',
-  settingsGetAgent: 'settings:getAgent',
-  settingsSetAgent: 'settings:setAgent',
   settingsGetShortcuts: 'settings:getShortcuts',
   settingsSetShortcuts: 'settings:setShortcuts',
   settingsShortcutsChanged: 'settings:shortcutsChanged',

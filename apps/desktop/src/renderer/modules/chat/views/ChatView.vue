@@ -240,7 +240,7 @@ const starting = computed(() => Boolean(props.running) && !props.projection.runn
 const isEmpty = computed(() => !props.session || props.projection.messages.length === 0);
 
 /**
- * 步数上限导致的失败：提供「继续」入口，点击后发送一条“继续”用户消息续跑。
+ * 可续跑失败（步数上限 / 输出上限 / 空响应）：提供「继续」入口，点击后发送一条“继续”用户消息续跑。
  */
 const canContinue = computed(() =>
   // hasModel 与发送链路一致：继续走普通 send，必须已选服务商与模型
@@ -250,7 +250,7 @@ const canContinue = computed(() =>
   })
 );
 
-/** 继续条提示文案：按失败原因区分（步数上限 / 推理超限） */
+/** 继续条提示文案：按失败原因区分 */
 const continueHint = computed(() => continueHintFor(props.projection.errorCode));
 
 const continueRun = (): void => {

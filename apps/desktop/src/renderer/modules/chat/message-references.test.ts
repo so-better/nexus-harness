@@ -18,13 +18,6 @@ describe('splitUserMessageReferences', () => {
     ]);
   });
 
-  it('supports legacy space-separated references', () => {
-    const parts = splitUserMessageReferences('看下这两个文件\n\n@/workspace/a.ts @/workspace/b.ts');
-
-    expect(parts.text).toBe('看下这两个文件');
-    expect(parts.references.map((file) => file.name)).toEqual(['a.ts', 'b.ts']);
-  });
-
   it('keeps normal @ text untouched', () => {
     const parts = splitUserMessageReferences('请发给 @alice 看下');
 

@@ -17,8 +17,8 @@ export const mcpServerConfigSchema = z.object({
   env: z.record(z.string(), z.string()).default({}),
   url: z.string().url().optional(),
   headers: z.record(z.string(), z.string()).default({}),
-  /** false 时不加载该 Server；缺失时按旧配置视为启用 */
-  enabled: z.boolean().optional()
+  /** 是否加载该 Server */
+  enabled: z.boolean()
 });
 
 export type McpServerConfig = z.infer<typeof mcpServerConfigSchema>;

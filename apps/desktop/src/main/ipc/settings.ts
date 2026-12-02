@@ -10,9 +10,7 @@ import {
   cacheTargetSchema,
   languageSchema,
   notificationBadgeStyleSchema,
-  agentSettingsSchema,
   shortcutOverridesSchema,
-  type AgentSettings,
   type AppLanguage,
   type CacheInfo,
   type NotificationBadgeStyle,
@@ -33,7 +31,6 @@ import {
   saveAutoLaunch
 } from '../services/settings/startup-settings';
 import { loadLanguage, saveLanguage } from '../services/settings/language-settings';
-import { loadAgentSettings, saveAgentSettings } from '../services/settings/agent-settings';
 import {
   loadShortcutOverrides,
   saveShortcutOverrides
@@ -92,33 +89,6 @@ export const registerSettingsIpc = (): void => {
         return fail(
           'SETTINGS_WRITE_FAILED',
           error instanceof Error ? error.message : mt('ipc.settingsWriteFailed')
-        );
-      }
-    }
-  );
-
-  ipcMain.handle(IPC_CHANNELS.settingsGetAgent, async (): Promise<Result<AgentSettings>> => {
-    try {
-      return ok(await loadAgentSettings());
-    } catch (error) {
-      return fail(
-        'SETTINGS_READ_FAILED',
-        error instanceof Error ? error.message : mt('ipc.settingsReadAgentFailed')
-      );
-    }
-  });
-
-  ipcMain.handle(
-    IPC_CHANNELS.settingsSetAgent,
-    async (_event, rawInput: unknown): Promise<Result<AgentSettings>> => {
-      const parsed = agentSettingsSchema.safeParse(rawInput);
-      if (!parsed.success) return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsAgentInvalid'));
-      try {
-        return ok(await saveAgentSettings(parsed.data));
-      } catch (error) {
-        return fail(
-          'SETTINGS_WRITE_FAILED',
-          error instanceof Error ? error.message : mt('ipc.settingsSaveAgentFailed')
         );
       }
     }

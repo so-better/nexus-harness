@@ -50,27 +50,6 @@
             @update:value="changeBadge"
           />
         </div>
-
-        <div class="nh-general__row nh-general__row--divided">
-          <span class="nh-general__icon">
-            <AppIcon name="refresh" :size="16" />
-          </span>
-          <div class="nh-general__copy">
-            <p class="nh-general__title">{{ t('settings.maxSteps') }}</p>
-            <p class="nh-general__hint">{{ t('settings.maxStepsHint') }}</p>
-          </div>
-          <NInputNumber
-            class="nh-general__number"
-            :value="maxSteps"
-            :min="10"
-            :max="100"
-            :step="1"
-            :loading="savingSteps"
-            @update:value="updateMaxSteps"
-            @blur="saveMaxSteps()"
-            @keydown.enter="saveMaxSteps()"
-          />
-        </div>
       </div>
     </div>
 
@@ -101,21 +80,15 @@
 
 import { selectMenuProps } from '@/app/menu-props';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { NInputNumber, NSelect, NSwitch, useMessage, type SelectOption } from 'naive-ui';
-import {
-  AGENT_MAX_STEPS_DEFAULT,
-  type AppLanguage,
-  type NotificationBadgeStyle
-} from '@shared/ipc/contracts';
+import { NSelect, NSwitch, useMessage, type SelectOption } from 'naive-ui';
+import { type AppLanguage, type NotificationBadgeStyle } from '@shared/ipc/contracts';
 import { locale, setLocale, t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
 import MediaSearchSettings from './MediaSearchSettings.vue';
 import {
-  getAgentSettings,
   getAutoLaunch,
   getNotificationBadge,
   onGeneralSettingsChanged,
-  setAgentSettings,
   setAutoLaunch,
   setLanguage,
   setNotificationBadge
@@ -127,9 +100,6 @@ const message = useMessage();
 const autoLaunch = ref(true);
 const badgeStyle = ref<NotificationBadgeStyle>('dot');
 const loading = ref(false);
-const maxSteps = ref(AGENT_MAX_STEPS_DEFAULT);
-const savedMaxSteps = ref(AGENT_MAX_STEPS_DEFAULT);
-const savingSteps = ref(false);
 const languageOptions = computed<SelectOption[]>(() => [
   { label: t('settings.languageZh'), value: 'zh-CN' },
   { label: t('settings.languageEn'), value: 'en-US' }
@@ -144,22 +114,13 @@ const badgeOptions = computed<SelectOption[]>(() => [
  * 读取当前开机自启状态。
  */
 const load = async (): Promise<void> => {
-  const [autoLaunchResult, badgeResult, agentResult] = await Promise.allSettled([
+  const [autoLaunchResult, badgeResult] = await Promise.allSettled([
     getAutoLaunch(),
-    getNotificationBadge(),
-    getAgentSettings()
+    getNotificationBadge()
   ]);
   if (autoLaunchResult.status === 'fulfilled') autoLaunch.value = autoLaunchResult.value;
   if (badgeResult.status === 'fulfilled') badgeStyle.value = badgeResult.value;
-  if (agentResult.status === 'fulfilled') {
-    maxSteps.value = agentResult.value.maxSteps;
-    savedMaxSteps.value = agentResult.value.maxSteps;
-  }
-  if (
-    autoLaunchResult.status === 'rejected' ||
-    badgeResult.status === 'rejected' ||
-    agentResult.status === 'rejected'
-  ) {
+  if (autoLaunchResult.status === 'rejected' || badgeResult.status === 'rejected') {
     message.error(t('settings.loadFailed'));
   }
 };
@@ -176,30 +137,6 @@ const changeBadge = async (value: NotificationBadgeStyle): Promise<void> => {
   } catch (reason) {
     badgeStyle.value = previous;
     message.error(reason instanceof Error ? reason.message : t('settings.loadFailed'));
-  }
-};
-
-const updateMaxSteps = (value: number | null): void => {
-  if (value !== null) maxSteps.value = value;
-};
-
-/**
- * 输入过程中只更新本地值，失焦或回车时再落盘，避免每输入一位就保存一次。
- */
-const saveMaxSteps = async (showError = true): Promise<void> => {
-  if (savingSteps.value || maxSteps.value === savedMaxSteps.value) return;
-  const previous = savedMaxSteps.value;
-  savingSteps.value = true;
-  try {
-    const saved = await setAgentSettings({ maxSteps: maxSteps.value });
-    maxSteps.value = saved.maxSteps;
-    savedMaxSteps.value = saved.maxSteps;
-  } catch (reason) {
-    maxSteps.value = previous;
-    if (showError)
-      message.error(reason instanceof Error ? reason.message : t('settings.loadFailed'));
-  } finally {
-    savingSteps.value = false;
   }
 };
 
@@ -243,10 +180,6 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   unsubscribeSettings?.();
-  // 通过 Esc 关闭弹窗时输入框不会触发 blur，卸载前补一次静默保存
-  saveMaxSteps(false).catch((error: unknown) => {
-    console.error('保存最大步骤失败', error);
-  });
 });
 </script>
 

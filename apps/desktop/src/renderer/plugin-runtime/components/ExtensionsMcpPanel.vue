@@ -208,7 +208,7 @@ const serverEntries = computed<ServerEntry[]>(() => {
         enabled:
           value && typeof value === 'object' && 'enabled' in value
             ? (value as { enabled?: unknown }).enabled !== false
-            : true,
+            : false,
         ...(status?.preparing ? { preparing: true } : {}),
         ...(status?.error ? { error: status.error } : {})
       };

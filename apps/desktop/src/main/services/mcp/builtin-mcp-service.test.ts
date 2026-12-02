@@ -27,14 +27,16 @@ describe('syncBuiltinMcpConfig', () => {
       source,
       JSON.stringify({
         mcpServers: {
-          playwright: { command: 'npx', args: ['@playwright/mcp@1'] },
-          browserUse: { command: 'uvx', args: ['browser-use'] }
+          playwright: { command: 'npx', args: ['@playwright/mcp@1'], enabled: true },
+          browserUse: { command: 'uvx', args: ['browser-use'], enabled: true }
         }
       })
     );
     await writeFile(
       join(target, 'mcp.json'),
-      JSON.stringify({ mcpServers: { custom: { command: 'node', args: ['server.js'] } } })
+      JSON.stringify({
+        mcpServers: { custom: { command: 'node', args: ['server.js'], enabled: true } }
+      })
     );
     await expect(syncBuiltinMcpConfig(source, target)).resolves.toEqual([
       'playwright',
@@ -65,7 +67,7 @@ describe('syncBuiltinMcpConfig', () => {
     await writeFile(
       source,
       JSON.stringify({
-        mcpServers: { playwright: { command: 'npx', args: ['@playwright/mcp@1'] } }
+        mcpServers: { playwright: { command: 'npx', args: ['@playwright/mcp@1'], enabled: true } }
       })
     );
     await writeFile(
@@ -83,7 +85,7 @@ describe('syncBuiltinMcpConfig', () => {
             url: 'https://learn.microsoft.com/api/mcp',
             enabled: true
           },
-          custom: { command: 'node', args: ['server.js'] }
+          custom: { command: 'node', args: ['server.js'], enabled: true }
         }
       })
     );

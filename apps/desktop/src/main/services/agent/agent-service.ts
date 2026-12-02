@@ -2880,7 +2880,6 @@ ${assistant.slice(0, 3_000)}`;
           runId: childRunId,
           messages: childMessages,
           tools: childTools,
-          canUseLocalMutationTools: mode !== 'plan' && agent !== 'explore' && Boolean(toolset),
           permissionGateway: new PermissionGateway(
             agent === 'explore' ? ['read'] : ['read', 'write', 'execute', 'network']
           ),
@@ -3277,7 +3276,6 @@ ${assistant.slice(0, 3_000)}`;
                 { role: 'user', content: prompt }
               ],
               tools: childTools,
-              canUseLocalMutationTools: mode !== 'plan' && agent !== 'explore' && Boolean(toolset),
               permissionGateway: new PermissionGateway(
                 agent === 'explore' ? ['read'] : ['read', 'write', 'execute', 'network']
               ),
@@ -3479,7 +3477,6 @@ ${assistant.slice(0, 3_000)}`;
         runId,
         messages,
         tools,
-        canUseLocalMutationTools: mode !== 'plan' && Boolean(toolset),
         ...(mode === 'plan' ? { blockedTools } : {}),
         permissionGateway: new PermissionGateway(
           mode === 'plan' ? ['read'] : ['read', 'write', 'execute', 'network']
@@ -3505,8 +3502,7 @@ ${assistant.slice(0, 3_000)}`;
         eventBus,
         ...(extraParams ? { extraParams } : {}),
         ...(hooks.signal ? { signal: hooks.signal } : {}),
-        maxTokens: modelConfig.maxOutputTokens,
-        ...(input.maxSteps === undefined ? {} : { maxSteps: input.maxSteps })
+        maxTokens: modelConfig.maxOutputTokens
       });
 
       const result = await loop.run();

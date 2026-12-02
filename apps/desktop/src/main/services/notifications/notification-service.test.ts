@@ -110,7 +110,7 @@ describe('notification service', () => {
         sessionId: 'session-1',
         type: 'run.failed',
         seq: 1,
-        payload: { error: { code: 'AGENT_REASONING_LIMIT', message: '本次思考超出预算，已暂停。' } }
+        payload: { error: { code: 'RUN_MAX_STEPS', message: '已达最大执行步骤。' } }
       }),
       '测试会话'
     );

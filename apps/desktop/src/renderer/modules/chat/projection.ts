@@ -22,7 +22,6 @@ const emptyUsage = (): ChatUsage => ({ inputTokens: 0, outputTokens: 0, cost: 0 
  * 未映射的错误码保持事件原文（英文）。
  */
 const FAILURE_MESSAGE_KEYS: Partial<Record<string, MessageKey>> = {
-  AGENT_REASONING_LIMIT: 'chat.failure.reasoningLimit',
   RUN_MAX_STEPS: 'chat.failure.maxSteps',
   AGENT_OUTPUT_LIMIT: 'chat.failure.outputLimit',
   AGENT_EMPTY_RESPONSE: 'chat.failure.emptyResponse',
@@ -292,15 +291,12 @@ export const projectEvents = (
   let error: string | undefined;
   /** 最近一次失败的错误码；用于区分“步数上限”等可继续的场景 */
   let errorCode: string | undefined;
-  let pendingFailure: { event: NexusEvent; error: { code: string; message: string } } | undefined;
   const pendingUsage = new Map<string, ChatUsage>();
   /** 消息完成前到达的 usage.recorded 模型名，待消息出现时回填 */
   const pendingModel = new Map<string, string>();
   /** 消息完成前到达的 usage.recorded 提供商名，待消息出现时回填 */
   const pendingProvider = new Map<string, string>();
   let compactionNoticeShown = false;
-  /** 本 Run 内推理超限重试次数：用于区分首次与再次提示的文案 */
-  let reasoningRetryCount = 0;
 
   // 子代理事件按 parentToolCallId 分组，主会话跳过；之后各自递归投影为嵌套时间线
   const childEventsByParent = new Map<string, NexusEvent[]>();
@@ -338,15 +334,6 @@ export const projectEvents = (
     if (provider) {
       message.provider = provider;
       pendingProvider.delete(messageId);
-    }
-  };
-
-  /**
-   * 移除位于指定消息之后的“已重试”提示：编辑/重新生成会丢弃其后的分支。
-   */
-  const removeRetryNoticesAfter = (index: number): void => {
-    for (let cursor = messages.length - 1; cursor > index; cursor -= 1) {
-      if (messages[cursor]?.reasoningRetryNotice) messages.splice(cursor, 1);
     }
   };
 
@@ -447,7 +434,6 @@ export const projectEvents = (
         };
         if (payload.reasoning) reconcile('reasoning', payload.reasoning);
         if (payload.content) reconcile('content', payload.content);
-        if (payload.error) pendingFailure = undefined;
         if (event.runId) existing.runId = event.runId;
         attachUsageMeta(payload.messageId);
         if (payload.references?.length) existing.references = payload.references;
@@ -492,7 +478,6 @@ export const projectEvents = (
           ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
           ...(event.runId ? { runId: event.runId } : {})
         };
-        if (payload.error) pendingFailure = undefined;
         messages.push(message);
         attachUsageMeta(payload.messageId);
         lastAssistant = payload.role === 'assistant' ? message : undefined;
@@ -507,20 +492,6 @@ export const projectEvents = (
         message.superseded = true;
         if (lastAssistant === message) lastAssistant = undefined;
       }
-      if (payload.reason === 'reasoning_limit') {
-        // 推理超限：撤下本步思考的同时以一条独立系统提示给出说明；同一 Run 内再次超限用不同文案
-        reasoningRetryCount += 1;
-        messages.push({
-          id: `reasoning-retry-${event.id}`,
-          role: 'system',
-          content: t(
-            reasoningRetryCount > 1 ? 'chat.reasoningRetryAgainNotice' : 'chat.reasoningRetryNotice'
-          ),
-          toolCalls: [],
-          createdAt: event.ts,
-          reasoningRetryNotice: true
-        });
-      }
       continue;
     }
 
@@ -533,17 +504,7 @@ export const projectEvents = (
         message.contentChars = [...payload.content].length;
         if (payload.references) message.references = payload.references;
         if (payload.attachments) message.attachments = payload.attachments;
-        // 编辑丢弃其后分支：同步清理其中的“已重试”提示
-        removeRetryNoticesAfter(index);
       }
-      continue;
-    }
-
-    if (event.type === 'message.regenerated') {
-      const payload = event.payload as EventPayloadMap['message.regenerated'];
-      // 重新生成丢弃源消息之后的分支：同步清理其中的“已重试”提示
-      const sourceIndex = messages.findIndex((item) => item.id === payload.sourceMessageId);
-      if (sourceIndex >= 0) removeRetryNoticesAfter(sourceIndex);
       continue;
     }
 
@@ -791,14 +752,11 @@ export const projectEvents = (
     }
 
     if (event.type === 'run.started') {
-      pendingFailure = undefined;
       runId = event.runId;
       running = true;
       status = 'running';
       error = undefined;
       errorCode = undefined;
-      // 每个 Run 重置超限重试计数
-      reasoningRetryCount = 0;
       continue;
     }
 
@@ -851,7 +809,6 @@ export const projectEvents = (
       status = isRecoverableFailure(payload.error.code) ? 'interrupted' : 'failed';
       error = payload.error.message;
       errorCode = payload.error.code;
-      pendingFailure = { event, error: payload.error };
       finishStreaming(messages);
       finishAskUsers(askUsers);
       finishApprovals(approvals, messages);
@@ -899,20 +856,6 @@ export const projectEvents = (
         });
       }
     }
-  }
-
-  // 兼容旧会话：只有 run.failed、没有错误消息事件的记录（pendingFailure 仅由 run.failed 设置）
-  if (pendingFailure && (status === 'failed' || status === 'interrupted')) {
-    messages.push({
-      id: `error-legacy-${pendingFailure.event.id}`,
-      role: 'assistant',
-      content: isRecoverableFailure(pendingFailure.error.code)
-        ? pendingFailure.error.message
-        : [pendingFailure.error.message, pendingFailure.error.code].filter(Boolean).join('\n\n'),
-      error: true,
-      toolCalls: [],
-      createdAt: pendingFailure.event.ts
-    });
   }
 
   // 兼容旧记录：中断的 reasoning 尝试没有 completed/superseded，不能让它在历史里残留

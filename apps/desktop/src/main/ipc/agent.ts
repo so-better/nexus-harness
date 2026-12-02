@@ -48,7 +48,6 @@ import { AttachmentService } from '../services/attachments/attachment-service';
 import { loadImageSettings } from '../services/settings/image-settings';
 import { loadSearchSettings } from '../services/settings/search-settings';
 import { loadTerminalSettings } from '../services/settings/terminal-settings';
-import { loadAgentSettings } from '../services/settings/agent-settings';
 import {
   getRun,
   getRunForSession,
@@ -517,12 +516,10 @@ export const registerAgentIpc = (): void => {
         };
 
         const rootPaths = sessions.listRoots(session.id).map((root) => root.path);
-        const agentSettings = await loadAgentSettings();
         agentService
           .run(
             {
               ...parsed.data,
-              maxSteps: parsed.data.maxSteps ?? agentSettings.maxSteps,
               rootPaths,
               mode: session.mode
             },

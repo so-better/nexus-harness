@@ -17,11 +17,6 @@ export const loadTerminalSettings = async (settingsDir?: string): Promise<Termin
   try {
     const raw = await readFile(join(settingsDir ?? getAppDataPaths().settings, FILE_NAME), 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && 'fontFamily' in parsed) {
-      const legacy = parsed as Record<string, unknown>;
-      delete legacy['fontFamily'];
-      legacy['fontSize'] = 12;
-    }
     const result = terminalSettingsSchema.safeParse(parsed);
     return result.success ? result.data : DEFAULT_TERMINAL_SETTINGS;
   } catch {

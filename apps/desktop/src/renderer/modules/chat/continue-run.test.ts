@@ -1,5 +1,5 @@
 /**
- * 「继续」入口判定：步数上限 / 推理超限失败、未运行且已配置模型时提供。
+ * 「继续」入口判定：步数上限 / 输出上限 / 空响应失败、未运行且已配置模型时提供。
  */
 import { describe, expect, it } from 'vitest';
 import type { ChatMessageView, ChatProjection } from './types';
@@ -16,7 +16,7 @@ const base: ChatProjection = {
   askUsers: [],
   usage: { inputTokens: 0, outputTokens: 0, cost: 0 },
   running: false,
-  status: 'failed',
+  status: 'interrupted',
   errorCode: 'RUN_MAX_STEPS'
 };
 
@@ -33,10 +33,10 @@ describe('shouldOfferContinue', () => {
     expect(shouldOfferContinue(base, { running: false, hasModel: false })).toBe(false);
   });
 
-  it('offers continue for a reasoning-limit failure (interrupted status)', () => {
+  it('offers continue for an output-limit failure (interrupted status)', () => {
     expect(
       shouldOfferContinue(
-        { ...base, status: 'interrupted', errorCode: 'AGENT_REASONING_LIMIT' },
+        { ...base, status: 'interrupted', errorCode: 'AGENT_OUTPUT_LIMIT' },
         { running: false, hasModel: true }
       )
     ).toBe(true);
@@ -46,7 +46,10 @@ describe('shouldOfferContinue', () => {
     const external: ChatProjection = { ...base };
     delete external.errorCode;
     expect(
-      shouldOfferContinue({ ...external, status: 'interrupted' }, { running: false, hasModel: true })
+      shouldOfferContinue(
+        { ...external, status: 'interrupted' },
+        { running: false, hasModel: true }
+      )
     ).toBe(false);
   });
 
@@ -111,8 +114,9 @@ describe('continueHintFor', () => {
     expect(continueHintFor('RUN_MAX_STEPS')).toBe('chat.maxStepsContinueHint');
   });
 
-  it('maps reasoning limit to the reasoning hint', () => {
-    expect(continueHintFor('AGENT_REASONING_LIMIT')).toBe('chat.reasoningContinueHint');
+  it('maps output-limit and empty-response to the generic paused hint', () => {
+    expect(continueHintFor('AGENT_OUTPUT_LIMIT')).toBe('chat.continuePausedHint');
+    expect(continueHintFor('AGENT_EMPTY_RESPONSE')).toBe('chat.continuePausedHint');
   });
 
   it('falls back to the max-steps hint for a missing/unknown code', () => {
@@ -125,22 +129,5 @@ describe('continueMessageFor', () => {
   it('sends a plain continue for a max-steps failure', () => {
     expect(continueMessageFor({ ...base, messages: [userMessage('帮我')] })).toBe('继续');
     expect(continueMessageFor({ ...base, messages: [userMessage('help')] })).toBe('Continue');
-  });
-
-  it('adds the anti-drafting instruction for a reasoning-limit failure', () => {
-    const zh = continueMessageFor({
-      ...base,
-      errorCode: 'AGENT_REASONING_LIMIT',
-      messages: [userMessage('做个动画')]
-    });
-    expect(zh).toContain('不要');
-    expect(zh).toContain('思考');
-
-    const en = continueMessageFor({
-      ...base,
-      errorCode: 'AGENT_REASONING_LIMIT',
-      messages: [userMessage('build an animation')]
-    });
-    expect(en).toContain('Do not expand');
   });
 });

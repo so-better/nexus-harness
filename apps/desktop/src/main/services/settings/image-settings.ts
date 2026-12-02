@@ -10,67 +10,14 @@ import { getAppDataPaths } from '../storage/paths';
 const FILE_NAME = 'image.json';
 
 /**
- * 读取图像配置；旧版单模型配置转换为模板列表。
+ * 读取图像配置；文件缺失或结构不合法时返回 null。
  */
 export const loadImageSettings = async (settingsDir?: string): Promise<ImageSettings | null> => {
   try {
     const raw = await readFile(join(settingsDir ?? getAppDataPaths().settings, FILE_NAME), 'utf8');
     const parsed: unknown = JSON.parse(raw);
     const current = imageSettingsSchema.safeParse(parsed);
-    if (current.success) return current.data;
-
-    if (parsed && typeof parsed === 'object' && 'url' in parsed && 'model' in parsed) {
-      const legacy = parsed as {
-        url?: unknown;
-        model?: unknown;
-        apiKey?: unknown;
-        headers?: unknown;
-        resultPath?: unknown;
-        resultType?: unknown;
-      };
-      if (typeof legacy.url === 'string' && typeof legacy.model === 'string') {
-        return {
-          configs: [
-            {
-              id: 'legacy-image',
-              name: legacy.model,
-              model: legacy.model,
-              ...(typeof legacy.apiKey === 'string' && legacy.apiKey
-                ? { apiKey: legacy.apiKey }
-                : {}),
-              enabled: true,
-              template: {
-                url: legacy.url,
-                method: 'POST',
-                ...(legacy.headers && typeof legacy.headers === 'object'
-                  ? {
-                      headers: Object.fromEntries(
-                        Object.entries(legacy.headers).map(([key, value]) => [key, String(value)])
-                      )
-                    }
-                  : {}),
-                body: {
-                  model: '{{model}}',
-                  prompt: '{{prompt}}',
-                  size: '{{size}}',
-                  images: '{{image_urls}}'
-                },
-                result: {
-                  ...(typeof legacy.resultPath === 'string' && legacy.resultPath
-                    ? { path: legacy.resultPath }
-                    : {}),
-                  encoding:
-                    legacy.resultType === 'url' || legacy.resultType === 'base64'
-                      ? legacy.resultType
-                      : 'auto'
-                }
-              }
-            }
-          ]
-        };
-      }
-    }
-    return null;
+    return current.success ? current.data : null;
   } catch {
     return null;
   }

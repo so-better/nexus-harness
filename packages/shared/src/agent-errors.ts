@@ -3,8 +3,12 @@
  * 可续跑失败：结束当前 Run 后由 UI 提供「继续」入口，不当作硬失败展示。
  */
 
-/** 可通过「继续」续跑的失败错误码：步数上限、推理超限 */
-export const RECOVERABLE_FAILURE_CODES = ['RUN_MAX_STEPS', 'AGENT_REASONING_LIMIT'] as const;
+/** 可通过「继续」续跑的失败错误码：步数上限、输出超限、空回复 */
+export const RECOVERABLE_FAILURE_CODES = [
+  'RUN_MAX_STEPS',
+  'AGENT_OUTPUT_LIMIT',
+  'AGENT_EMPTY_RESPONSE'
+] as const;
 
 export type RecoverableFailureCode = (typeof RECOVERABLE_FAILURE_CODES)[number];
 

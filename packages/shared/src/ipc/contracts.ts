@@ -166,15 +166,6 @@ export interface GeneralSettingsState {
 }
 
 /**
- * Agent 运行设置；maxSteps 表示单次 Run 允许的模型步骤数。
- */
-export const AGENT_MAX_STEPS_DEFAULT = 50;
-export const agentSettingsSchema = z.object({
-  maxSteps: z.number().int().min(10).max(100).default(AGENT_MAX_STEPS_DEFAULT)
-});
-export type AgentSettings = z.infer<typeof agentSettingsSchema>;
-
-/**
  * 用户自定义快捷键覆盖：命令 id → 快捷键声明；未列出的命令使用默认值。
  */
 export const shortcutOverridesSchema = z.record(
@@ -257,8 +248,6 @@ export interface NexusBridge {
     importBackup: () => Promise<Result<BackupImportResult | null>>;
     backupStatus: () => Promise<Result<BackupStatus>>;
     onGeneralChanged: (handler: (state: GeneralSettingsState) => void) => Unsubscribe;
-    getAgent: () => Promise<Result<AgentSettings>>;
-    setAgent: (input: AgentSettings) => Promise<Result<AgentSettings>>;
     getShortcuts: () => Promise<Result<ShortcutOverrides>>;
     setShortcuts: (input: ShortcutOverrides) => Promise<Result<ShortcutOverrides>>;
     onShortcutsChanged: (handler: (overrides: ShortcutOverrides) => void) => Unsubscribe;
@@ -548,7 +537,6 @@ export const agentRunInputSchema = z.object({
   mode: z.enum(['plan', 'build']).optional(),
   editMessageId: z.string().min(1).optional(),
   regenerateMessageId: z.string().min(1).optional(),
-  maxSteps: z.number().int().min(10).max(100).optional(),
   imagePaths: z.array(z.string().min(1)).max(4).optional(),
   references: z.array(messageFileReferenceSchema).max(64).optional(),
   attachmentIds: z.array(z.string().min(1)).max(8).optional()
@@ -643,11 +631,11 @@ export const sessionMetadataExportSchema = z.object({
     title: z.string(),
     mode: agentModeSchema,
     approvalPolicy: approvalPolicySchema,
-    titleSource: z.enum(['auto', 'user']).optional(),
+    titleSource: z.enum(['auto', 'user']),
     providerId: z.string().optional(),
     modelId: z.string().optional(),
-    createdAt: z.number().optional(),
-    updatedAt: z.number().optional()
+    createdAt: z.number(),
+    updatedAt: z.number()
   }),
   usage: z
     .object({

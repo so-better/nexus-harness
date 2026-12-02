@@ -14,6 +14,6 @@ describe('isRecoverableFailure', () => {
   it('rejects undefined and other codes', () => {
     expect(isRecoverableFailure(undefined)).toBe(false);
     expect(isRecoverableFailure('PROVIDER_TIMEOUT')).toBe(false);
-    expect(isRecoverableFailure('AGENT_OUTPUT_LIMIT')).toBe(false);
+    expect(isRecoverableFailure('AGENT_NO_PROGRESS')).toBe(false);
   });
 });

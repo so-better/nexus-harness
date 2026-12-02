@@ -19,16 +19,12 @@ const isAbsolutePath = (value: string): boolean =>
   value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\');
 
 /**
- * 解析一行引用；一行可能包含多个以空格分隔的 @路径。
+ * 解析一行引用；一行只有一个 @路径。
  */
 const parseReferenceLine = (line: string): string[] => {
   if (!line.startsWith('@')) return [];
-  const values = line
-    .slice(1)
-    .split(/\s+@/)
-    .map((value) => value.trim())
-    .filter(Boolean);
-  return values.length > 0 && values.every(isAbsolutePath) ? values : [];
+  const value = line.slice(1).trim();
+  return isAbsolutePath(value) ? [value] : [];
 };
 
 /**

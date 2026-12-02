@@ -358,9 +358,6 @@ const dict: Record<string, Entry> = {
   'ipc.settingsReadFailed': { zh: '读取设置失败', en: 'Failed to load settings' },
   'ipc.settingsAutoLaunchInvalid': { zh: '开机自启参数不合法', en: 'Invalid auto-launch input' },
   'ipc.settingsWriteFailed': { zh: '保存设置失败', en: 'Failed to save settings' },
-  'ipc.settingsReadAgentFailed': { zh: '读取 Agent 设置失败', en: 'Failed to load agent settings' },
-  'ipc.settingsAgentInvalid': { zh: 'Agent 设置不合法', en: 'Invalid agent settings' },
-  'ipc.settingsSaveAgentFailed': { zh: '保存 Agent 设置失败', en: 'Failed to save agent settings' },
   'ipc.settingsReadShortcutsFailed': {
     zh: '读取快捷键设置失败',
     en: 'Failed to load shortcut settings'
