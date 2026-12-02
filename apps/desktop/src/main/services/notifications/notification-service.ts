@@ -6,46 +6,12 @@ import { app, BrowserWindow, Notification } from 'electron';
 import type { NexusEvent } from '@shared/events';
 import { isRecoverableFailure } from '@shared/agent-errors';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
-import type { AppLanguage, NotificationBadgeStyle } from '@shared/ipc/contracts';
+import type { NotificationBadgeStyle } from '@shared/ipc/contracts';
+import { mt } from '../../i18n';
 
-let notificationLanguage: AppLanguage = 'zh-CN';
 let badgeStyle: NotificationBadgeStyle = 'dot';
 const activeNotifications = new Set<Notification>();
 let unreadNotificationCount = 0;
-
-const notificationStrings = (): Record<string, string> =>
-  notificationLanguage === 'en-US'
-    ? {
-        completed: 'Task completed',
-        completedBody: 'Run completed',
-        failed: 'Task failed',
-        failedBody: 'Run failed',
-        paused: 'Waiting to continue',
-        pausedBody: 'Run paused; you can continue',
-        approval: 'Approval required',
-        approvalBody: 'An action needs your confirmation',
-        question: 'Answer required',
-        questionBody: 'The agent is waiting for your answer'
-      }
-    : {
-        completed: '任务完成',
-        completedBody: 'Run 已完成',
-        failed: '任务失败',
-        failedBody: 'Run 执行失败',
-        paused: '等待继续',
-        pausedBody: 'Run 已暂停，可继续执行',
-        approval: '等待审批',
-        approvalBody: '有操作需要你确认',
-        question: '等待回答',
-        questionBody: 'Agent 正在等待你的回答'
-      };
-
-/**
- * 设置通知文案语言。
- */
-export const setNotificationLanguage = (language: AppLanguage): void => {
-  notificationLanguage = language;
-};
 
 /**
  * 设置 Dock 角标样式。
@@ -113,22 +79,22 @@ const notificationText = (
   event: NexusEvent,
   sessionTitle: string
 ): { title: string; body: string } | undefined => {
-  const strings = notificationStrings();
+  const body = (key: string): string => `${sessionTitle} · ${mt(key)}`;
   switch (event.type) {
     case 'run.completed':
-      return { title: strings.completed ?? '', body: `${sessionTitle} · ${strings.completedBody}` };
+      return { title: mt('notify.completed'), body: body('notify.completedBody') };
     case 'run.failed': {
       // 可续跑失败不算硬失败，提示“等待继续”而不是“失败”
       const code = (event.payload as { error?: { code?: string } }).error?.code;
       if (isRecoverableFailure(code)) {
-        return { title: strings.paused ?? '', body: `${sessionTitle} · ${strings.pausedBody}` };
+        return { title: mt('notify.paused'), body: body('notify.pausedBody') };
       }
-      return { title: strings.failed ?? '', body: `${sessionTitle} · ${strings.failedBody}` };
+      return { title: mt('notify.failed'), body: body('notify.failedBody') };
     }
     case 'approval.requested':
-      return { title: strings.approval ?? '', body: `${sessionTitle} · ${strings.approvalBody}` };
+      return { title: mt('notify.approval'), body: body('notify.approvalBody') };
     case 'ask_user.requested':
-      return { title: strings.question ?? '', body: `${sessionTitle} · ${strings.questionBody}` };
+      return { title: mt('notify.question'), body: body('notify.questionBody') };
     default:
       return undefined;
   }

@@ -33,8 +33,7 @@ import { loadLanguage, onLanguageChanged } from './services/settings/language-se
 import { setMainLanguage } from './i18n';
 import {
   clearNotificationBadge,
-  setNotificationBadgeStyle,
-  setNotificationLanguage
+  setNotificationBadgeStyle
 } from './services/notifications/notification-service';
 import { loadNotificationBadge } from './services/settings/notification-settings';
 import { EventStore } from './services/session/event-store';
@@ -190,7 +189,6 @@ if (!hasSingleInstanceLock) {
       nativeTheme.themeSource = await loadThemeSource();
       const language = await loadLanguage();
       setMainLanguage(language);
-      setNotificationLanguage(language);
       setNotificationBadgeStyle(await loadNotificationBadge());
       await initializeAutoLaunch();
 

@@ -8,10 +8,7 @@ import { languageSchema, notificationBadgeStyleSchema } from '@shared/ipc/contra
 import { applyAutoLaunch, loadAutoLaunch, saveAutoLaunch } from '../settings/startup-settings';
 import { loadLanguage, saveLanguage } from '../settings/language-settings';
 import { loadNotificationBadge, saveNotificationBadge } from '../settings/notification-settings';
-import {
-  setNotificationBadgeStyle,
-  setNotificationLanguage
-} from '../notifications/notification-service';
+import { setNotificationBadgeStyle } from '../notifications/notification-service';
 
 export interface GeneralSettingsToolOptions {
   settingsDir?: string;
@@ -134,7 +131,6 @@ export const executeGeneralSettingsTool = async (
 
     if (data.language !== undefined) {
       await saveLanguage(data.language, options.settingsDir);
-      setNotificationLanguage(data.language);
     }
 
     if (data.notificationBadge !== undefined) {

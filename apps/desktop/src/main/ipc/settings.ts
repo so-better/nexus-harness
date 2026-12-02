@@ -35,10 +35,7 @@ import {
   loadShortcutOverrides,
   saveShortcutOverrides
 } from '../services/settings/shortcut-settings';
-import {
-  setNotificationLanguage,
-  setNotificationBadgeStyle
-} from '../services/notifications/notification-service';
+import { setNotificationBadgeStyle } from '../services/notifications/notification-service';
 import {
   loadNotificationBadge,
   saveNotificationBadge
@@ -148,7 +145,6 @@ export const registerSettingsIpc = (): void => {
 
       try {
         await saveLanguage(parsed.data);
-        setNotificationLanguage(parsed.data);
         return ok(parsed.data);
       } catch (error) {
         return fail(
