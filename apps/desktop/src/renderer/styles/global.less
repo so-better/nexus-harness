@@ -229,6 +229,20 @@ body:has(.n-modal-mask) .nh-titlebar {
   background-color: var(--nh-surface-overlay);
 }
 
+/**
+ * Naive UI 图片预览工具栏：图标之间默认过于紧密，用 flex gap 增大间距；
+ * 图标本身去掉固定宽度并清掉自带水平 padding，间距只由 gap 控制。
+ * 预览层 teleport 到 body，故此规则放在全局样式而非组件内。
+ */
+.n-image-preview-toolbar {
+  gap: 20px;
+}
+
+.n-image-preview-toolbar .n-base-icon {
+  width: auto;
+  padding: 0 !important;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
