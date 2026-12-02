@@ -31,6 +31,7 @@ describe('agent system prompt', () => {
     expect(prompt).toContain('reasoning write only plans');
     expect(prompt).toContain('ask_user');
     expect(prompt).toContain('full code blocks');
+    expect(prompt).toContain('Large tasks:');
     expect(prompt).not.toContain('No workspace');
   });
 

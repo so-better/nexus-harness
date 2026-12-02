@@ -736,9 +736,9 @@ const taskInputSchema = z
 
 const taskToolDefinition: AgentToolDefinition = {
   name: 'task',
-  // 工具说明（英文）：启动子代理在独立上下文中完成子任务，只返回结论摘要。传 prompt 运行单个子代理；传 prompts（1-4 个）并行运行多个。explore 只读；general 可用完整工具（写/执行/联网会串行化并需审批）。子任务说明中的文件路径使用相对工作区根目录的相对路径，不要以 / 开头。简单任务不要使用。
+  // 工具说明（英文）：启动子代理在独立上下文中完成子任务，只返回结论摘要。传 prompt 运行单个子代理；传 prompts（1-4 个）并行运行多个。explore 只读；general 可用完整工具（写/执行/联网会串行化并需审批）。子任务说明中的文件路径使用相对工作区根目录的相对路径，不要以 / 开头。简单任务不要使用；大型多部分任务应在此分解为自包含子任务，而不是在主循环里一次性做完。
   description:
-    'Start a subagent to complete a subtask in an isolated context and return only a conclusion summary. Pass prompt to run a single subagent; pass prompts (1-4) to run several in parallel. explore is read-only; general has the full toolset (write/execute/network are serialized and require approval). Use paths relative to the workspace root in the subtask description; do not start a path with /. Do not use for simple tasks.',
+    'Start a subagent to complete a subtask in an isolated context and return only a conclusion summary. Pass prompt to run a single subagent; pass prompts (1-4) to run several in parallel. explore is read-only; general has the full toolset (write/execute/network are serialized and require approval). Use paths relative to the workspace root in the subtask description; do not start a path with /. Do not use for simple tasks; for large multi-part tasks, decompose into self-contained subtasks and dispatch them here instead of doing everything in the main loop.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {

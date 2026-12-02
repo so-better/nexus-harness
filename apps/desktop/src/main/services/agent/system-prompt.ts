@@ -49,6 +49,9 @@ const NO_WORKSPACE_PLAN_PROMPT =
 const IMAGE_RULES =
   'Images: when multiple image models are available and none is specified, ask the user via ask_user.';
 
+const DECOMPOSITION_RULES =
+  'Large tasks: plan first, then split into focused subtasks and execute in order; dispatch self-contained chunks to a general subagent via task, use explore for read-only research to keep this context lean, and verify in batches.';
+
 const ARTIFACT_RULES =
   'Artifacts: when the user explicitly asks to save/download a file, call save_file/save_* or write_file directly; in reasoning write only plans and verification—no full code blocks or whole files; for long content write in segments or split files, then report the files and verification.';
 
@@ -73,7 +76,7 @@ export const buildAgentSystemPrompt = (input: { mode: AgentMode; hasWorkspace: b
     ...(input.mode === 'build' ? [BROWSER_RULES] : []),
     FILE_RULES,
     SKILL_RULES,
-    ...(input.mode === 'build' ? [ARTIFACT_RULES, IMAGE_RULES] : []),
+    ...(input.mode === 'build' ? [ARTIFACT_RULES, IMAGE_RULES, DECOMPOSITION_RULES] : []),
     modeSystemPrompt(input.mode),
     MEDIA_MARKDOWN_PROMPT,
     ...(input.mode === 'build' ? [PREVIEW_RULES, PLUGIN_VERIFY_RULES] : []),
