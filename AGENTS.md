@@ -119,7 +119,8 @@ Nexus 是一个桌面端 AI Agent 工作台：不是聊天框，也不是只服�
 | Session 视图 | 多会话标签、对话流、工具调用、审批、文件卡片、计划与结果 |
 | Workspace 视图 | 当前工作区、会话流与审批详情 |
 | Command Palette | 全局命令、文件跳转、设置入口 |
-| Settings | 提供商、模型、权限、外观、快捷键、高级、关于（弹窗） |
+| Settings | 权限、外观、快捷键、高级、关于（弹窗） |
+| Model config | 模型提供商与图像生成配置（左侧导航整页，提供商 / 图像生成两个 tab） |
 | Extensions | 插件、Skill、MCP 的扫描结果、启用/禁用与权限查看（左侧导航整页） |
 | Memory | 全局长期记忆：自动沉淀/检索开关与已保存记忆列表（左侧导航整页） |
 | Knowledge | 知识库来源、导入与检索（左侧导航整页） |
@@ -136,7 +137,7 @@ Nexus 是一个桌面端 AI Agent 工作台：不是聊天框，也不是只服�
 - 支持同时打开多个会话标签；切换标签不中断后台 Run。
 - 会话支持重命名、置顶、导出与跨会话搜索；搜索入口在侧栏与命令面板。
 - 输入区展示当前 Agent 模式，Plan / Build 切换只能由用户操作。
-- 设置以弹窗展示；扩展、记忆与知识库为左侧导航入口的整页视图（顺序在会话入口之下：扩展、记忆、知识库），不引入路由，视图切换由导航状态驱动。
+- 设置以弹窗展示；模型配置、扩展、记忆与知识库为左侧导航入口的整页视图（顺序在会话入口之下：模型配置、扩展、记忆、知识库），不引入路由，视图切换由导航状态驱动。
 - 插件通过标准插槽注入会话流与输入区，全局背景以 skin 贡献，不改变宿主布局。AI 可通过 `plugin_list`、`plugin_read`、`plugin_write`、`plugin_delete`、`plugin_import`、`plugin_reload`、`plugin_set_enabled` 管理插件；`plugin_write` 统一处理 files 文本/代码、assets 二进制资源和 delete，可用 `fromPluginId` 把内置或用户插件复制成新的用户插件；内置插件只读；一次写入审批覆盖完整变更，插件主进程代码按受信本地代码处理。
 - Agent 提问以行内卡片展示，支持键盘选择、数字键、Enter 提交与 Esc 取消。
 - 用户消息可编辑重发；最后一条 AI 回复可重新生成；流式回复可随时停止。
@@ -1186,10 +1187,10 @@ interface SlotContext {
 ### 4.8 设置与配置
 
 - 设置分三个层级，优先级为 **Session > Workspace > App**；读取时逐层合并，写入时记录 scope。
-- 设置分类：通用、模型与提供商、终端、外观、缓存、权限与审批、快捷键、高级；终端设置包含交互式 shell、AI 命令 shell（`aiShell`，`run_command` 使用的 shell，可填完整路径或 PATH 命令名，留空按平台自动：Windows 默认 PowerShell，macOS/Linux 默认系统 shell）、字号、滚回、选中即复制与 WebGL；字体使用默认等宽字体，默认字号 12px，自动检测的 shell 路径需回显。
-- 模型与提供商：对话 Provider 保持协议（OpenAI 兼容 / Anthropic）、Base URL、API Key、自定义 headers（可编辑），以及每个模型的窗口/输出上限字段、回传思考开关/字段名/无签名容错、缓存 TTL（Anthropic）和一个额外请求参数 JSON（JSON 原样透传）；图像模型在独立入口配置完整请求 URL、模型、Key、headers、请求体模板与结果路径；媒体搜索在通用设置中配置 Pexels API Key；联网搜索配置 AnySearch API Key（可选，匿名访问也可用，但有更严格的限速与每日额度）。当前不做本地 token 单价配置，费用仅记录 Provider 返回的 cost。
+- 设置分类：通用、终端、外观、缓存、权限与审批、快捷键、高级；终端设置包含交互式 shell、AI 命令 shell（`aiShell`，`run_command` 使用的 shell，可填完整路径或 PATH 命令名，留空按平台自动：Windows 默认 PowerShell，macOS/Linux 默认系统 shell）、字号、滚回、选中即复制与 WebGL；字体使用默认等宽字体，默认字号 12px，自动检测的 shell 路径需回显。
+- 模型配置整页（左侧导航入口，提供商 / 图像生成两个 tab）：对话 Provider 保持协议（OpenAI 兼容 / Anthropic）、Base URL、API Key、自定义 headers（可编辑），以及每个模型的窗口/输出上限字段、回传思考开关/字段名/无签名容错、缓存 TTL（Anthropic）和一个额外请求参数 JSON（JSON 原样透传）；图像模型在独立 tab 配置完整请求 URL、模型、Key、headers、请求体模板与结果路径；媒体搜索在通用设置中配置 Pexels API Key；联网搜索配置 AnySearch API Key（可选，匿名访问也可用，但有更严格的限速与每日额度）。当前不做本地 token 单价配置，费用仅记录 Provider 返回的 cost。
 - 支持连接测试与模型列表刷新；API Key 随本地 Provider 配置保存；不写死默认模型。
-- 图像模型可选；未配置时不注册 `generate_image`，设置页提供引导。
+- 图像模型可选；未配置时不注册 `generate_image`，模型配置页提供引导。
 - 权限与审批：默认审批策略、敏感路径策略、工作区信任管理。
 - 外观：`light / dark / system` 三态，默认 `system`；同时支持字号、密度与减少动效跟随系统；插件皮肤与启动动画分别选择，启动动画默认不启用。
 - 通用：开机自启默认开启，可在设置中关闭；开发态不注册系统登录项，打包后通过系统登录项生效。启动时以系统登录项实际状态为准回写偏好，避免覆盖用户在系统中做的修改。
@@ -1605,7 +1606,7 @@ Pinia：
 导航与弹窗：
 
 - 不引入 URL 路由；当前会话、surface、面板与弹窗状态由 Pinia 管理。
-- 设置以弹窗展示；扩展、记忆与知识库为左侧导航入口的整页视图；命令面板、通知与 IPC 只切换状态，不跳转路由。
+- 设置以弹窗展示；模型配置、扩展、记忆与知识库为左侧导航入口的整页视图；命令面板、通知与 IPC 只切换状态，不跳转路由。
 - 深链接通过带 `sessionId` 的 IPC 激活窗口并切换会话。
 - 终端、图表等重面板使用 `defineAsyncComponent` 懒加载。
 - 禁止在组件内维护独立导航状态或硬编码视图字符串。

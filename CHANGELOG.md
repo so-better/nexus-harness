@@ -10,6 +10,15 @@ All notable changes to Nexus are documented here. Versions follow SemVer.
 - `Ctrl/Cmd+L` toggles the theme.
 - Changelog entry and modal.
 - Backup import/export in settings.
+- Model config page in the left navigation (provider and image generation tabs).
+- Memory page in the left navigation.
+- Model config, memory, and knowledge entries in the app menu and tray.
+
+### Changed
+
+- The settings modal now only keeps general, appearance, terminal, shortcuts, cache, and migration; providers, image generation, and memory moved to the left navigation.
+- Adding or editing a provider or image model now uses a dialog instead of replacing the list inline.
+- Left navigation order is now Sessions, Model config, Extensions, Memory, Knowledge.
 
 ### Fixed
 

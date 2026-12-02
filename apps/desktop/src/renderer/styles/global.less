@@ -210,12 +210,8 @@ body:has(.n-modal-mask) .nh-titlebar {
   flex-direction: column;
 }
 
-.nh-settings .n-tab-pane > .nh-settings__hint {
-  flex: none;
-}
-
 // 各 tab 的面板撑满剩余高度并自身滚动，标签栏固定、不会随内容滚走
-.nh-settings .n-tab-pane > :not(.nh-settings__hint) {
+.nh-settings .n-tab-pane > :first-child {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;

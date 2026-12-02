@@ -1,9 +1,11 @@
 <template>
-  <SessionSidebar ref="sidebarRef" :sessions="sessionList" :active-id="activeId" :loading="sessions.loading"
+  <SessionSidebar
+    ref="sidebarRef" :sessions="sessionList" :active-id="activeId" :loading="sessions.loading"
     @create="createSession" @select="selectSession" @remove="removeSession" @rename="renameSession"
     @clear-all="clearAllSessions" @open-message="openSearchMessage" @toggle-pin="sessions.togglePinned" />
 
-  <ChatView :session="sessions.activeSession" :projection="projection" :running="activeRunning" :roots="roots"
+  <ChatView
+    :session="sessions.activeSession" :projection="projection" :running="activeRunning" :roots="roots"
     :providers="providers" :models="models" :mode="activeMode" :provider-id="providerId" :model-id="modelId"
     :disabled-reason="disabledReason" :focus-message-id="focusMessage?.id" :focus-token="focusMessage?.token"
     :focus-session-id="focusMessage?.sessionId" :exporting="exporting" :workspace-auth="workspaceAuth"
@@ -11,7 +13,7 @@
     @remove-root="(rootId) => emit('remove-root', rootId)" @request-root="emit('request-root')"
     @allow-workspace="emit('allow-workspace')" @reject-workspace="emit('reject-workspace')"
     @update-provider="updateProvider" @update-model="updateModel" @update-mode="changeMode"
-    @open-settings="emit('open-settings')" @send="send" @stop="stop" @approve="(id) => chat.decideApproval(id, true)"
+    @open-models="emit('open-models')" @send="send" @stop="stop" @approve="(id) => chat.decideApproval(id, true)"
     @reject="(id) => chat.decideApproval(id, false)" @answer-user="answerUser" @edit-message="editMessage"
     @regenerate-message="regenerateMessage" @export="(format) => exportActiveSession(format)"
     @update-approval-policy="changeApprovalPolicy" />
@@ -53,7 +55,7 @@ const emit = defineEmits<{
   'request-root': [];
   'allow-workspace': [];
   'reject-workspace': [];
-  'open-settings': [];
+  'open-models': [];
 }>();
 
 const TerminalPanel = defineAsyncComponent(

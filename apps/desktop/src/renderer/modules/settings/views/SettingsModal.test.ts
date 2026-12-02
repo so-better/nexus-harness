@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 设置弹窗：记忆已迁至左侧导航整页，弹窗不再包含「记忆」标签。
+ * 设置弹窗：表与模型配置已迁至左侧导航整页，弹窗不再包含「记忆」「模型提供商」「图像生成」标签。
  */
 import { createApp, h, type Component } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -36,9 +36,7 @@ vi.mock('naive-ui', () => {
 vi.mock('./AppearanceSettings.vue', () => ({ default: stubComponent }));
 vi.mock('./CacheSettings.vue', () => ({ default: stubComponent }));
 vi.mock('./GeneralSettings.vue', () => ({ default: stubComponent }));
-vi.mock('./ProviderSettingsPanel.vue', () => ({ default: stubComponent }));
 vi.mock('./TerminalSettingsPanel.vue', () => ({ default: stubComponent }));
-vi.mock('./ImageSettingsPanel.vue', () => ({ default: stubComponent }));
 vi.mock('./MigrationSettings.vue', () => ({ default: stubComponent }));
 vi.mock('./ShortcutsSettings.vue', () => ({ default: stubComponent }));
 
@@ -64,13 +62,16 @@ describe('SettingsModal', () => {
     document.body.innerHTML = '';
   });
 
-  it('renders the non-memory tabs and no longer includes the memory tab', () => {
+  it('renders only the remaining tabs, without memory or model tabs', () => {
     const host = mountModal();
     const tabs = [...host.querySelectorAll('.tab')].map((node) => node.textContent);
 
     expect(tabs).toContain(t('settings.general'));
-    expect(tabs).toContain(t('settings.provider'));
     expect(tabs).not.toContain('记忆');
+    expect(tabs).not.toContain(t('settings.provider'));
+    expect(tabs).not.toContain(t('settings.image'));
     expect(host.querySelector('.tab[data-name="memory"]')).toBeNull();
+    expect(host.querySelector('.tab[data-name="provider"]')).toBeNull();
+    expect(host.querySelector('.tab[data-name="image"]')).toBeNull();
   });
 });

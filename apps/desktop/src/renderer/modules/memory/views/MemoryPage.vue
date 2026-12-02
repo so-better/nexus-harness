@@ -15,7 +15,7 @@ import MemorySettings from '../components/MemorySettings.vue';
 </script>
 
 <style scoped lang="less">
-@import '@/styles/page-shell.less';
+@import url('@/styles/page-shell.less');
 
 .nh-memory-page {
   .nh-page-shell();

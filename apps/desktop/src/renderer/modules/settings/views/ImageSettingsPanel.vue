@@ -1,88 +1,95 @@
 <template>
   <section class="nh-image-settings">
-    <ImageConfigForm
-      v-if="editing"
-      :config="editingConfig"
-      :saving="saving"
-      @cancel="closeEditor"
-      @save="saveConfig"
-    />
+    <div class="nh-image-settings__toolbar">
+      <span class="nh-image-settings__count">
+        {{ configs.length }}
+        {{ configs.length === 1 ? t('settings.modelCountOne') : t('settings.modelCountMany') }}
+      </span>
+      <NButton type="primary" @click="startNew">
+        <template #icon>
+          <AppIcon name="plus" :size="14" />
+        </template>
+        {{ t('settings.imageAdd') }}
+      </NButton>
+    </div>
 
-    <template v-else>
-      <div class="nh-image-settings__toolbar">
-        <span class="nh-image-settings__count">
-          {{ configs.length }}
-          {{ configs.length === 1 ? t('settings.modelCountOne') : t('settings.modelCountMany') }}
-        </span>
-        <NButton type="primary" @click="startNew">
-          <template #icon>
-            <AppIcon name="plus" :size="14" />
-          </template>
-          {{ t('settings.imageAdd') }}
-        </NButton>
-      </div>
+    <div v-if="configs.length === 0" class="nh-image-settings__empty">
+      {{ t('settings.imageEmpty') }}
+    </div>
 
-      <div v-if="configs.length === 0" class="nh-image-settings__empty">
-        {{ t('settings.imageEmpty') }}
-      </div>
+    <div v-else class="nh-image-settings__list">
+      <div
+        v-for="config in configs"
+        :key="config.id"
+        role="button"
+        tabindex="0"
+        class="nh-image-card"
+        :class="{ 'nh-image-card--disabled': !config.enabled }"
+        @click="startEdit(config)"
+        @keydown.enter.prevent="startEdit(config)"
+        @keydown.space.prevent="startEdit(config)"
+      >
+        <span class="nh-image-card__avatar">{{ initialOf(config.name) }}</span>
 
-      <div v-else class="nh-image-settings__list">
-        <div
-          v-for="config in configs"
-          :key="config.id"
-          role="button"
-          tabindex="0"
-          class="nh-image-card"
-          :class="{ 'nh-image-card--disabled': !config.enabled }"
-          @click="startEdit(config)"
-          @keydown.enter.prevent="startEdit(config)"
-          @keydown.space.prevent="startEdit(config)"
-        >
-          <span class="nh-image-card__avatar">{{ initialOf(config.name) }}</span>
-
-          <span class="nh-image-card__body">
-            <span class="nh-image-card__top">
-              <span class="nh-image-card__name">{{ config.name }}</span>
-              <span class="nh-image-card__status">
-                <span class="nh-image-card__dot" />
-                {{
-                  config.enabled ? t('settings.imageEnabledTag') : t('settings.imageDisabledTag')
-                }}
-              </span>
+        <span class="nh-image-card__body">
+          <span class="nh-image-card__top">
+            <span class="nh-image-card__name">{{ config.name }}</span>
+            <span class="nh-image-card__status">
+              <span class="nh-image-card__dot" />
+              {{
+                config.enabled ? t('settings.imageEnabledTag') : t('settings.imageDisabledTag')
+              }}
             </span>
-            <span class="nh-image-card__model">{{ config.model }}</span>
-            <span class="nh-image-card__url">{{ config.template.url }}</span>
           </span>
+          <span class="nh-image-card__model">{{ config.model }}</span>
+          <span class="nh-image-card__url">{{ config.template.url }}</span>
+        </span>
 
-          <span class="nh-image-card__actions" @click.stop @keydown.stop>
-            <NSwitch
-              size="small"
-              :value="config.enabled"
-              :loading="busyId === config.id"
-              :aria-label="t('settings.imageEnabled')"
-              @update:value="(value: boolean) => toggle(config, value)"
-            />
-            <NButton text type="primary" @click="startEdit(config)">
-              <template #icon>
-                <AppIcon name="edit" :size="14" />
-              </template>
-              {{ t('settings.edit') }}
-            </NButton>
-            <NButton
-              text
-              type="error"
-              :aria-label="t('settings.imageDelete')"
-              @click="askRemove(config.id)"
-            >
-              <template #icon>
-                <AppIcon name="trash" :size="14" />
-              </template>
-              {{ t('settings.delete') }}
-            </NButton>
-          </span>
-        </div>
+        <span class="nh-image-card__actions" @click.stop @keydown.stop>
+          <NSwitch
+            size="small"
+            :value="config.enabled"
+            :loading="busyId === config.id"
+            :aria-label="t('settings.imageEnabled')"
+            @update:value="(value: boolean) => toggle(config, value)"
+          />
+          <NButton text type="primary" @click="startEdit(config)">
+            <template #icon>
+              <AppIcon name="edit" :size="14" />
+            </template>
+            {{ t('settings.edit') }}
+          </NButton>
+          <NButton
+            text
+            type="error"
+            :aria-label="t('settings.imageDelete')"
+            @click="askRemove(config.id)"
+          >
+            <template #icon>
+              <AppIcon name="trash" :size="14" />
+            </template>
+            {{ t('settings.delete') }}
+          </NButton>
+        </span>
       </div>
-    </template>
+    </div>
+
+    <NModal
+      v-model:show="editing"
+      preset="card"
+      class="nh-image-dialog"
+      style="width: min(860px, calc(100vw - 48px))"
+      :title="editingConfig ? t('settings.imageEdit') : t('settings.imageAdd')"
+      :bordered="false"
+      @update:show="handleDialogShow"
+    >
+      <ImageConfigForm
+        :config="editingConfig"
+        :saving="saving"
+        @cancel="closeEditor"
+        @save="saveConfig"
+      />
+    </NModal>
   </section>
 </template>
 
@@ -92,7 +99,7 @@
  */
 
 import { onMounted, ref } from 'vue';
-import { NButton, NSwitch, useMessage } from 'naive-ui';
+import { NButton, NModal, NSwitch, useMessage } from 'naive-ui';
 import type { ImageConfig } from '@shared/image';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
@@ -135,6 +142,13 @@ const startEdit = (config: ImageConfig): void => {
 const closeEditor = (): void => {
   editing.value = false;
   editingConfig.value = null;
+};
+
+/**
+ * 弹窗关闭（取消、遮罩或 Esc）时清空编辑目标。
+ */
+const handleDialogShow = (value: boolean): void => {
+  if (!value) closeEditor();
 };
 
 const saveConfig = async (config: ImageConfig): Promise<void> => {
@@ -242,7 +256,7 @@ onMounted(load);
   padding: 14px 16px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
-  background: var(--nh-color-bg-base);
+  background: var(--nh-surface-elevated);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -253,7 +267,7 @@ onMounted(load);
 
 .nh-image-card:hover {
   border-color: color-mix(in srgb, var(--nh-color-accent) 50%, var(--nh-border-subtle));
-  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-color-bg-base));
+  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-surface-elevated));
 }
 
 .nh-image-card__avatar {

@@ -63,6 +63,7 @@ import {
   EXTENSIONS_NAV_ID,
   KNOWLEDGE_NAV_ID,
   MEMORY_NAV_ID,
+  MODELS_NAV_ID,
   SESSIONS_NAV_ID
 } from './nav-items';
 
@@ -93,12 +94,13 @@ describe('useRailNav', () => {
     const { items } = useRailNav();
     expect(items.value.map((item) => item.key)).toEqual([
       SESSIONS_NAV_ID,
+      MODELS_NAV_ID,
       EXTENSIONS_NAV_ID,
       MEMORY_NAV_ID,
       KNOWLEDGE_NAV_ID,
       'plugin:nexus.test-nav:demo'
     ]);
-    expect(items.value[4]).toMatchObject({ pluginId: 'nexus.test-nav', viewId: 'demo.view' });
+    expect(items.value[5]).toMatchObject({ pluginId: 'nexus.test-nav', viewId: 'demo.view' });
   });
 
   it('iconAsset 优先：以插件资源 URL 做 mask 单色渲染', async () => {

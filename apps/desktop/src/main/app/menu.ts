@@ -28,7 +28,10 @@ const labels = (language: AppLanguage) =>
         view: 'View',
         commandPalette: 'Command Palette',
         search: 'Search Sessions',
+        models: 'Model config',
         extensions: 'Extensions',
+        memory: 'Memory',
+        knowledge: 'Knowledge',
         terminal: 'Toggle Terminal',
         theme: 'Toggle Theme',
         window: 'Window',
@@ -49,7 +52,10 @@ const labels = (language: AppLanguage) =>
         view: '视图',
         commandPalette: '命令面板',
         search: '搜索会话',
+        models: '模型配置',
         extensions: '扩展',
+        memory: '记忆',
+        knowledge: '知识库',
         terminal: '显示/隐藏终端',
         theme: '切换主题',
         window: '窗口',
@@ -95,10 +101,19 @@ export const installApplicationMenu = (language: AppLanguage): void => {
     click: () => sendCommand(commandId)
   });
 
+  // 导航整页入口：快捷键由渲染层导航注册表统一处理，菜单项不重复注册加速键
+  const navItem = (label: string, commandId: string): MenuItemConstructorOptions => ({
+    label,
+    click: () => sendCommand(commandId)
+  });
+
   const viewMenu: MenuItemConstructorOptions[] = [
     command(text.commandPalette, 'CmdOrCtrl+K', 'command.palette'),
     command(text.search, 'CmdOrCtrl+Shift+F', 'session.search'),
+    navItem(text.models, 'models.open'),
     command(text.extensions, 'CmdOrCtrl+Shift+E', 'extensions.open'),
+    navItem(text.memory, 'memory.open'),
+    navItem(text.knowledge, 'knowledge.open'),
     command(text.terminal, 'CmdOrCtrl+J', 'terminal.toggle'),
     command(text.theme, 'CmdOrCtrl+Shift+L', 'theme.toggle')
   ];

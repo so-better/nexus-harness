@@ -165,7 +165,7 @@ const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase() 
   padding: 14px 16px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 10px;
-  background: var(--nh-color-bg-base);
+  background: var(--nh-surface-elevated);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -176,7 +176,7 @@ const initialOf = (name: string): string => name.trim().charAt(0).toUpperCase() 
 
 .nh-provider-item:hover {
   border-color: color-mix(in srgb, var(--nh-color-accent) 50%, var(--nh-border-subtle));
-  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-color-bg-base));
+  background: color-mix(in srgb, var(--nh-color-accent) 3%, var(--nh-surface-elevated));
 }
 
 .nh-provider-item__avatar {

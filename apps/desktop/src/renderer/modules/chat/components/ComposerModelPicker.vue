@@ -6,7 +6,7 @@
       secondary
       round
       size="small"
-      @click="emit('open-settings')"
+      @click="emit('open-models')"
     >
       <template #icon><AppIcon name="settings" :size="14" /></template>
       {{ t('chat.configureModel') }}
@@ -69,7 +69,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update-provider': [id: string];
   'update-model': [id: string];
-  'open-settings': [];
+  'open-models': [];
 }>();
 
 const providerLabel = computed(

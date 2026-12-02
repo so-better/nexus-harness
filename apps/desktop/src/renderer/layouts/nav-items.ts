@@ -23,6 +23,9 @@ const NAV_ICON_SIZE = 20;
 /** 默认（内置）区块 id：会话 */
 export const SESSIONS_NAV_ID = 'sessions';
 
+/** 内置区块 id：模型配置整页 */
+export const MODELS_NAV_ID = 'models';
+
 /** 内置区块 id：知识库整页 */
 export const KNOWLEDGE_NAV_ID = 'knowledge';
 
@@ -44,6 +47,11 @@ export const NAV_ITEMS: NavItem[] = [
     id: SESSIONS_NAV_ID,
     labelKey: 'nav.sessions',
     icon: () => h(AppIcon, { name: 'message', size: NAV_ICON_SIZE })
+  },
+  {
+    id: MODELS_NAV_ID,
+    labelKey: 'models.open',
+    icon: () => h(AppIcon, { name: 'spark', size: NAV_ICON_SIZE })
   },
   {
     id: EXTENSIONS_NAV_ID,

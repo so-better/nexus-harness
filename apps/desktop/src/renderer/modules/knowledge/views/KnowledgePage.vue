@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="less">
-@import '@/styles/page-shell.less';
+@import url('@/styles/page-shell.less');
 
 .nh-knowledge-page {
   .nh-page-shell();

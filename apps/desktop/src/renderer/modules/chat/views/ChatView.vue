@@ -61,7 +61,7 @@
       @update-model="emit('update-model', $event)"
       @update-mode="emit('update-mode', $event)"
       @update-approval-policy="emit('update-approval-policy', $event)"
-      @open-settings="emit('open-settings')"
+      @open-models="emit('open-models')"
       @send="
         (prompt, images, references, attachmentIds) =>
           emit('send', prompt, images, references, attachmentIds)
@@ -141,6 +141,7 @@
           @update-model="emit('update-model', $event)"
           @update-mode="emit('update-mode', $event)"
           @update-approval-policy="emit('update-approval-policy', $event)"
+          @open-models="emit('open-models')"
           @send="
             (prompt, images, references, attachmentIds) =>
               emit('send', prompt, images, references, attachmentIds)
@@ -211,7 +212,7 @@ const emit = defineEmits<{
   'update-model': [id: string];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];
-  'open-settings': [];
+  'open-models': [];
   send: [
     prompt: string,
     imagePaths?: string[],

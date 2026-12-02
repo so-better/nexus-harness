@@ -25,7 +25,10 @@ const labels = (value: AppLanguage) =>
         hide: 'Hide Nexus',
         newSession: 'New Session',
         settings: 'Settings…',
+        models: 'Model config',
         extensions: 'Extensions',
+        memory: 'Memory',
+        knowledge: 'Knowledge',
         quit: 'Quit Nexus'
       }
     : {
@@ -33,7 +36,10 @@ const labels = (value: AppLanguage) =>
         hide: '隐藏 Nexus',
         newSession: '新建会话',
         settings: '设置…',
+        models: '模型配置',
         extensions: '扩展',
+        memory: '记忆',
+        knowledge: '知识库',
         quit: '退出 Nexus'
       };
 
@@ -86,9 +92,22 @@ const updateMenu = (): void => {
       label: text.settings,
       click: () => sendCommand('settings.open')
     },
+    { type: 'separator' },
+    {
+      label: text.models,
+      click: () => sendCommand('models.open')
+    },
     {
       label: text.extensions,
       click: () => sendCommand('extensions.open')
+    },
+    {
+      label: text.memory,
+      click: () => sendCommand('memory.open')
+    },
+    {
+      label: text.knowledge,
+      click: () => sendCommand('knowledge.open')
     },
     { type: 'separator' },
     {

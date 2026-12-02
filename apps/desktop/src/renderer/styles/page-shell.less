@@ -16,3 +16,32 @@
   margin: 0 auto;
   padding: 24px;
 }
+
+/**
+ * 整页内 Naive Tabs：标签栏固定，面板撑满剩余高度并自行滚动。
+ * 需在整页内容容器（`.nh-xxx-page__inner`）选择器内调用。
+ */
+.nh-page-tabs() {
+  :deep(.n-tabs) {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  :deep(.n-tabs-nav) {
+    flex: none;
+  }
+
+  :deep(.n-tabs-pane-wrapper) {
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+
+  :deep(.n-tab-pane) {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+  }
+}

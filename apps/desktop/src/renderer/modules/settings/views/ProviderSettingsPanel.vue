@@ -1,9 +1,9 @@
 <template>
   <section class="nh-provider-settings">
-    <ProviderEmptyState v-if="providers.length === 0 && !isFormVisible" @create="startNew" />
+    <ProviderEmptyState v-if="providers.length === 0" @create="startNew" />
 
     <ProviderListView
-      v-else-if="!isFormVisible"
+      v-else
       :providers="providers"
       :busy-id="busyId"
       @create="startNew"
@@ -12,7 +12,16 @@
       @delete="handleDelete"
     />
 
-    <template v-else>
+    <NModal
+      :show="isFormVisible"
+      preset="card"
+      class="nh-provider-dialog"
+      style="width: min(760px, calc(100vw - 48px))"
+      :title="selectedId ? t('settings.editProvider') : t('settings.newProvider')"
+      :bordered="false"
+      :auto-focus="false"
+      @update:show="handleFormShow"
+    >
       <NForm
         ref="formRef"
         class="nh-provider-settings__form"
@@ -22,29 +31,31 @@
         size="small"
       >
         <div class="nh-provider-settings__section">
-          <h3 class="nh-provider-settings__section-title">{{ t('settings.connection') }}</h3>
+          <h4 class="nh-provider-settings__section-title">{{ t('settings.connection') }}</h4>
           <div class="nh-provider-settings__panel">
-            <NFormItem
-              class="nh-provider-settings__item"
-              :label="t('settings.protocol')"
-              path="protocol"
-            >
-              <NSelect
-                :menu-props="selectMenuProps"
-                :value="providerForm.protocol"
-                :options="protocolOptions"
-                :placeholder="t('settings.pleaseSelect')"
-                @update:value="(value: ProviderProtocol) => (providerForm.protocol = value)"
-              />
-            </NFormItem>
-            <NFormItem class="nh-provider-settings__item" :label="t('settings.name')" path="name">
-              <NInput
-                ref="nameInputRef"
-                :value="providerForm.name"
-                :placeholder="t('settings.pleaseInput')"
-                @update:value="(value: string) => (providerForm.name = value)"
-              />
-            </NFormItem>
+            <div class="nh-provider-settings__grid">
+              <NFormItem
+                class="nh-provider-settings__item"
+                :label="t('settings.protocol')"
+                path="protocol"
+              >
+                <NSelect
+                  :menu-props="selectMenuProps"
+                  :value="providerForm.protocol"
+                  :options="protocolOptions"
+                  :placeholder="t('settings.pleaseSelect')"
+                  @update:value="(value: ProviderProtocol) => (providerForm.protocol = value)"
+                />
+              </NFormItem>
+              <NFormItem class="nh-provider-settings__item" :label="t('settings.name')" path="name">
+                <NInput
+                  ref="nameInputRef"
+                  :value="providerForm.name"
+                  :placeholder="t('settings.pleaseInput')"
+                  @update:value="(value: string) => (providerForm.name = value)"
+                />
+              </NFormItem>
+            </div>
 
             <NFormItem
               class="nh-provider-settings__item"
@@ -97,7 +108,7 @@
         </div>
 
         <div class="nh-provider-settings__section">
-          <h3 class="nh-provider-settings__section-title">{{ t('settings.models') }}</h3>
+          <h4 class="nh-provider-settings__section-title">{{ t('settings.models') }}</h4>
           <NFormItem class="nh-provider-settings__item" path="models" :show-label="false">
             <ProviderModelsField
               :key="selectedId ?? 'new-provider'"
@@ -118,10 +129,10 @@
       <ProviderSettingsActions
         :saving="saving"
         :disabled="!modelsExtraValid || Boolean(headersError)"
-        @back="backToList"
+        @cancel="backToList"
         @save="handleSave"
       />
-    </template>
+    </NModal>
   </section>
 </template>
 
@@ -131,8 +142,8 @@
  */
 
 import { selectMenuProps } from '@/app/menu-props';
-import { NForm, NFormItem, NInput, NSelect, type FormInst, type InputInst } from 'naive-ui';
-import { computed, ref } from 'vue';
+import { NForm, NFormItem, NInput, NModal, NSelect, type FormInst, type InputInst } from 'naive-ui';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { ProviderProtocol } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import ProviderEmptyState from '../components/ProviderEmptyState.vue';
@@ -210,11 +221,26 @@ const { isFormVisible, startNew, startEdit, backToList, handleSave } = useProvid
   selectedId,
   newProvider,
   saveProviderForm,
-  formRef,
-  nameInputRef
+  formRef
 });
 
 resetToList = backToList;
+
+/**
+ * 弹窗打开后聚焦名称输入框，作为唯一的聚焦入口，避免与 Naive 默认聚焦冲突。
+ */
+watch(isFormVisible, async (visible) => {
+  if (!visible) return;
+  await nextTick();
+  nameInputRef.value?.focus();
+});
+
+/**
+ * 弹窗关闭（取消、遮罩或 Esc）时回到列表。
+ */
+const handleFormShow = (value: boolean): void => {
+  if (!value) backToList();
+};
 
 /**
  * 从列表进入 Provider 编辑。
@@ -252,19 +278,15 @@ const editProvider = (id: string): void => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--nh-border-subtle);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--nh-color-bg-elevated) 55%, transparent);
 }
 
 .nh-provider-settings__form {
   display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
+  max-height: min(58vh, 560px);
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   overflow-y: auto;
+  padding-right: 4px;
 }
 
 .nh-provider-settings__item {

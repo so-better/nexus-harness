@@ -8,17 +8,7 @@
     :bordered="false"
     @update:show="emit('update:show', $event)"
   >
-    <NTabs default-value="provider" type="line">
-      <NTabPane name="provider" :tab="t('settings.provider')">
-        <p class="nh-settings__hint">{{ t('settings.providerHint') }}</p>
-        <ProviderSettingsPanel @changed="emit('changed')" />
-      </NTabPane>
-
-      <NTabPane name="image" :tab="t('settings.image')">
-        <p class="nh-settings__hint">{{ t('settings.imageHint') }}</p>
-        <ImageSettingsPanel />
-      </NTabPane>
-
+    <NTabs default-value="general" type="line">
       <NTabPane name="general" :tab="t('settings.general')">
         <GeneralSettings :version="version" />
       </NTabPane>
@@ -48,7 +38,7 @@
 
 <script setup lang="ts">
 /**
- * 设置弹窗：模型提供商、通用、外观与缓存。
+ * 设置弹窗：通用、外观、终端、快捷键、缓存与迁移；模型与记忆已迁至左侧导航整页。
  */
 
 import { NModal, NTabPane, NTabs } from 'naive-ui';
@@ -56,9 +46,7 @@ import { t } from '@/app/i18n';
 import AppearanceSettings from './AppearanceSettings.vue';
 import CacheSettings from './CacheSettings.vue';
 import GeneralSettings from './GeneralSettings.vue';
-import ProviderSettingsPanel from './ProviderSettingsPanel.vue';
 import TerminalSettingsPanel from './TerminalSettingsPanel.vue';
-import ImageSettingsPanel from './ImageSettingsPanel.vue';
 import MigrationSettings from './MigrationSettings.vue';
 import ShortcutsSettings from './ShortcutsSettings.vue';
 
@@ -68,13 +56,5 @@ defineProps<{
   busy: boolean;
 }>();
 
-const emit = defineEmits<{ 'update:show': [show: boolean]; changed: [] }>();
+const emit = defineEmits<{ 'update:show': [show: boolean] }>();
 </script>
-
-<style scoped lang="less">
-.nh-settings__hint {
-  margin: 0 0 16px;
-  color: var(--nh-color-text-secondary);
-  font-size: 12px;
-}
-</style>

@@ -27,7 +27,7 @@
           :model-id="modelId"
           @update-provider="emit('update-provider', $event)"
           @update-model="emit('update-model', $event)"
-          @open-settings="emit('open-settings')"
+          @open-models="emit('open-models')"
         />
       </div>
     </div>
@@ -181,7 +181,7 @@ const emit = defineEmits<{
   'choose-root': [];
   'remove-root': [rootId: string];
   'update-provider': [id: string];
-  'open-settings': [];
+  'open-models': [];
   'update-model': [id: string];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];

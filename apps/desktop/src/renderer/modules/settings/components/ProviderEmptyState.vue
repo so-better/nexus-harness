@@ -37,7 +37,7 @@ const emit = defineEmits<{ create: [] }>();
   padding: 20px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--nh-color-bg-elevated) 70%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-elevated) 70%, transparent);
 }
 
 .nh-provider-empty__icon {

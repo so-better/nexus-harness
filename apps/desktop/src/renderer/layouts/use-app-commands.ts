@@ -29,6 +29,7 @@ interface AppCommandOptions {
   openExtensions: () => void;
   openKnowledge: () => void;
   openMemory: () => void;
+  openModels: () => void;
   toggleTerminal: () => void;
   openChangelog: () => void;
   toggleTheme: () => void;
@@ -152,6 +153,11 @@ export const useAppCommands = (options: AppCommandOptions) => {
       handler: options.openMemory
     },
     {
+      id: 'models.open',
+      title: () => t('models.open'),
+      handler: options.openModels
+    },
+    {
       id: 'terminal.toggle',
       title: () => t('terminal.title'),
       shortcut: shortcutFor('terminal.toggle'),
@@ -183,6 +189,7 @@ export const useAppCommands = (options: AppCommandOptions) => {
     'extensions.open': 'plug',
     'knowledge.open': 'database',
     'memory.open': 'brain',
+    'models.open': 'spark',
     'terminal.toggle': 'terminal',
     'changelog.open': 'history',
     'theme.toggle': 'sun',

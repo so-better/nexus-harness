@@ -2,35 +2,32 @@
  * Provider 表单控制：新建状态、表单引用与提交校验。
  */
 
-import { computed, nextTick, ref, watch, type Ref } from 'vue';
-import type { FormInst, InputInst } from 'naive-ui';
+import { computed, ref, watch, type Ref } from 'vue';
+import type { FormInst } from 'naive-ui';
 
 interface Options {
   selectedId: Ref<string | null>;
   newProvider: () => void;
   saveProviderForm: () => Promise<void>;
   formRef: Ref<FormInst | null>;
-  nameInputRef: Ref<InputInst | null>;
 }
 
 /**
  * 创建表单交互控制；面板只负责展示字段。
  */
 export const useProviderFormControls = (options: Options) => {
-  const { formRef, nameInputRef } = options;
+  const { formRef } = options;
   const creating = ref(false);
   const editing = ref(false);
   const isFormVisible = computed(() => creating.value || editing.value);
 
   /**
-   * 进入新建状态；空列表时展开表单并聚焦名称。
+   * 进入新建状态；聚焦由弹窗的 after-enter 统一处理。
    */
-  const startNew = async (): Promise<void> => {
+  const startNew = (): void => {
     options.newProvider();
     editing.value = false;
     creating.value = true;
-    await nextTick();
-    nameInputRef.value?.focus();
   };
 
   /**

@@ -187,7 +187,7 @@
         size="small"
         class="nh-models-field__fallback-toggle"
         :aria-expanded="showManual"
-        @click="showManual = !showManual"
+        @click="toggleManual"
       >
         <span>{{ showManual ? t('settings.manualAddHide') : t('settings.manualAddToggle') }}</span>
         <AppIcon
@@ -206,8 +206,9 @@
           :show-feedback="Boolean(manualError)"
           :feedback="manualError"
         >
-          <div class="nh-models-field__manual">
+          <div ref="manualWrapRef" class="nh-models-field__manual">
             <NInput
+              ref="manualInputRef"
               v-model:value="manualModelId"
               size="small"
               :placeholder="t('settings.pleaseInput')"
@@ -229,7 +230,7 @@
  * 额外请求参数用单个 JSON 原样透传给模型，宿主不解析其中字段。
  */
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import {
   NButton,
   NCheckbox,
@@ -238,7 +239,8 @@ import {
   NInputNumber,
   NRadio,
   NSelect,
-  NSwitch
+  NSwitch,
+  type InputInst
 } from 'naive-ui';
 import type { ProviderModel } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
@@ -350,6 +352,8 @@ const resetExtraDraft = (model: ProviderModel): void => {
 const manualModelId = ref('');
 const manualError = ref('');
 const showManual = ref(false);
+const manualInputRef = ref<InputInst | null>(null);
+const manualWrapRef = ref<HTMLElement | null>(null);
 
 watch(
   () =>
@@ -429,6 +433,24 @@ const updateModel = (
       return next;
     })
   );
+};
+
+/**
+ * 展开或收起手动添加模型；展开后聚焦输入框并滚动到可视区，避免出现在视野外。
+ */
+const toggleManual = async (): Promise<void> => {
+  showManual.value = !showManual.value;
+  if (!showManual.value) return;
+  await nextTick();
+  manualInputRef.value?.focus();
+  const reduceMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  manualWrapRef.value?.scrollIntoView({
+    block: 'nearest',
+    behavior: reduceMotion ? 'auto' : 'smooth'
+  });
 };
 
 /**
@@ -529,7 +551,7 @@ const toggleAll = (checked: boolean): void => {
   padding: 10px;
   border: 1px solid var(--nh-border-subtle);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--nh-color-bg-elevated) 45%, transparent);
+  background: color-mix(in srgb, var(--nh-surface-elevated) 45%, transparent);
 }
 
 .nh-manual-enter-active,

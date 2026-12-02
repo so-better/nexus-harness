@@ -24,10 +24,14 @@
         @request-root="authorizeRootAndRetry"
         @allow-workspace="allowWorkspace"
         @reject-workspace="rejectWorkspace"
-        @open-settings="settingsOpen = true"
+        @open-models="openModelsPage"
       />
       <div v-else class="nh-layout__plugin">
         <PluginViewHost v-if="isPluginSection" :view="pluginRuntime.mainView" />
+        <ModelConfigPage
+          v-else-if="activeSection === MODELS_NAV_ID"
+          @changed="chat.refreshProviders"
+        />
         <KnowledgePage v-else-if="activeSection === KNOWLEDGE_NAV_ID" />
         <ExtensionsPage v-else-if="activeSection === EXTENSIONS_NAV_ID" />
         <MemoryPage v-else-if="activeSection === MEMORY_NAV_ID" />
@@ -58,7 +62,6 @@
       :version="version"
       :busy="runningCount > 0"
       @update:show="settingsOpen = $event"
-      @changed="chat.refreshProviders"
     />
   </div>
 </template>
@@ -105,6 +108,7 @@ import {
   EXTENSIONS_NAV_ID,
   KNOWLEDGE_NAV_ID,
   MEMORY_NAV_ID,
+  MODELS_NAV_ID,
   NAV_SHORTCUT_LIMIT,
   SESSIONS_NAV_ID
 } from './nav-items';
@@ -121,6 +125,9 @@ const pluginRuntime = usePluginRuntimeStore();
 const shortcuts = useShortcutsStore();
 const changelogOpen = ref(false);
 const sessionsViewRef = ref<InstanceType<typeof SessionsView> | null>(null);
+const ModelConfigPage = defineAsyncComponent(
+  () => import('@/modules/settings/views/ModelConfigPage.vue')
+);
 const KnowledgePage = defineAsyncComponent(
   () => import('@/modules/knowledge/views/KnowledgePage.vue')
 );
@@ -150,8 +157,9 @@ const {
   select: selectSection
 } = useRailNav();
 
-// 非会话区块（知识库 / 扩展 / 插件）在主区整页展示，隐藏会话侧栏与对话区
+// 非会话区块（模型配置 / 知识库 / 扩展 / 记忆 / 插件）在主区整页展示，隐藏会话侧栏与对话区
 const isMainSection = computed(() => activeSection.value !== SESSIONS_NAV_ID);
+const openModelsPage = (): void => selectSection(MODELS_NAV_ID);
 const openKnowledgePage = (): void => selectSection(KNOWLEDGE_NAV_ID);
 const openExtensionsPage = (): void => selectSection(EXTENSIONS_NAV_ID);
 const openMemoryPage = (): void => selectSection(MEMORY_NAV_ID);
@@ -266,6 +274,7 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
   openExtensions: openExtensionsPage,
   openKnowledge: openKnowledgePage,
   openMemory: openMemoryPage,
+  openModels: openModelsPage,
   toggleTerminal: () => terminal.togglePanel(),
   openChangelog: () => {
     changelogOpen.value = true;

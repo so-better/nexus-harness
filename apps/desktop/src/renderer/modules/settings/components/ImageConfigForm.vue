@@ -1,11 +1,6 @@
 <template>
   <section class="nh-image-form">
-    <div class="nh-image-form__header">
-      <div>
-        <h3>{{ isEditing ? t('settings.imageEdit') : t('settings.imageAdd') }}</h3>
-        <p>{{ t('settings.imageFormHint') }}</p>
-      </div>
-    </div>
+    <p class="nh-image-form__intro">{{ t('settings.imageFormHint') }}</p>
 
     <NForm class="nh-image-form__form" label-placement="top" size="small">
       <section class="nh-image-form__section">
@@ -28,15 +23,15 @@
             >
               <NInput v-model:value="model" :placeholder="t('settings.pleaseInput')" />
             </NFormItem>
+            <NFormItem :label="t('settings.imageApiKey')" :show-feedback="false">
+              <NInput
+                v-model:value="apiKey"
+                type="password"
+                show-password-on="click"
+                :placeholder="t('settings.pleaseInput')"
+              />
+            </NFormItem>
           </div>
-          <NFormItem :label="t('settings.imageApiKey')">
-            <NInput
-              v-model:value="apiKey"
-              type="password"
-              show-password-on="click"
-              :placeholder="t('settings.pleaseInput')"
-            />
-          </NFormItem>
         </div>
       </section>
 
@@ -66,10 +61,7 @@
 
     <div class="nh-image-form__actions">
       <NButton tertiary @click="emit('cancel')">
-        <template #icon>
-          <AppIcon name="chevron-left" :size="14" />
-        </template>
-        {{ t('settings.backToList') }}
+        {{ t('settings.cancel') }}
       </NButton>
       <NButton type="primary" :loading="saving" @click="submit">
         <template #icon>
@@ -144,8 +136,6 @@ watch(name, () => (nameError.value = ''));
 watch(model, () => (modelError.value = ''));
 watch(templateText, () => (templateError.value = ''));
 
-const isEditing = props.config !== null;
-
 const applySyncPreset = (): void => {
   templateText.value = JSON.stringify(SYNC_TEMPLATE, null, 2);
 };
@@ -186,33 +176,24 @@ const submit = (): void => {
 <style scoped lang="less">
 .nh-image-form {
   display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
+  height: min(calc(100vh - 200px), 720px);
   flex-direction: column;
   gap: 20px;
 }
 
+// 表单不滚动：连接信息固定，接口模板区撑满并把编辑器拉到剩余高度
 .nh-image-form__form {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
   gap: 20px;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-gutter: stable;
+  overflow: hidden;
 }
 
-.nh-image-form__header h3 {
-  margin: 0;
-  color: var(--nh-color-text-primary);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.nh-image-form__header p {
+.nh-image-form__intro {
   max-width: 600px;
-  margin: 6px 0 0;
+  margin: 0;
   color: var(--nh-color-text-secondary);
   font-size: 12px;
   line-height: 1.5;
@@ -220,11 +201,12 @@ const submit = (): void => {
 
 .nh-image-form__section {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 10px;
 }
 
-// 模板区撑满剩余高度，让编辑器自适应，避免表单与面板出现双重滚动条
+// 模板段撑满剩余高度，编辑器随之拉满
 .nh-image-form__section--grow {
   min-height: 0;
   flex: 1 1 auto;
@@ -232,6 +214,7 @@ const submit = (): void => {
 
 .nh-image-form__section-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -249,28 +232,25 @@ const submit = (): void => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--nh-border-subtle);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--nh-color-bg-elevated) 55%, transparent);
+}
+
+.nh-image-form__section--grow > .nh-image-form__panel {
+  min-height: 0;
+  flex: 1 1 auto;
 }
 
 .nh-image-form__panel :deep(.n-form-item) {
   margin-bottom: 0;
 }
 
-// 模板区的面板撑满剩余高度（置于 .nh-image-form__panel 之后，满足选择器顺序要求）
-.nh-image-form__section--grow > .nh-image-form__panel {
-  min-height: 0;
-  flex: 1 1 auto;
-}
-
 .nh-image-form__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
+// 模板区撑满，编辑器占剩余高度、自身不产生外层滚动条
 .nh-image-form__template {
   display: flex;
   min-height: 0;
@@ -280,12 +260,12 @@ const submit = (): void => {
   gap: 10px;
 }
 
-// 编辑器容器撑满模板区剩余高度；纵向 flex 让编辑器宽度自然拉伸，高度自适应
 .nh-image-form__editor {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .nh-image-form__editor :deep(.nh-monaco-editor) {
@@ -303,15 +283,15 @@ const submit = (): void => {
 }
 
 .nh-image-form__error {
+  flex: none;
   margin: 0;
   color: var(--nh-color-danger);
   font-size: 12px;
 }
 
 .nh-image-form__hint {
+  flex: none;
   margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--nh-border-subtle);
   color: var(--nh-color-text-secondary);
   font-size: 12px;
   line-height: 1.5;
@@ -322,7 +302,5 @@ const submit = (): void => {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--nh-border-subtle);
 }
 </style>

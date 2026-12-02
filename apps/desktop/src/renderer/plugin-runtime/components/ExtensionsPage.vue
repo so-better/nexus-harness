@@ -193,7 +193,7 @@ const remove = async (id: string): Promise<void> => {
 </script>
 
 <style scoped lang="less">
-@import '@/styles/page-shell.less';
+@import url('@/styles/page-shell.less');
 
 .nh-extensions-page {
   .nh-page-shell();
@@ -202,30 +202,7 @@ const remove = async (id: string): Promise<void> => {
 // 整页纵向 flex：Tab 栏与各面板头部固定，列表区域滚动
 .nh-extensions-page__inner {
   .nh-page-shell__inner();
-}
-
-.nh-extensions-page__inner :deep(.n-tabs) {
-  display: flex;
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.nh-extensions-page__inner :deep(.n-tabs-nav) {
-  flex: none;
-}
-
-.nh-extensions-page__inner :deep(.n-tabs-pane-wrapper) {
-  min-height: 0;
-  flex: 1 1 auto;
-}
-
-// Tab 面板本身作为纵向 flex 容器，让各面板（插件/Skill/MCP）的列表获得确定高度从而可滚动
-.nh-extensions-page__inner :deep(.n-tab-pane) {
-  display: flex;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
+  .nh-page-tabs();
 }
 
 .nh-extensions__pane {
