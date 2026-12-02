@@ -5,8 +5,15 @@
 import { ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface ConfirmCall {
+  content: string;
+  type: string;
+  onConfirm?: () => void | Promise<void>;
+}
+
 const state = vi.hoisted(() => ({
-  dialogInfo: vi.fn(),
+  confirmCalls: [] as ConfirmCall[],
+  confirmResolvers: [] as Array<(value: boolean) => void>,
   exportSession: vi.fn(async () => ({ saved: true }))
 }));
 
@@ -19,8 +26,27 @@ vi.mock('pinia', async (importOriginal) => {
 });
 
 vi.mock('naive-ui', () => ({
-  useMessage: () => ({ success: vi.fn(), error: vi.fn() }),
-  useDialog: () => ({ info: state.dialogInfo })
+  useMessage: () => ({ success: vi.fn(), error: vi.fn() })
+}));
+
+// 模拟真实 useConfirm：确认时执行 onConfirm（导出动作保持弹窗打开的语义）
+vi.mock('@/composables/use-confirm', () => ({
+  useConfirm: () => ({
+    confirm: (options: ConfirmCall) =>
+      new Promise<boolean>((resolve) => {
+        state.confirmCalls.push(options);
+        state.confirmResolvers.push((value) => {
+          if (value && options.onConfirm) {
+            Promise.resolve(options.onConfirm()).then(
+              () => resolve(true),
+              () => resolve(false)
+            );
+            return;
+          }
+          resolve(value);
+        });
+      })
+  })
 }));
 
 vi.mock('@/modules/session/stores/session.store', () => ({
@@ -43,56 +69,60 @@ import { t } from '@/app/i18n';
 
 describe('useMainSessionActions export', () => {
   beforeEach(() => {
-    state.dialogInfo.mockReset();
+    state.confirmCalls.length = 0;
+    state.confirmResolvers.length = 0;
     state.exportSession.mockClear();
   });
 
   it('clears the busy state when export confirmation is cancelled', async () => {
     const actions = useMainSessionActions();
-    await actions.exportActiveSession('markdown');
+    const pending = actions.exportActiveSession('markdown');
 
-    const options = state.dialogInfo.mock.calls[0]?.[0] as {
-      onNegativeClick: () => void;
-    };
     expect(actions.exporting.value).toBe(true);
-    options.onNegativeClick();
+    state.confirmResolvers[0]?.(false);
+    await pending;
     expect(actions.exporting.value).toBe(false);
     expect(state.exportSession).not.toHaveBeenCalled();
   });
 
   it('opens one renderer confirmation and exports once after approval', async () => {
     const actions = useMainSessionActions();
-    await actions.exportActiveSession('markdown');
-    await actions.exportActiveSession('html');
+    const first = actions.exportActiveSession('markdown');
+    const second = actions.exportActiveSession('html');
 
-    expect(state.dialogInfo).toHaveBeenCalledTimes(1);
-    const options = state.dialogInfo.mock.calls[0]?.[0] as {
-      content: string;
-      onPositiveClick: () => Promise<void>;
-    };
-    expect(options.content).toContain('MARKDOWN');
+    expect(state.confirmCalls).toHaveLength(1);
+    const options = state.confirmCalls[0];
+    expect(options?.content).toContain('MARKDOWN');
     expect(state.exportSession).not.toHaveBeenCalled();
 
-    await options.onPositiveClick();
+    state.confirmResolvers[0]?.(true);
+    await first;
+    await second;
     expect(state.exportSession).toHaveBeenCalledTimes(1);
     expect(state.exportSession).toHaveBeenCalledWith('session-1', 'markdown');
   });
 
   it('warns JSON metadata export is not redacted instead of claiming redaction', async () => {
     const actions = useMainSessionActions();
-    await actions.exportActiveSession('json');
+    const pending = actions.exportActiveSession('json');
 
-    const options = state.dialogInfo.mock.calls[0]?.[0] as { content: string };
-    expect(options.content).toContain(t('session.exportMetadataWarn'));
-    expect(options.content).not.toContain(t('session.exportConfirmContent'));
+    const options = state.confirmCalls[0];
+    expect(options?.content).toContain(t('session.exportMetadataWarn'));
+    expect(options?.content).not.toContain(t('session.exportConfirmContent'));
+
+    state.confirmResolvers[0]?.(false);
+    await pending;
   });
 
   it('shows the redaction hint for human-readable exports', async () => {
     const actions = useMainSessionActions();
-    await actions.exportActiveSession('markdown');
+    const pending = actions.exportActiveSession('markdown');
 
-    const options = state.dialogInfo.mock.calls[0]?.[0] as { content: string };
-    expect(options.content).toContain(t('session.exportConfirmContent'));
-    expect(options.content).not.toContain(t('session.exportMetadataWarn'));
+    const options = state.confirmCalls[0];
+    expect(options?.content).toContain(t('session.exportConfirmContent'));
+    expect(options?.content).not.toContain(t('session.exportMetadataWarn'));
+
+    state.confirmResolvers[0]?.(false);
+    await pending;
   });
 });

@@ -1,54 +1,20 @@
 <template>
-  <SessionSidebar
-    ref="sidebarRef"
-    :sessions="sessionList"
-    :active-id="activeId"
-    :loading="sessions.loading"
-    @create="createSession"
-    @select="selectSession"
-    @remove="removeSession"
-    @rename="renameSession"
-    @clear-all="clearAllSessions"
-    @open-message="openSearchMessage"
-    @toggle-pin="sessions.togglePinned"
-  />
+  <SessionSidebar ref="sidebarRef" :sessions="sessionList" :active-id="activeId" :loading="sessions.loading"
+    @create="createSession" @select="selectSession" @remove="removeSession" @rename="renameSession"
+    @clear-all="clearAllSessions" @open-message="openSearchMessage" @toggle-pin="sessions.togglePinned" />
 
-  <ChatView
-    :session="sessions.activeSession"
-    :projection="projection"
-    :running="activeRunning"
-    :roots="roots"
-    :providers="providers"
-    :models="models"
-    :mode="activeMode"
-    :provider-id="providerId"
-    :model-id="modelId"
-    :disabled-reason="disabledReason"
-    :focus-message-id="focusMessage?.id"
-    :focus-token="focusMessage?.token"
-    :focus-session-id="focusMessage?.sessionId"
-    :exporting="exporting"
-    :workspace-auth="workspaceAuth"
-    :ensure-session="ensureSession"
-    @choose-root="emit('choose-root')"
-    @remove-root="(rootId) => emit('remove-root', rootId)"
-    @request-root="emit('request-root')"
-    @allow-workspace="emit('allow-workspace')"
-    @reject-workspace="emit('reject-workspace')"
-    @update-provider="updateProvider"
-    @update-model="updateModel"
-    @update-mode="changeMode"
-    @open-settings="emit('open-settings')"
-    @send="send"
-    @stop="stop"
-    @approve="(id) => chat.decideApproval(id, true)"
-    @reject="(id) => chat.decideApproval(id, false)"
-    @answer-user="answerUser"
-    @edit-message="editMessage"
-    @regenerate-message="regenerateMessage"
-    @export="(format) => exportActiveSession(format)"
-    @update-approval-policy="changeApprovalPolicy"
-  />
+  <ChatView :session="sessions.activeSession" :projection="projection" :running="activeRunning" :roots="roots"
+    :providers="providers" :models="models" :mode="activeMode" :provider-id="providerId" :model-id="modelId"
+    :disabled-reason="disabledReason" :focus-message-id="focusMessage?.id" :focus-token="focusMessage?.token"
+    :focus-session-id="focusMessage?.sessionId" :exporting="exporting" :workspace-auth="workspaceAuth"
+    :ensure-session="ensureSession" @choose-root="emit('choose-root')"
+    @remove-root="(rootId) => emit('remove-root', rootId)" @request-root="emit('request-root')"
+    @allow-workspace="emit('allow-workspace')" @reject-workspace="emit('reject-workspace')"
+    @update-provider="updateProvider" @update-model="updateModel" @update-mode="changeMode"
+    @open-settings="emit('open-settings')" @send="send" @stop="stop" @approve="(id) => chat.decideApproval(id, true)"
+    @reject="(id) => chat.decideApproval(id, false)" @answer-user="answerUser" @edit-message="editMessage"
+    @regenerate-message="regenerateMessage" @export="(format) => exportActiveSession(format)"
+    @update-approval-policy="changeApprovalPolicy" />
 
   <TerminalPanel :session-id="activeId ?? undefined" :shortcut-enabled="!settingsOpen" />
 </template>
@@ -60,10 +26,11 @@
  */
 
 import { computed, defineAsyncComponent, ref } from 'vue';
-import { useDialog, useMessage } from 'naive-ui';
+import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
 import type { ApprovalPolicy, WorkspaceAuthorizationRequest } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
+import { useConfirm } from '@/composables/use-confirm';
 import ChatView from '@/modules/chat/views/ChatView.vue';
 import { projectEvents } from '@/modules/chat/projection';
 import { useChatStore } from '@/modules/chat/stores/chat.store';
@@ -96,7 +63,7 @@ const TerminalPanel = defineAsyncComponent(
 const sessions = useSessionStore();
 const chat = useChatStore();
 const message = useMessage();
-const dialog = useDialog();
+const { confirm } = useConfirm();
 const { sessions: sessionList, activeId } = storeToRefs(sessions);
 const { providers, providerId, modelId, models, roots, runningBySession } = storeToRefs(chat);
 
@@ -159,19 +126,15 @@ const changeApprovalPolicy = async (policy: ApprovalPolicy): Promise<void> => {
     return;
   }
   if (policy === 'always') {
-    dialog.warning({
+    const ok = await confirm({
       title: t('approval.alwaysConfirmTitle'),
       content: t('approval.alwaysConfirm'),
       positiveText: t('approval.enable'),
-      negativeText: t('approval.cancel'),
-      autoFocus: false,
-      onPositiveClick: () => {
-        if (!activeId.value) return;
-        sessions.updateApprovalPolicy(activeId.value, 'always').then((updated) => {
-          if (!updated) message.error(sessions.error ?? t('approval.workspaceRequired'));
-        });
-      }
+      negativeText: t('approval.cancel')
     });
+    if (!ok || !activeId.value) return;
+    const updated = await sessions.updateApprovalPolicy(activeId.value, 'always');
+    if (!updated) message.error(sessions.error ?? t('approval.workspaceRequired'));
     return;
   }
   const updated = await sessions.updateApprovalPolicy(activeId.value, policy);
