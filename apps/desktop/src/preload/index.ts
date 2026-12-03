@@ -17,6 +17,7 @@ import type {
   TerminalEvent,
   TerminalSettings,
   ThemeInfo,
+  AuthState,
   WorkspaceAuthorizationSettled
 } from '@shared/ipc/contracts';
 import type { NexusEvent } from '@shared/events';
@@ -51,6 +52,16 @@ const bridge: NexusBridge = {
     check: () => ipcRenderer.invoke(IPC_CHANNELS.updateCheck),
     getAutoCheck: () => ipcRenderer.invoke(IPC_CHANNELS.updateGetAutoCheck),
     setAutoCheck: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.updateSetAutoCheck, enabled)
+  },
+  auth: {
+    login: () => ipcRenderer.invoke(IPC_CHANNELS.authLogin),
+    logout: () => ipcRenderer.invoke(IPC_CHANNELS.authLogout),
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.authGetState),
+    onChanged: (handler) => {
+      const listener = (_event: IpcRendererEvent, state: AuthState) => handler(state);
+      ipcRenderer.on(IPC_CHANNELS.authChanged, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.authChanged, listener);
+    }
   },
   session: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.sessionList),

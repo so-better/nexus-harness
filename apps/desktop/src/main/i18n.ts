@@ -434,6 +434,9 @@ const dict: Record<string, Entry> = {
     en: 'Failed to save update settings'
   },
   'ipc.updateSettingsInvalid': { zh: '更新设置参数不合法', en: 'Invalid update settings input' },
+  'ipc.authLoginFailed': { zh: '发起登录失败', en: 'Failed to start sign-in' },
+  'ipc.authLogoutFailed': { zh: '退出登录失败', en: 'Failed to sign out' },
+  'ipc.authStateFailed': { zh: '读取登录状态失败', en: 'Failed to load sign-in state' },
   'ipc.backupBusyExport': {
     zh: '有运行中的任务，暂不能导出数据',
     en: 'A task is running; cannot export data yet'

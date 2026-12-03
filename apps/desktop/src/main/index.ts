@@ -5,7 +5,7 @@
 import { app, BrowserWindow, dialog, nativeTheme, protocol } from 'electron';
 import { watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { createNexusEvent } from '@nexus/core';
 import type { AppLanguage } from '@shared/ipc/contracts';
 import { existsSync } from 'node:fs';
@@ -49,6 +49,7 @@ import { applyPendingRestore } from './services/settings/backup-service';
 import { terminalService } from './services/terminal/terminal-service';
 import { PluginHost } from './services/plugins/plugin-host';
 import { getPluginHost, setPluginHost } from './services/plugins/plugin-host-instance';
+import { handleSsoCallback } from './services/auth/sso-service';
 
 app.setName('Nexus');
 
@@ -56,6 +57,39 @@ app.setName('Nexus');
 if (process.env.NEXUS_E2E_USER_DATA) {
   app.setPath('userData', process.env.NEXUS_E2E_USER_DATA);
 }
+
+/** 聚焦主窗口（可能尚未创建）。 */
+const focusMainWindow = (): void => {
+  const window = BrowserWindow.getAllWindows()[0];
+  if (!window) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+};
+
+// 应用尚未就绪时到达的深链（如 macOS 冷启动的 open-url）
+let pendingDeepLink: string | undefined;
+
+/**
+ * 处理自定义协议深链；目前用于 so-better 统一登录回调。
+ */
+const onDeepLink = (url: string): void => {
+  if (!url.startsWith('nexus://')) return;
+  if (!app.isReady()) {
+    pendingDeepLink = url;
+    return;
+  }
+  handleSsoCallback(url).catch((error: unknown) =>
+    console.error('处理登录回调失败', error)
+  );
+  focusMainWindow();
+};
+
+// macOS 通过 open-url 投递深链，需在应用就绪前注册
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  onDeepLink(url);
+});
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -149,13 +183,18 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (!window) return;
+  // 注册自定义协议：打包态直接注册；开发态需显式带入口脚本
+  if (process.defaultApp) {
+    const entry = process.argv[1];
+    if (entry) app.setAsDefaultProtocolClient('nexus', process.execPath, [resolve(entry)]);
+  } else {
+    app.setAsDefaultProtocolClient('nexus');
+  }
 
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+  app.on('second-instance', (_event, argv) => {
+    const deepLink = argv.find((arg) => arg.startsWith('nexus://'));
+    if (deepLink) onDeepLink(deepLink);
+    focusMainWindow();
   });
 
   app
@@ -245,6 +284,11 @@ if (!hasSingleInstanceLock) {
       });
       registerIpcHandlers();
       setupMainWindow(createMainWindow(), language);
+
+      // 冷启动经自定义协议打开时，处理初始深链
+      const initialLink = process.argv.find((arg) => arg.startsWith('nexus://')) ?? pendingDeepLink;
+      pendingDeepLink = undefined;
+      if (initialLink) onDeepLink(initialLink);
 
       app.on('activate', () => {
         const window = BrowserWindow.getAllWindows()[0];

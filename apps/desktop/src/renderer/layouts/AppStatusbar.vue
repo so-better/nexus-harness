@@ -1,6 +1,8 @@
 <template>
   <footer class="nh-statusbar">
     <div class="nh-statusbar__meta">
+      <StatusbarAccount />
+      <span class="nh-statusbar__divider" aria-hidden="true" />
       <span class="nh-statusbar__version">v{{ version }}</span>
       <NButton text size="tiny" @click="emit('open-changelog')">
         <template #icon><AppIcon name="history" :size="14" /></template>
@@ -91,6 +93,7 @@ import AppIcon, { APP_ICON_NAMES, type AppIconName } from '@/components/AppIcon.
 import { dropdownMenuProps } from '@/app/menu-props';
 import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
 import PluginSlot from '@/plugin-runtime/components/PluginSlot.vue';
+import StatusbarAccount from './StatusbarAccount.vue';
 
 const props = defineProps<{
   themeSource: ThemeSource;
@@ -195,5 +198,12 @@ const selectTheme = (key: string | number): void => {
   color: var(--nh-color-text-secondary);
   font-family: var(--nh-font-mono);
   font-size: 12px;
+}
+
+.nh-statusbar__divider {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  background: var(--nh-border-subtle);
 }
 </style>

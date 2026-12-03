@@ -15,10 +15,7 @@ const state = vi.hoisted(() => ({ calls: [] as DialogCall[] }));
 
 vi.mock('naive-ui', () => ({
   useDialog: () => ({
-    info: (options: DialogCall) => {
-      state.calls.push(options);
-    },
-    warning: (options: DialogCall) => {
+    create: (options: DialogCall) => {
       state.calls.push(options);
     }
   })

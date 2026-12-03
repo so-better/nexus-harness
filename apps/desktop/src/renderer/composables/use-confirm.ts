@@ -5,9 +5,6 @@ import { reactive } from 'vue';
 import { useDialog } from 'naive-ui';
 import { t } from '@/app/i18n';
 
-/** 二次确认弹窗类型，决定图标与强调色。 */
-export type ConfirmType = 'info' | 'success' | 'warning' | 'error';
-
 /** useConfirm 入参。 */
 export interface ConfirmOptions {
   /** 弹窗标题，必填。 */
@@ -18,8 +15,6 @@ export interface ConfirmOptions {
   positiveText?: string;
   /** 取消按钮文案，默认「取消」。 */
   negativeText?: string;
-  /** 弹窗类型，默认 info。 */
-  type?: ConfirmType;
   /**
    * 确认时的动作；返回 Promise 时弹窗保持打开直到其结束，便于在框内展示加载态。
    * 抛错时弹窗不关闭，交由用户取消或重试。
@@ -57,11 +52,11 @@ export function useConfirm(): ConfirmApi {
         disabled: false
       });
 
-      dialog[options.type ?? 'info']({
+      dialog.create({
         title: options.title,
         positiveText: options.positiveText ?? t('common.confirm'),
         negativeText: options.negativeText ?? t('common.cancel'),
-        // Naive 默认让确定按钮继承 dialog 类型色（warning 时呈橙色），这里固定为 primary
+        // Naive 默认让确定按钮继承 dialog 类型色，这里固定为 primary
         positiveButtonProps,
         negativeButtonProps: { type: 'default', size: 'medium', ghost: false, secondary: true },
         autoFocus: false,

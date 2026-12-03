@@ -56,6 +56,42 @@ export const updateCheckResultSchema = z.object({
 export type UpdateCheckResult = z.infer<typeof updateCheckResultSchema>;
 
 /**
+ * so-better 统一登录用户资料。
+ */
+export const ssoUserSchema = z.object({
+  id: z.number().int(),
+  email: z.string(),
+  nickname: z.string(),
+  avatar: z.string()
+});
+
+export type SsoUser = z.infer<typeof ssoUserSchema>;
+
+/**
+ * 本地保存的登录账户：用户资料 + so-better 令牌 + 授权有效截止时间（毫秒时间戳）。
+ * 令牌只在主进程保存与使用，不下发渲染层。
+ */
+export const ssoAccountSchema = z.object({
+  user: ssoUserSchema,
+  token: z.string(),
+  expireTime: z.number()
+});
+
+export type SsoAccount = z.infer<typeof ssoAccountSchema>;
+
+/**
+ * 登录态：用户资料、过期时间，以及最近一次错误码。
+ * error 为展示用枚举，渲染层据此做本地化。
+ */
+export const authStateSchema = z.object({
+  user: ssoUserSchema.nullable(),
+  expireTime: z.number().nullable(),
+  error: z.enum(['denied', 'state_mismatch', 'failed']).nullable()
+});
+
+export type AuthState = z.infer<typeof authStateSchema>;
+
+/**
  * 主题来源：跟随系统、强制浅色或强制深色。
  */
 export const themeSourceSchema = z.enum(['system', 'light', 'dark']);
@@ -232,6 +268,16 @@ export interface NexusBridge {
     getAutoCheck: () => Promise<Result<boolean>>;
     /** 保存是否启用启动时自动检查更新。 */
     setAutoCheck: (enabled: boolean) => Promise<Result<boolean>>;
+  };
+  auth: {
+    /** 发起 so-better 统一登录：生成 PKCE 并用系统浏览器打开授权页。 */
+    login: () => Promise<Result<{ started: boolean }>>;
+    /** 退出登录，清除本地账户。 */
+    logout: () => Promise<Result<AuthState>>;
+    /** 读取当前登录态。 */
+    getState: () => Promise<Result<AuthState>>;
+    /** 订阅登录态变化。 */
+    onChanged: (handler: (state: AuthState) => void) => Unsubscribe;
   };
   window: {
     minimize: () => Promise<Result<{ ok: boolean }>>;

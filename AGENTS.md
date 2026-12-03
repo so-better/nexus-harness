@@ -1073,6 +1073,7 @@ interface SlotContext {
 ```text
 <userData>/
 ├─ nexus.db              # SQLite 主库
+├─ account.json          # so-better 统一登录账户（用户资料 + 令牌，优先安全存储加密）
 ├─ plugins/<plugin-id>/  # 用户插件目录，启动时扫描
 ├─ skills/<skill-id>/    # 技能目录，启动时扫描
 ├─ mcp/mcp.json         # 标准 MCP 配置，启动时扫描
@@ -1622,7 +1623,7 @@ Composables：
 ### 6.6 IPC 与进程边界
 
 - 主窗口必须开启 `contextIsolation: true`、`sandbox: true`、`nodeIntegration: false`。
-- preload 只通过 `contextBridge` 暴露 `window.nexus`，按命名空间组织：`nexus.agent`、`nexus.terminal`、`nexus.session`、`nexus.workspace`、`nexus.files`、`nexus.artifact`、`nexus.search`、`nexus.plugin`、`nexus.settings`、`nexus.memory`。
+- preload 只通过 `contextBridge` 暴露 `window.nexus`，按命名空间组织：`nexus.agent`、`nexus.terminal`、`nexus.session`、`nexus.workspace`、`nexus.files`、`nexus.artifact`、`nexus.search`、`nexus.plugin`、`nexus.settings`、`nexus.memory`、`nexus.auth`。
 - 会话重命名、置顶、导出与跨会话搜索必须走 `nexus.session` / `nexus.search` 的类型化方法。
 - 工作区绑定、root 授权与撤销必须走 `nexus.workspace` / `nexus.session` 的类型化方法，渲染层不得直接拼接路径或修改授权状态。
 - `nexus.files` 提供另存为，禁止渲染层直接拼接 `files` 路径。

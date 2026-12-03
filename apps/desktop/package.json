@@ -97,6 +97,14 @@
     ],
     "icon": "build/icon",
     "appId": "com.nexus.harness",
+    "protocols": [
+      {
+        "name": "Nexus SSO",
+        "schemes": [
+          "nexus"
+        ]
+      }
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"

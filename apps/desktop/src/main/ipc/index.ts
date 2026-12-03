@@ -5,6 +5,7 @@
 import { registerAgentIpc } from './agent';
 import { registerAttachmentsIpc } from './attachments';
 import { registerArtifactIpc } from './artifact';
+import { registerAuthIpc } from './auth';
 import { registerCheckpointIpc } from './checkpoint';
 import { registerFilesIpc } from './files';
 import { registerWindowIpc } from './window';
@@ -30,6 +31,7 @@ export const registerIpcHandlers = (): void => {
   registerAgentIpc();
   registerAttachmentsIpc();
   registerArtifactIpc();
+  registerAuthIpc();
   registerCheckpointIpc();
   registerFilesIpc();
   registerWindowIpc();

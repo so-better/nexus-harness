@@ -33,7 +33,6 @@ export const useUpdateCheck = () => {
       content: t('update.availableBody', { version: result.latestVersion }),
       positiveText: t('update.download'),
       negativeText: t('update.later'),
-      type: 'info',
       onConfirm: async () => {
         if (!result.downloadUrl) return;
         await openExternal(result.downloadUrl);

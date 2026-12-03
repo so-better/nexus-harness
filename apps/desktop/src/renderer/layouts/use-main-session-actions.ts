@@ -88,7 +88,6 @@ export const useMainSessionActions = () => {
     exporting.value = true;
     try {
       await confirm({
-        type: 'info',
         title: t('session.exportConfirmTitle'),
         content: `${exportSummary}\n\n${t('session.exportConfirmFormat')}: ${format.toUpperCase()}`,
         positiveText: t('session.exportConfirmAction'),
