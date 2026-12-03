@@ -27,6 +27,7 @@
 
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { t } from '@/app/i18n';
+import { settleStartup } from '@/app/startup-gate';
 import { usePluginRuntimeStore } from '../runtime.store';
 
 const runtime = usePluginRuntimeStore();
@@ -47,6 +48,8 @@ let finished = false;
  */
 const finish = (): void => {
   finished = true;
+  // 通知启动后的自动任务（如更新检查）可以继续，避免与动画叠层
+  settleStartup();
   if (countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = undefined;
@@ -124,7 +127,10 @@ const start = async (): Promise<void> => {
     await runtime.activateForStartup();
     if (finished) return;
     started = await mountAnimation();
-    if (!started && !runtime.activeStartupMount) finished = true;
+    if (!started && !runtime.activeStartupMount) {
+      finished = true;
+      settleStartup();
+    }
   } finally {
     mounting = false;
   }

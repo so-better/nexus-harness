@@ -100,6 +100,7 @@ import PluginSkinLayer from '@/plugin-runtime/components/PluginSkinLayer.vue';
 import PluginViewModal from '@/plugin-runtime/components/PluginViewModal.vue';
 import PluginViewHost from '@/plugin-runtime/components/PluginViewHost.vue';
 import { setAppMessageApi } from '@/app/app-message';
+import { settleStartup, startupSettled } from '@/app/startup-gate';
 import { useUpdateCheck } from '@/composables/use-update-check';
 import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
 import AppStatusbar from './AppStatusbar.vue';
@@ -225,6 +226,29 @@ let unsubscribeWorkspaceSettled: (() => void) | undefined;
 let unsubscribeGeneralSettings: (() => void) | undefined;
 // 启动后延迟自动检查更新的定时器
 let autoUpdateTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * 启动动画结束后延迟做一次自动更新检查，避免更新弹窗与启动动画叠层。
+ */
+const scheduleAutoUpdateCheck = (): void => {
+  if (autoUpdateTimer) return;
+  autoUpdateTimer = setTimeout(() => {
+    updateCheck.maybeAutoCheck().catch(() => undefined);
+  }, 5000);
+};
+
+// 等启动动画结束（无动画时立即满足）再计时
+const stopStartupGate = watch(
+  startupSettled,
+  (done) => {
+    if (done) scheduleAutoUpdateCheck();
+  },
+  { immediate: true }
+);
+// 兜底：仅在确实没有启动动画在展示时置位，避免截断可能超过 20s 的长动画
+const startupGateFallback = setTimeout(() => {
+  if (!startupSettled.value && !pluginRuntime.activeStartupMount) settleStartup();
+}, 20_000);
 
 const runningCount = computed(() => Object.values(runningBySession.value).filter(Boolean).length);
 const activeRunning = computed(() =>
@@ -357,10 +381,6 @@ onMounted(async () => {
   if (pendingSession) sessions.select(pendingSession);
   await ensureSession();
   await loadAppMeta();
-  // 启动稳定后延迟自动检查更新，失败静默
-  autoUpdateTimer = setTimeout(() => {
-    updateCheck.maybeAutoCheck().catch(() => undefined);
-  }, 5000);
 });
 
 onBeforeUnmount(() => {
@@ -376,6 +396,8 @@ onBeforeUnmount(() => {
   unsubscribeWorkspaceSettled = undefined;
   unsubscribeGeneralSettings?.();
   unsubscribeGeneralSettings = undefined;
+  stopStartupGate();
+  clearTimeout(startupGateFallback);
   if (autoUpdateTimer) clearTimeout(autoUpdateTimer);
   delete document.documentElement.dataset.skin;
   shortcuts.dispose();
