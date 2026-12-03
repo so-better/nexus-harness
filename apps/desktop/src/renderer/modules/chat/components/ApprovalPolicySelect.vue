@@ -40,7 +40,13 @@
       >
         <span class="nh-approval-option__title">
           <span class="nh-approval-option__dot" />
-          {{ option.label }}
+          <span class="nh-approval-option__label">{{ option.label }}</span>
+          <AppIcon
+            v-if="approvalPolicy === option.value"
+            name="check"
+            class="nh-approval-option__check"
+            :size="14"
+          />
         </span>
         <span class="nh-approval-option__description">{{ option.description }}</span>
       </button>
@@ -168,7 +174,7 @@ const choose = (value: ApprovalPolicy): void => {
 }
 
 .nh-approval-option__title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   font-size: 14px;
@@ -180,6 +186,12 @@ const choose = (value: ApprovalPolicy): void => {
   flex: none;
   border-radius: 50%;
   background: currentcolor;
+}
+
+.nh-approval-option__check {
+  margin-left: auto;
+  flex: none;
+  color: var(--nh-color-text-primary);
 }
 
 .nh-approval-option__description {
@@ -200,11 +212,11 @@ const choose = (value: ApprovalPolicy): void => {
   color: var(--nh-color-warning);
 }
 
-.nh-approval-option--workspace.nh-approval-option--active {
-  background: color-mix(in srgb, var(--nh-color-accent) 9%, transparent);
-}
-
-.nh-approval-option--always.nh-approval-option--active {
-  background: color-mix(in srgb, var(--nh-color-warning) 9%, transparent);
+/**
+ * 选中态用中性高亮，不按选项语义色着色——深色模式下语义色低比例混合会发浑。
+ * 具体模式由标题颜色与右侧对勾表达。
+ */
+.nh-approval-option--active {
+  background: color-mix(in srgb, var(--nh-color-text-primary) 8%, transparent);
 }
 </style>
