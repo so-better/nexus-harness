@@ -34,7 +34,7 @@
  * 状态栏账户入口：未登录显示登录按钮，登录后显示头像与昵称（点击可退出登录）。
  */
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
 import { NButton, NDropdown, useMessage, type DropdownOption } from 'naive-ui';
 import type { AuthState } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
@@ -49,7 +49,15 @@ const busy = ref(false);
 const state = ref<AuthState>({ user: null, expireTime: null, error: null });
 
 const menuOptions = computed<DropdownOption[]>(() => [
-  { key: 'logout', label: t('settings.accountLogout') }
+  {
+    key: 'logout',
+    // 图标放在文字右侧；下拉会 teleport，样式用内联避免 scoped 失效
+    label: () =>
+      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, [
+        t('settings.accountLogout'),
+        h(AppIcon, { name: 'power', size: 14 })
+      ])
+  }
 ]);
 
 /** 登录态错误码映射为本地化文案。 */
