@@ -9,12 +9,9 @@ coverage/
 .DS_Store
 .env
 .env.*
-!.env.example
 
 # Built-in plugin distributables are part of the app resources.
 !apps/desktop/resources/plugins/**/dist/
 !apps/desktop/resources/plugins/**/dist/**
 
-# 发布产物归档需要入库（覆盖上面对 "release/" 的忽略）
-!archive/release/
-!archive/release/**
+# archive/release/ 与 apps/desktop/release/ 均为本地发布产物：由发布服务上传服务器，不入库（由上面的 "release/" 规则忽略）。
