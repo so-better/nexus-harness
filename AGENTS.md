@@ -298,7 +298,7 @@ nexus-harness/
 │  ├─ decisions/                 # ADR 决策记录
 │  └─ ...
 ├─ apps/
-│  └─ desktop/
+│  ├─ desktop/                   # Electron 桌面应用
 │     ├─ build/                  # 应用图标与打包资源
 │     ├─ resources/plugins/      # 内置插件，启动时同步到 userData/plugins
 │     ├─ resources/mcp/          # 内置 MCP 模板，只补齐 userData/mcp 中缺失的 Server
@@ -341,6 +341,7 @@ nexus-harness/
 │           ├─ plugin-runtime/   # 插件宿主、贡献点渲染、权限提示
 │           ├─ styles/           # tokens、主题、mixins
 │           └─ types/            # 全局类型声明
+│  └─ web/                       # 宣传站静态页，由发布服务发布
 ├─ packages/
 │  ├─ shared/                    # zod 契约、跨端类型、插件 API 类型、常量、IPC 通道
 │  ├─ core/                      # agent 循环、事件流、工具注册表、权限模型

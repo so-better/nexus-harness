@@ -24,6 +24,7 @@ Node.js 24 · pnpm workspace · Electron 45 · Vue 3.5 · TypeScript 5.9 · Naiv
 
 ```text
 apps/desktop/        # Electron 应用（main / preload / renderer）
+apps/web/            # 宣传站静态页（由发布服务发布）
 packages/
   core/              # agent 循环、事件流、工具注册表、权限模型
   providers/         # 统一 LLM 抽象

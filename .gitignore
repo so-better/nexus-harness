@@ -14,4 +14,4 @@ coverage/
 !apps/desktop/resources/plugins/**/dist/
 !apps/desktop/resources/plugins/**/dist/**
 
-# archive/release/ 与 apps/desktop/release/ 均为本地发布产物：由发布服务上传服务器，不入库（由上面的 "release/" 规则忽略）。
+# apps/desktop/release/ 为本地发布产物：由发布服务上传服务器，不入库（由上面的 "release/" 规则忽略）。
