@@ -77,19 +77,18 @@ pnpm dist:mac:x64
 
 ```text
 Nexus-<version>-mac-arm64.dmg
-Nexus-<version>-mac-arm64.zip
 ```
 
 ### 第 4 步：更新宣传站的下载版本号
 
 `apps/web/index.html` 里的下载链接写死了版本号，发布前**必须同步更新**为新版本，否则页面会 404。
 
-把该文件中所有 `Nexus-<旧版本>-...` 的下载地址改为 `Nexus-<version>-...`（共 6 处）：
+把该文件中所有 `Nexus-<旧版本>-...` 的下载地址改为 `Nexus-<version>-...`（共 3 处）：
 
 ```text
-Nexus-<version>-mac-arm64.dmg / .zip
-Nexus-<version>-mac-x64.dmg   / .zip
-Nexus-<version>-win-x64.exe   / .zip
+Nexus-<version>-mac-arm64.dmg
+Nexus-<version>-mac-x64.dmg
+Nexus-<version>-win-x64.exe
 ```
 
 快速核对（应无旧版本号）：
@@ -155,14 +154,11 @@ pnpm dist:win:x64
 
 ```text
 Nexus-<version>-win-x64.exe   # NSIS 安装包
-Nexus-<version>-win-x64.zip   # 免安装压缩包
 ```
-
-> zip 目标已配置在 `apps/desktop/package.json` 的 `build.win.target`；若缺失，请确认该处同时包含 `nsis` 与 `zip`。
 
 ### 第 4 步：更新宣传站的下载版本号
 
-`apps/web/index.html` 里的下载链接写死了版本号。若 mac 步骤已同步为同一版本可跳过；当前版本不同则把其中 `Nexus-<旧版本>-...` 全部改为 `Nexus-<version>-...`（6 处）。
+`apps/web/index.html` 里的下载链接写死了版本号。若 mac 步骤已同步为同一版本可跳过；当前版本不同则把其中 `Nexus-<旧版本>-...` 全部改为 `Nexus-<version>-...`（3 处）。
 
 ```bash
 grep -oE 'Nexus-[0-9][^"]*' apps/web/index.html
@@ -199,6 +195,7 @@ git push
 - **宣传站下载版本号**：`apps/web/index.html` 的下载链接形如 `Nexus-<version>-mac-arm64.dmg`，写死版本号；每次发布前必须同步为新版本，否则页面下载 404。mac 与 Windows 同一版本只需更新一次。
 - **产物不入库**：`apps/desktop/release/` 已被根 `.gitignore` 的 `release/` 规则忽略，产物需手动上传到服务器，不提交进 git，避免上百 MB 二进制持续膨胀仓库。
 - **上传与发布**：安装包上传到服务器 `/release/`，`apps/web` 全部内容上传到服务器 `/nexus/`，均为手动操作，不走接口自动化。
+- **更新检查**：客户端的“检查更新”直接读取 `https://www.so-better.cn/release/` 的**目录列表**，按 `Nexus-<version>-<os>-<arch>.<ext>` 文件名解析版本并挑选当前平台安装包。服务器必须对该目录**开启目录索引**（如 nginx `autoindex on`），并保持该命名约定，否则检查会失败。
 - **macOS 未签名/未公证**：当前配置未做 codesign/notarize，用户首次打开可能被 Gatekeeper 拦截（右键 →“打开”，或 `xattr -dr com.apple.quarantine /Applications/Nexus.app`）。后续可接入签名与公证。
 - **架构**：不指定时按当前机器架构打包（Apple Silicon → `mac-arm64`）；Windows 默认 `x64`。在 Apple Silicon 上交叉打 `dist:mac:x64` 时，需确认原生模块（`node-pty`、`@napi-rs/canvas`）按 x64 重建；建议在 Intel 机器上打包，或打包后在 Intel 机器实测启动，避免把 arm64 的 `.node` 打进 x64 包导致运行崩溃。
 - **发布前自检**：`pnpm typecheck`、`pnpm test`、`pnpm lint` 全绿；安装一次产物并跑通关键流程（启动、会话、工具调用、审批、终端、插件）。

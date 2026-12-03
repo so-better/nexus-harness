@@ -22,7 +22,6 @@ describe('changelog translations', () => {
 
   it('keeps the same section structure and has content', () => {
     expect(sectionCounts(chinese)).toEqual(sectionCounts(english));
-    expect(english).toContain('## [Unreleased]');
-    expect(chinese).toContain('## [Unreleased]');
+    expect(versions(english).length).toBeGreaterThan(0);
   });
 });

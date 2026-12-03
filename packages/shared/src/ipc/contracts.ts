@@ -42,6 +42,20 @@ export const appInfoSchema = z.object({
 export type AppInfo = z.infer<typeof appInfoSchema>;
 
 /**
+ * 更新检查结果：与服务器清单版本比对后的结论。
+ * downloadUrl 为当前平台/架构对应的安装包直链；无匹配项时回退到发布页。
+ */
+export const updateCheckResultSchema = z.object({
+  updateAvailable: z.boolean(),
+  currentVersion: z.string(),
+  latestVersion: z.string(),
+  downloadUrl: z.string().min(1).optional(),
+  notes: z.string().optional()
+});
+
+export type UpdateCheckResult = z.infer<typeof updateCheckResultSchema>;
+
+/**
  * 主题来源：跟随系统、强制浅色或强制深色。
  */
 export const themeSourceSchema = z.enum(['system', 'light', 'dark']);
@@ -210,6 +224,14 @@ export interface NexusBridge {
     relaunch: () => Promise<Result<{ relaunched: boolean }>>;
     consumePendingSession: () => Promise<Result<string | null>>;
     onMenuCommand: (handler: (commandId: string) => void) => Unsubscribe;
+  };
+  update: {
+    /** 手动或自动检查更新；返回与服务器清单比对的结果。 */
+    check: () => Promise<Result<UpdateCheckResult>>;
+    /** 读取是否启用启动时自动检查更新。 */
+    getAutoCheck: () => Promise<Result<boolean>>;
+    /** 保存是否启用启动时自动检查更新。 */
+    setAutoCheck: (enabled: boolean) => Promise<Result<boolean>>;
   };
   window: {
     minimize: () => Promise<Result<{ ok: boolean }>>;

@@ -47,6 +47,11 @@ const bridge: NexusBridge = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.appMenuCommand, listener);
     }
   },
+  update: {
+    check: () => ipcRenderer.invoke(IPC_CHANNELS.updateCheck),
+    getAutoCheck: () => ipcRenderer.invoke(IPC_CHANNELS.updateGetAutoCheck),
+    setAutoCheck: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.updateSetAutoCheck, enabled)
+  },
   session: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.sessionList),
     events: (id) => ipcRenderer.invoke(IPC_CHANNELS.sessionEvents, id),

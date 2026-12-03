@@ -20,6 +20,7 @@ import { registerSettingsIpc } from './settings';
 import { registerTerminalIpc } from './terminal';
 import { registerUsageIpc } from './usage';
 import { registerThemeIpc } from './theme';
+import { registerUpdateIpc } from './update';
 import { registerWorkspaceIpc } from './workspace';
 
 /**
@@ -42,6 +43,7 @@ export const registerIpcHandlers = (): void => {
   registerSessionIpc();
   registerSettingsIpc();
   registerTerminalIpc();
+  registerUpdateIpc();
   registerUsageIpc();
   registerThemeIpc();
   registerWorkspaceIpc();

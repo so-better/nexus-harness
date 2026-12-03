@@ -50,6 +50,21 @@
             @update:value="changeBadge"
           />
         </div>
+
+        <div class="nh-general__row nh-general__row--divided">
+          <span class="nh-general__icon">
+            <AppIcon name="refresh" :size="16" />
+          </span>
+          <div class="nh-general__copy">
+            <p class="nh-general__title">{{ t('settings.autoCheckUpdate') }}</p>
+            <p class="nh-general__hint">{{ t('settings.autoCheckUpdateHint') }}</p>
+          </div>
+          <NSwitch
+            :value="autoCheck"
+            :loading="autoCheckLoading"
+            @update:value="changeAutoCheck"
+          />
+        </div>
       </div>
     </div>
 
@@ -68,6 +83,19 @@
           </div>
           <span class="nh-general__version">{{ version }}</span>
         </div>
+
+        <div class="nh-general__row nh-general__row--divided">
+          <span class="nh-general__icon">
+            <AppIcon name="download" :size="16" />
+          </span>
+          <div class="nh-general__copy">
+            <p class="nh-general__title">{{ t('settings.checkUpdate') }}</p>
+            <p class="nh-general__hint">{{ t('settings.checkUpdateHint') }}</p>
+          </div>
+          <NButton type="primary" :loading="checking" @click="checkNow">
+            {{ t('settings.checkUpdate') }}
+          </NButton>
+        </div>
       </div>
     </div>
   </section>
@@ -75,14 +103,16 @@
 
 <script setup lang="ts">
 /**
- * 通用设置：语言、开机自启与版本信息。
+ * 通用设置：语言、开机自启、通知角标、自动检查更新与版本/手动检查。
  */
 
 import { selectMenuProps } from '@/app/menu-props';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { NSelect, NSwitch, useMessage, type SelectOption } from 'naive-ui';
+import { NButton, NSelect, NSwitch, useMessage, type SelectOption } from 'naive-ui';
 import { type AppLanguage, type NotificationBadgeStyle } from '@shared/ipc/contracts';
 import { locale, setLocale, t } from '@/app/i18n';
+import { getUpdateAutoCheck, setUpdateAutoCheck } from '@/app/update.api';
+import { useUpdateCheck } from '@/composables/use-update-check';
 import AppIcon from '@/components/AppIcon.vue';
 import MediaSearchSettings from './MediaSearchSettings.vue';
 import {
@@ -97,9 +127,13 @@ import {
 defineProps<{ version: string }>();
 
 const message = useMessage();
+const updateCheck = useUpdateCheck();
 const autoLaunch = ref(true);
 const badgeStyle = ref<NotificationBadgeStyle>('dot');
+const autoCheck = ref(true);
 const loading = ref(false);
+const autoCheckLoading = ref(false);
+const checking = ref(false);
 const languageOptions = computed<SelectOption[]>(() => [
   { label: t('settings.languageZh'), value: 'zh-CN' },
   { label: t('settings.languageEn'), value: 'en-US' }
@@ -114,14 +148,46 @@ const badgeOptions = computed<SelectOption[]>(() => [
  * 读取当前开机自启状态。
  */
 const load = async (): Promise<void> => {
-  const [autoLaunchResult, badgeResult] = await Promise.allSettled([
+  const [autoLaunchResult, badgeResult, autoCheckResult] = await Promise.allSettled([
     getAutoLaunch(),
-    getNotificationBadge()
+    getNotificationBadge(),
+    getUpdateAutoCheck()
   ]);
   if (autoLaunchResult.status === 'fulfilled') autoLaunch.value = autoLaunchResult.value;
   if (badgeResult.status === 'fulfilled') badgeStyle.value = badgeResult.value;
+  if (autoCheckResult.status === 'fulfilled') autoCheck.value = autoCheckResult.value;
   if (autoLaunchResult.status === 'rejected' || badgeResult.status === 'rejected') {
     message.error(t('settings.loadFailed'));
+  }
+};
+
+/**
+ * 更新“自动检查更新”开关并持久化。
+ */
+const changeAutoCheck = async (value: boolean): Promise<void> => {
+  const previous = autoCheck.value;
+  autoCheck.value = value;
+  autoCheckLoading.value = true;
+  try {
+    await setUpdateAutoCheck(value);
+    message.success(t('settings.saved'));
+  } catch (reason) {
+    autoCheck.value = previous;
+    message.error(reason instanceof Error ? reason.message : t('settings.loadFailed'));
+  } finally {
+    autoCheckLoading.value = false;
+  }
+};
+
+/**
+ * 手动检查更新；结果由 useUpdateCheck 统一提示。
+ */
+const checkNow = async (): Promise<void> => {
+  checking.value = true;
+  try {
+    await updateCheck.checkManually();
+  } finally {
+    checking.value = false;
   }
 };
 

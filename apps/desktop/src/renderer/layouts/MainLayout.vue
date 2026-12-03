@@ -100,6 +100,7 @@ import PluginSkinLayer from '@/plugin-runtime/components/PluginSkinLayer.vue';
 import PluginViewModal from '@/plugin-runtime/components/PluginViewModal.vue';
 import PluginViewHost from '@/plugin-runtime/components/PluginViewHost.vue';
 import { setAppMessageApi } from '@/app/app-message';
+import { useUpdateCheck } from '@/composables/use-update-check';
 import { usePluginRuntimeStore } from '@/plugin-runtime/runtime.store';
 import AppStatusbar from './AppStatusbar.vue';
 import AppTitleBar from './AppTitleBar.vue';
@@ -140,6 +141,7 @@ const MemoryPage = defineAsyncComponent(
 );
 const message = useMessage();
 setAppMessageApi(message);
+const updateCheck = useUpdateCheck();
 const { sessions: sessionList, activeId } = storeToRefs(sessions);
 const { providers, models, runningBySession } = storeToRefs(chat);
 
@@ -221,6 +223,8 @@ let unsubscribeSessionRoots: (() => void) | undefined;
 let unsubscribeWorkspaceAuth: (() => void) | undefined;
 let unsubscribeWorkspaceSettled: (() => void) | undefined;
 let unsubscribeGeneralSettings: (() => void) | undefined;
+// 启动后延迟自动检查更新的定时器
+let autoUpdateTimer: ReturnType<typeof setTimeout> | undefined;
 
 const runningCount = computed(() => Object.values(runningBySession.value).filter(Boolean).length);
 const activeRunning = computed(() =>
@@ -287,6 +291,7 @@ const { commandPaletteOpen, paletteCommands, executeCommand } = useAppCommands({
   openChangelog: () => {
     changelogOpen.value = true;
   },
+  checkUpdate: () => updateCheck.checkManually(),
   toggleTheme: () => {
     setTheme(effectiveTheme.value === 'dark' ? 'light' : 'dark').catch((error: unknown) => {
       console.error('切换主题失败', error);
@@ -352,6 +357,10 @@ onMounted(async () => {
   if (pendingSession) sessions.select(pendingSession);
   await ensureSession();
   await loadAppMeta();
+  // 启动稳定后延迟自动检查更新，失败静默
+  autoUpdateTimer = setTimeout(() => {
+    updateCheck.maybeAutoCheck().catch(() => undefined);
+  }, 5000);
 });
 
 onBeforeUnmount(() => {
@@ -367,6 +376,7 @@ onBeforeUnmount(() => {
   unsubscribeWorkspaceSettled = undefined;
   unsubscribeGeneralSettings?.();
   unsubscribeGeneralSettings = undefined;
+  if (autoUpdateTimer) clearTimeout(autoUpdateTimer);
   delete document.documentElement.dataset.skin;
   shortcuts.dispose();
   setAppMessageApi(undefined);

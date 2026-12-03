@@ -35,6 +35,7 @@ interface AppCommandOptions {
   terminalAvailable: () => boolean;
   openChangelog: () => void;
   toggleTheme: () => void;
+  checkUpdate: () => void | Promise<void>;
   stop: () => Promise<void>;
   showError: (message: string) => void;
 }
@@ -172,6 +173,11 @@ export const useAppCommands = (options: AppCommandOptions) => {
       handler: options.openChangelog
     },
     {
+      id: 'update.check',
+      title: () => t('commands.checkUpdate'),
+      handler: options.checkUpdate
+    },
+    {
       id: 'theme.toggle',
       title: () => t('commands.toggleTheme'),
       shortcut: shortcutFor('theme.toggle'),
@@ -195,6 +201,7 @@ export const useAppCommands = (options: AppCommandOptions) => {
     'models.open': 'sliders',
     'terminal.toggle': 'terminal',
     'changelog.open': 'history',
+    'update.check': 'download',
     'theme.toggle': 'sun',
     'session.stop': 'stop'
   };

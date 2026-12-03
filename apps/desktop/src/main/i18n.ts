@@ -424,6 +424,16 @@ const dict: Record<string, Entry> = {
     zh: '保存启动动画设置失败',
     en: 'Failed to save startup animation settings'
   },
+  'ipc.updateCheckFailed': { zh: '检查更新失败', en: 'Failed to check for updates' },
+  'ipc.updateSettingsReadFailed': {
+    zh: '读取更新设置失败',
+    en: 'Failed to load update settings'
+  },
+  'ipc.updateSettingsWriteFailed': {
+    zh: '保存更新设置失败',
+    en: 'Failed to save update settings'
+  },
+  'ipc.updateSettingsInvalid': { zh: '更新设置参数不合法', en: 'Invalid update settings input' },
   'ipc.backupBusyExport': {
     zh: '有运行中的任务，暂不能导出数据',
     en: 'A task is running; cannot export data yet'

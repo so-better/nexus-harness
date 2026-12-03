@@ -2,7 +2,14 @@
 
 export default {
   extends: ['stylelint-config-standard'],
-  ignoreFiles: ['**/node_modules/**', '**/out/**', '**/dist/**', '**/build/**'],
+  ignoreFiles: [
+    '**/node_modules/**',
+    '**/out/**',
+    '**/dist/**',
+    '**/build/**',
+    // 宣传站为独立静态页，不遵循应用组件的样式规范
+    'apps/web/**'
+  ],
   overrides: [
     {
       files: ['**/*.vue'],

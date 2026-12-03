@@ -36,6 +36,7 @@ const labels = (language: AppLanguage) =>
         window: 'Window',
         help: 'Help',
         changelog: 'What’s New',
+        checkUpdate: 'Check for Updates…',
         fullScreen: 'Toggle Full Screen',
         about: 'About Nexus',
         openLink: 'Open Link in Browser',
@@ -59,6 +60,7 @@ const labels = (language: AppLanguage) =>
         window: '窗口',
         help: '帮助',
         changelog: '更新日志',
+        checkUpdate: '检查更新…',
         fullScreen: '切换全屏',
         about: '关于 Nexus',
         openLink: '在浏览器中打开链接',
@@ -214,6 +216,7 @@ export const installApplicationMenu = (language: AppLanguage): void => {
               { label: text.about, click: () => app.showAboutPanel() },
               { type: 'separator' }
             ] satisfies MenuItemConstructorOptions[])),
+        { label: text.checkUpdate, click: () => sendCommand('update.check') },
         { label: text.changelog, click: () => sendCommand('changelog.open') }
       ]
     }
