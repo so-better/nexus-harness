@@ -16,14 +16,14 @@
             :src="state.user.avatar"
             alt=""
           />
-          <AppIcon v-else name="key" :size="14" />
+          <AppIcon v-else name="user" :size="14" />
         </template>
         <span class="nh-account__name">{{ state.user.nickname || state.user.email }}</span>
       </NButton>
     </NDropdown>
 
     <NButton v-else text size="tiny" :title="t('settings.accountHint')" @click="login">
-      <template #icon><AppIcon name="key" :size="14" /></template>
+      <template #icon><AppIcon name="user" :size="14" /></template>
       {{ t('settings.accountLogin') }}
     </NButton>
   </div>
