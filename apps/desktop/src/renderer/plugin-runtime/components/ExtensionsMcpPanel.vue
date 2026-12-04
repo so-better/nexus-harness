@@ -474,16 +474,28 @@ onMounted(async () => {
   border-radius: 0;
 }
 
+.nh-mcp__test-card {
+  display: flex;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+}
+
 .nh-mcp__test-heading {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
+// 测试结果列表自身滚动，避免条目过多时把 server/JSON 卡片挤出可视区
 .nh-mcp__result-list {
   display: flex;
+  min-height: 0;
+  max-height: min(320px, 40vh);
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
   padding: 10px;
 }
 
