@@ -16,6 +16,18 @@
       "type": "http",
       "url": "https://mcp.deepwiki.com/mcp",
       "enabled": true
+    },
+    "ffmpeg": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "ffmpeg-mcp-server@1.0.5"],
+      "enabled": true
+    },
+    "whisper": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["whisper-transcribe-mcp@1.1.3"],
+      "enabled": true
     }
   }
 }

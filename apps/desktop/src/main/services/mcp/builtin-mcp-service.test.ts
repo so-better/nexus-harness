@@ -56,7 +56,13 @@ describe('syncBuiltinMcpConfig', () => {
     const raw = JSON.parse(
       await readFile(join(process.cwd(), 'apps/desktop/resources/mcp/mcp.json'), 'utf8')
     ) as { mcpServers: Record<string, { enabled?: boolean }> };
-    expect(Object.keys(raw.mcpServers)).toEqual(['playwright', 'context7', 'deepwiki']);
+    expect(Object.keys(raw.mcpServers)).toEqual([
+      'playwright',
+      'context7',
+      'deepwiki',
+      'ffmpeg',
+      'whisper'
+    ]);
     expect(Object.values(raw.mcpServers).every((server) => server.enabled === true)).toBe(true);
   });
 
