@@ -37,8 +37,8 @@
 ## Whisper Transcribe MCP
 
 - 来源：PyPI `whisper-transcribe-mcp`
-- 当前锁定：`1.1.3`
-- 依赖：`uvx`，本机安装 `faster-whisper` 与模型（首次启动自动下载）
+- 当前锁定：`1.1.3`（含 `[local]` extra，内置 `faster-whisper`）
+- 依赖：`uvx`，首次启动自动下载 `faster-whisper` 与模型
 - 类型：stdio
 - 用途：本地音频/视频语音转文字（默认本地 faster-whisper，也可切 OpenAI Whisper API）
 

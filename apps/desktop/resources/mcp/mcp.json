@@ -26,7 +26,7 @@
     "whisper": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["whisper-transcribe-mcp@1.1.3"],
+      "args": ["--from", "whisper-transcribe-mcp[local]==1.1.3", "whisper-transcribe-mcp"],
       "enabled": true
     }
   }
