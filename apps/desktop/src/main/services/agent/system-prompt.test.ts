@@ -63,7 +63,7 @@ describe('agent system prompt', () => {
 
     expect(planPrompt).toContain('Plan:');
     expect(planPrompt).toContain('read-only');
-    expect(planPrompt).toContain('No workspace');
+    expect(planPrompt).toContain('No user workspace');
     expect(planPrompt).not.toContain('save_file');
     expect(planPrompt).not.toContain('open_url');
     expect(planPrompt).not.toContain('Large, multi-step tasks:');

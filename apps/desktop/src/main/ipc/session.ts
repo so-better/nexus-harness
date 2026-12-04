@@ -37,6 +37,7 @@ import { createSessionService } from '../services/session/create-session-service
 import { AttachmentService } from '../services/attachments/attachment-service';
 import { searchSessions } from '../services/session/session-search';
 import { getDatabase } from '../services/storage/database';
+import { getAppDataPaths } from '../services/storage/paths';
 import {
   buildSessionHtml,
   buildSessionMarkdown,
@@ -51,6 +52,17 @@ const exportMime = (format: 'markdown' | 'html' | 'pdf' | 'json'): string => {
   if (format === 'html') return 'text/html';
   if (format === 'json') return 'application/json';
   return 'application/pdf';
+};
+
+/**
+ * 删除会话对应的宿主沙箱目录；失败不阻断会话删除。
+ */
+const removeSandbox = async (sessionId: string): Promise<void> => {
+  const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  await rm(join(getAppDataPaths().sandbox, safeSession), {
+    recursive: true,
+    force: true
+  }).catch(() => undefined);
 };
 
 /**
@@ -186,6 +198,7 @@ export const registerSessionIpc = (): void => {
       for (const session of items) {
         terminalService.closeBySession(session.id);
         await attachments.removeBySession(session.id).catch(() => undefined);
+        await removeSandbox(session.id);
       }
       return ok(result);
     } catch (error) {
@@ -476,6 +489,7 @@ export const registerSessionIpc = (): void => {
         sessions.remove(rawId);
         terminalService.closeBySession(rawId);
         await attachments.removeBySession(rawId).catch(() => undefined);
+        await removeSandbox(rawId);
         return ok({ id: rawId });
       } catch (error) {
         return fail(

@@ -142,7 +142,7 @@ export const createFileToolset = async (
     return resolveWithinRoots(scopeRoots, primaryRoot, target);
   };
 
-  return { definitions, execute, resolvePath };
+  return { definitions, roots: readContext.roots, execute, resolvePath };
 };
 
 export { runCommandInputSchema } from './run-command';

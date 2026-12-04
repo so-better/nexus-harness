@@ -38,6 +38,7 @@ describe('app data paths', () => {
       paths.settings,
       paths.files,
       paths.artifacts,
+      paths.sandbox,
       paths.checkpoints,
       paths.logs
     ]) {

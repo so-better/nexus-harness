@@ -2,8 +2,10 @@
  * Agent IPC 集成测试：启动、事件推送与取消。
  */
 
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { IPC_CHANNELS } from '@shared/ipc/channels';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -13,7 +15,10 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getPath: () => process.cwd() },
+  app: {
+    isPackaged: false,
+    getPath: () => process.env['TMPDIR'] || process.env['TEMP'] || '/tmp'
+  },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
       state.handlers.set(channel, handler);
@@ -154,6 +159,14 @@ describe('agent IPC', () => {
     state.events = [];
     state.mode = 'complete';
     registerAgentIpc();
+  });
+
+  afterEach(async () => {
+    // 清掉测试期间在 TMPDIR 下创建的宿主沙箱
+    await rm(join(process.env['TMPDIR'] || process.env['TEMP'] || '/tmp', 'sandbox'), {
+      recursive: true,
+      force: true
+    }).catch(() => undefined);
   });
 
   it('starts a run and forwards persisted events', async () => {

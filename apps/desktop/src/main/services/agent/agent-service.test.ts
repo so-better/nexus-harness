@@ -261,7 +261,7 @@ describe('AgentService', () => {
     );
 
     expect(result.finishReason).toBe('stop');
-    expect(requests[0]?.messages[0]?.content).toContain('No workspace');
+    expect(requests[0]?.messages[0]?.content).toContain('No user workspace');
     expect(requests[0]?.tools?.map((tool) => tool.name)).toEqual([
       'read_file',
       'list_dir',
@@ -718,6 +718,139 @@ describe('AgentService', () => {
       expect(completed?.payload.output).toContain('granted-content');
     } finally {
       await rm(dataRoot, { recursive: true, force: true });
+      await rm(grantRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the host sandbox for write/execute without a user workspace', async () => {
+    const sandbox = await mkdtemp(join(tmpdir(), 'nexus-sandbox-'));
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'done' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'write-1',
+          name: 'write_file',
+          arguments: { path: 'note.txt', content: 'hi sandbox' }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({
+      createProvider: () => provider,
+      resolveSandboxRoot: () => sandbox
+    });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+
+    try {
+      await service.run(
+        {
+          sessionId: 'session-1',
+          prompt: '写个文件',
+          rootPaths: [],
+          providerId: providerConfig.id,
+          modelId: 'mock-model'
+        },
+        providerConfig,
+        { approveTool: async () => true, onEvent: (event) => events.push(event) }
+      );
+
+      expect(await readFile(join(sandbox, 'note.txt'), 'utf8')).toBe('hi sandbox');
+      expect(events.find((event) => event.type === 'tool.failed')).toBeUndefined();
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
+    }
+  });
+
+  it('still offers directory authorization for out-of-root reads with a sandbox', async () => {
+    const sandbox = await mkdtemp(join(tmpdir(), 'nexus-sandbox-'));
+    const grantRoot = await mkdtemp(join(tmpdir(), 'nexus-grant-'));
+    await writeFile(join(grantRoot, 'notes.txt'), 'granted-content', 'utf8');
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'done' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'read-1',
+          name: 'read_file',
+          arguments: { path: join(grantRoot, 'notes.txt') }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({
+      createProvider: () => provider,
+      resolveSandboxRoot: () => sandbox
+    });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+    const requestWorkspace = vi.fn(async () => [grantRoot]);
+
+    try {
+      await service.run(
+        {
+          sessionId: 'session-1',
+          prompt: '读一个沙箱外的文件',
+          rootPaths: [],
+          providerId: providerConfig.id,
+          modelId: 'mock-model'
+        },
+        providerConfig,
+        { requestWorkspace, onEvent: (event) => events.push(event) }
+      );
+
+      expect(requestWorkspace).toHaveBeenCalledTimes(1);
+      const completed = events.find(
+        (event): event is NexusEvent<'tool.completed'> => event.type === 'tool.completed'
+      );
+      expect(completed?.payload.output).toContain('granted-content');
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
       await rm(grantRoot, { recursive: true, force: true });
     }
   });

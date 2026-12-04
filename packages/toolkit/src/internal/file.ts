@@ -27,6 +27,8 @@ export interface FileToolResult {
 
 export interface FileToolset {
   definitions: FileToolDefinition[];
+  /** 读取解析使用的全部 roots（可写 + 只读），供宿主判断目标是否越界 */
+  roots: readonly string[];
   execute: (name: string, input: unknown) => Promise<FileToolResult>;
   resolvePath: (
     target: string,

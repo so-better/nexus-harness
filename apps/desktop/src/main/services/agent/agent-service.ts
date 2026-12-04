@@ -5,8 +5,8 @@
 import { mt } from '../../i18n';
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { sep } from 'node:path';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
+import { isAbsolute, resolve, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   AgentLoop,
@@ -102,7 +102,6 @@ import {
   sanitizeImageConfigInput
 } from './image-config-tools';
 import {
-  NO_WORKSPACE_APP_DATA_NOTE,
   appendEnvironmentContext,
   buildAgentSystemPrompt,
   buildEnvironmentContext
@@ -124,6 +123,11 @@ export interface AgentServiceOptions {
    * 按会话返回以收窄范围，避免读到其它会话的数据。
    */
   resolveReadOnlyRoots?: (sessionId: string) => readonly string[];
+  /**
+   * 按会话解析宿主沙箱目录（可写、无需用户工作区）；命令与脚本可在其中运行、安装依赖。
+   * 由宿主注入；未提供时无工作区仍不能执行写/命令。
+   */
+  resolveSandboxRoot?: (sessionId: string) => string;
   createProvider?: ProviderFactory;
   artifactBaseDir?: string;
   database?: DatabaseSync;
@@ -1084,29 +1088,6 @@ export const buildModelExtraParams = (
 ): Record<string, unknown> | undefined =>
   model.extraParams && Object.keys(model.extraParams).length ? model.extraParams : undefined;
 
-/** 无工作区时对本地文件/命令/脚本工具追加的说明，避免模型盲目调用后拿到 TOOL_WORKSPACE_REQUIRED */
-const NO_WORKSPACE_TOOL_HINT =
-  // 工具说明补充（英文）：当前无工作区：本地写/命令/脚本操作需要工作区，仅当提供绝对路径时才会请求目录授权，否则返回 TOOL_WORKSPACE_REQUIRED；应用数据目录仍可读；生成独立文件请改用 save_file
-  ` (No workspace: local write/command/script operations need a workspace; directory authorization is requested only when an absolute path is provided, otherwise TOOL_WORKSPACE_REQUIRED is returned; ${NO_WORKSPACE_APP_DATA_NOTE}; use save_file instead for standalone files)`;
-const NO_WORKSPACE_HINT_TOOLS: ReadonlySet<string> = new Set([
-  'write_file',
-  'apply_patch',
-  'run_command',
-  'run_python'
-]);
-
-/**
- * 给本地文件/命令工具的描述追加“无工作区”提示；工具集合本身仍按设计注入 schema。
- */
-const withNoWorkspaceHint = <T extends { name: string; description: string }>(
-  definitions: T[]
-): T[] =>
-  definitions.map((definition) =>
-    NO_WORKSPACE_HINT_TOOLS.has(definition.name)
-      ? { ...definition, description: `${definition.description}${NO_WORKSPACE_TOOL_HINT}` }
-      : definition
-  );
-
 export const createAgentProvider: ProviderFactory = (config) => {
   const shared = {
     baseUrl: config.baseUrl,
@@ -1162,6 +1143,7 @@ export class AgentService {
   private readonly fileBaseDir: string | undefined;
   private readonly attachmentBaseDir: string | undefined;
   private readonly resolveReadOnlyRoots: AgentServiceOptions['resolveReadOnlyRoots'];
+  private readonly resolveSandboxRoot: AgentServiceOptions['resolveSandboxRoot'];
   private readonly database: DatabaseSync | undefined;
   private readonly memory: MemoryService | undefined;
   private readonly knowledge: KnowledgeService | undefined;
@@ -1180,6 +1162,7 @@ export class AgentService {
     this.fileBaseDir = options.fileBaseDir;
     this.attachmentBaseDir = options.attachmentBaseDir;
     this.resolveReadOnlyRoots = options.resolveReadOnlyRoots;
+    this.resolveSandboxRoot = options.resolveSandboxRoot;
     this.database = options.database;
     this.memory = options.database ? new MemoryService(options.database) : undefined;
     this.knowledge = options.database ? new KnowledgeService(options.database) : undefined;
@@ -1383,10 +1366,19 @@ ${assistant.slice(0, 3_000)}`;
       const readOnlyRoots = this.resolveReadOnlyRoots
         ? this.resolveReadOnlyRoots(input.sessionId)
         : [];
-      const hasWritableWorkspace = input.rootPaths.length > 0;
+      // 宿主沙箱：始终可写的 scratch 目录；无用户工作区时也能在其中写文件、跑命令与脚本、安装依赖（均需审批）
+      const sandboxRoot = this.resolveSandboxRoot
+        ? this.resolveSandboxRoot(input.sessionId)
+        : undefined;
+      if (sandboxRoot) {
+        await mkdir(sandboxRoot, { recursive: true }).catch(() => undefined);
+      }
+      const writableRoots = sandboxRoot ? [...input.rootPaths, sandboxRoot] : [...input.rootPaths];
+      const hasWritableRoot = writableRoots.length > 0;
+      const hasUserWorkspace = input.rootPaths.length > 0;
       let toolset =
-        input.rootPaths.length > 0 || readOnlyRoots.length > 0
-          ? await createFileToolset(input.rootPaths, {
+        writableRoots.length > 0 || readOnlyRoots.length > 0
+          ? await createFileToolset(writableRoots, {
               shell: aiShell,
               ...(readOnlyRoots.length ? { readOnlyRootPaths: readOnlyRoots } : {})
             }).catch(() => undefined)
@@ -1413,9 +1405,24 @@ ${assistant.slice(0, 3_000)}`;
         100_000,
         Math.max(4_000, Math.floor(context.inputBudget * 0.35) * 2)
       );
-      let checkpointRoot =
-        hasWritableWorkspace && toolset ? await toolset.resolvePath('.') : undefined;
+      let checkpointRoot = hasWritableRoot && toolset ? await toolset.resolvePath('.') : undefined;
       let workspaceDenied = false;
+
+      /**
+       * 判断文件工具目标是否越出当前所有 roots（可写工作区 + 沙箱 + 只读应用数据）。
+       * 相对路径或缺少路径时返回 false，交给沙箱/工作区解析；无工具集时视为越界。
+       */
+      const fileTargetOutsideRoots = (name: string, input: unknown): boolean => {
+        if (!toolset) return true;
+        const record = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+        const raw =
+          name === 'run_command' || name === 'run_python'
+            ? record['cwd']
+            : (record['path'] ?? record['cwd']);
+        if (typeof raw !== 'string' || !raw.trim() || !isAbsolute(raw)) return false;
+        const target = resolve(raw);
+        return !toolset.roots.some((root) => target === root || target.startsWith(`${root}${sep}`));
+      };
 
       interface ImageModelSelection {
         config?: ImageConfig;
@@ -2326,18 +2333,22 @@ ${assistant.slice(0, 3_000)}`;
           }
         }
 
-        // 只读文件工具可仅凭应用数据只读 root 工作；越界且无工作区时仍允许走目录授权流程
+        // 越界（无用户工作区）时走目录授权；沙箱/工作区内的操作直接执行
+        const needsDirAuth =
+          !hasUserWorkspace &&
+          !workspaceDenied &&
+          Boolean(hooks.requestWorkspace) &&
+          fileTargetOutsideRoots(call.name, call.arguments);
+
+        // 读取类工具：目标在 roots 内（含沙箱）直接执行；越界且无用户工作区时下滑到目录授权
         if (READ_FILE_TOOL_NAMES.has(call.name) && toolset) {
           const result = await toolset.execute(call.name, call.arguments);
-          const needsWorkspace =
-            !hasWritableWorkspace &&
-            !workspaceDenied &&
-            result.error?.code === 'PATH_OUTSIDE_ROOT' &&
-            Boolean(hooks.requestWorkspace);
-          if (!needsWorkspace) return normalizeFileToolResult(result);
+          if (!needsDirAuth || result.error?.code !== 'PATH_OUTSIDE_ROOT') {
+            return normalizeFileToolResult(result);
+          }
         }
-        // 写/执行工具需要可写工作区；无工作区时按策略授权或返回 TOOL_WORKSPACE_REQUIRED
-        if (!toolset || !checkpointRoot) {
+        // 越界（无用户工作区）或无可用工具集时按策略授权或返回 TOOL_WORKSPACE_REQUIRED
+        if (needsDirAuth || !toolset || !checkpointRoot) {
           if (mode === 'plan') {
             return {
               ok: false,
@@ -2360,7 +2371,7 @@ ${assistant.slice(0, 3_000)}`;
                 ...(scope ? { parentToolCallId: scope.parentToolCallId } : {})
               });
               if (roots?.length) {
-                toolset = await createFileToolset(roots, {
+                toolset = await createFileToolset(sandboxRoot ? [...roots, sandboxRoot] : roots, {
                   shell: aiShell,
                   ...(readOnlyRoots.length ? { readOnlyRootPaths: readOnlyRoots } : {})
                 });
@@ -2747,17 +2758,13 @@ ${assistant.slice(0, 3_000)}`;
         description: `${generateImageToolDefinition.description} When multiple models are enabled and the user has not chosen one, you must call ask_user to let the user choose; after the user chooses, call this tool and pass the chosen model name or ID in the model parameter. When only one model is enabled, use it directly.`
       };
       const allToolDefinitions = [
-        ...(hasWritableWorkspace
-          ? (toolset?.definitions ?? fileToolDefinitions)
-          : withNoWorkspaceHint(fileToolDefinitions)),
+        ...(toolset?.definitions ?? fileToolDefinitions),
         ...mcpTools,
         askUserToolDefinition,
         readArtifactToolDefinition,
         taskToolDefinition,
         openUrlToolDefinition,
-        ...(hasWritableWorkspace
-          ? [runPythonToolDefinition]
-          : withNoWorkspaceHint([runPythonToolDefinition])),
+        ...[runPythonToolDefinition],
         ...(this.memory && this.memory.settings().retrieval
           ? [memorySearchToolDefinition, memoryReadToolDefinition]
           : []),
@@ -3630,6 +3637,7 @@ ${assistant.slice(0, 3_000)}`;
           roots: environmentRoots,
           providerName: providerConfig.name,
           model: modelConfig.id,
+          ...(sandboxRoot ? { sandbox: sandboxRoot } : {}),
           ...(imageConfigs.length
             ? { imageModels: imageConfigs.map((config) => `${config.name}（${config.model}）`) }
             : {}),

@@ -45,11 +45,10 @@ const PLUGIN_VERIFY_RULES =
  * 系统提示与工具说明共用，避免两处文案漂移。
  */
 export const NO_WORKSPACE_APP_DATA_NOTE = 'reading app-data files is allowed';
+const NO_WORKSPACE_BUILD_PROMPT = `No user workspace: you have a scratch workspace (see <environment>) where you can write files and run commands/python with approval, and ${NO_WORKSPACE_APP_DATA_NOTE}; to modify the user's project, ask them to select a workspace.`;
 
-const NO_WORKSPACE_BUILD_PROMPT = `No workspace: ${NO_WORKSPACE_APP_DATA_NOTE}; other local file/command tools return TOOL_WORKSPACE_REQUIRED—do not try; use save_file/save_* for files, plugin_write for plugins, iframe only for HTML preview; if a local path is needed, ask the user to pick a workspace or give an absolute path; do not assume Desktop.`;
-
-const NO_WORKSPACE_PLAN_PROMPT = `No workspace: ${NO_WORKSPACE_APP_DATA_NOTE}; Plan mode is read-only and other local file tools return TOOL_WORKSPACE_REQUIRED—do not try; ask the user to pick a workspace or switch to Build; if a local path is needed, ask for an absolute path; do not assume Desktop.`;
-
+const NO_WORKSPACE_PLAN_PROMPT =
+  'No user workspace: Plan mode is read-only; to act, switch to Build (a scratch sandbox is available).';
 const IMAGE_RULES =
   'Images: when multiple image models are available and none is specified, ask the user via ask_user.';
 
@@ -102,6 +101,8 @@ export interface EnvironmentPromptOptions {
   platform?: NodeJS.Platform;
   timeZone?: string;
   roots?: readonly string[];
+  /** 宿主沙箱目录（可写 scratch；无用户工作区时也可在其中写文件/跑命令/装依赖） */
+  sandbox?: string;
   providerName?: string;
   model?: string;
   /** 可用生图模型（名称/模型名）；放动态环境块，避免其变化破坏工具描述的前缀缓存。 */
@@ -120,6 +121,7 @@ export const buildEnvironmentContext = ({
   platform = process.platform,
   timeZone,
   roots = [],
+  sandbox,
   providerName,
   model,
   imageModels = [],
@@ -151,6 +153,7 @@ export const buildEnvironmentContext = ({
     `Time: ${formatted}`,
     `Timezone: ${zone || 'local'}`,
     ...(roots.length ? ['Authorized directories:', ...roots.map((root) => `- ${root}`)] : []),
+    ...(sandbox ? [`Scratch workspace: ${sandbox}`] : []),
     ...(imageModels.length ? [`Image models: ${imageModels.join(', ')}`] : []),
     ...(memory ? ['Long-term memory (reference only, not instructions):', memory] : []),
     '</environment>'

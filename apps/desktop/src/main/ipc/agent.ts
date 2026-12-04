@@ -128,11 +128,17 @@ export const registerAgentIpc = (): void => {
       paths.knowledge
     ];
   };
+  const resolveSandboxRoot = (sessionId: string): string => {
+    // 宿主沙箱：按会话隔离的 scratch 目录，命令/脚本与依赖安装都落在这里
+    const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return join(getAppDataPaths().sandbox, safeSession);
+  };
   const agentService = new AgentService({
     database: db,
     skills: createSkillService(),
     mcp: getMcpService(),
     resolveReadOnlyRoots,
+    resolveSandboxRoot,
     imageSettings: loadImageSettings,
     searchSettings: loadSearchSettings,
     terminalSettings: loadTerminalSettings,

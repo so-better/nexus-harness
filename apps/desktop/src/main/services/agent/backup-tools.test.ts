@@ -27,6 +27,7 @@ describe('backup tools', () => {
       files: join(root, 'files'),
       attachments: join(root, 'attachments'),
       artifacts: join(root, 'artifacts'),
+      sandbox: join(root, 'sandbox'),
       checkpoints: join(root, 'checkpoints'),
       logs: join(root, 'logs'),
       plugins: join(root, 'plugins'),

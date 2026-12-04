@@ -774,8 +774,8 @@ interface ProviderCapabilities {
 路径与命令安全：
 
 - 允许路径 = Workspace root（Session RootGrant）；所有路径经 `realpath` 解析后必须落在其中。
-- 额外对读取类文件工具（`read_file`/`list_dir`/`glob`/`grep`）免授权只读开放应用数据目录中的内容数据；只读、无需工作区与授权，写入与命令仍限于 Workspace root。为收窄范围，附件/输出/产物按会话只见本会话子目录（`<userData>/attachments/<sessionId>`、`<userData>/files/<sessionId>`、`<userData>/files/exports/<sessionId>`、`<userData>/artifacts/<sessionId>`），`<userData>/knowledge` 为全局可读。无工作区时读取类工具要求绝对路径（相对路径返回 `RELATIVE_PATH_REQUIRES_WORKSPACE`）。`nexus.db`、`account.json`、`settings/providers.json`、`mcp/mcp.json`、`logs` 等敏感项不在此列。
-- 读取类工具越界且无工作区时仍走目录授权流程：`path` 落在只读 root 之外时，按目标路径请求授权；拒绝后同一 Run 内不再重复请求。
+- 额外对读取类文件工具（`read_file`/`list_dir`/`glob`/`grep`）免授权只读开放应用数据目录中的内容数据；只读、无需工作区与授权，写入与命令仍限于 Workspace root 与宿主沙箱。为收窄范围，附件/输出/产物按会话只见本会话子目录（`<userData>/attachments/<sessionId>`、`<userData>/files/<sessionId>`、`<userData>/files/exports/<sessionId>`、`<userData>/artifacts/<sessionId>`），`<userData>/knowledge` 为全局可读。无任何可用 root 时读取类工具要求绝对路径（相对路径返回 `RELATIVE_PATH_REQUIRES_WORKSPACE`）。`nexus.db`、`account.json`、`settings/providers.json`、`mcp/mcp.json`、`logs` 等敏感项不在此列。
+- 文件工具目标越出所有 root 且无用户工作区时仍走目录授权流程：按目标路径请求授权；拒绝后同一 Run 内不再重复请求。
 - 访问未授权路径时在会话流内联展示授权卡：允许 / 拒绝；敏感目录不提供授权选项。
 - RootGrant 按会话隔离，写入 scope 事件；撤销或会话结束后立即失效。
 - 文件 root 只允许读写自身；只有目录 root 可以作为 `cwd` 或执行命令。
@@ -796,13 +796,13 @@ interface ProviderCapabilities {
 
 Session 可以不绑定 Workspace，也没有 Session RootGrant；这是合法状态，不得阻止发送消息或开始 Run。
 
-- 空 scope 下 Run 仍可对话；Build 模式文件与命令工具仍注入 schema，首次本地调用时根据工具参数中的绝对目标路径在会话流内联请求目录授权；无绝对路径时返回 `TOOL_WORKSPACE_REQUIRED`；Plan 模式不自动请求授权，需用户先在会话头选择工作区。读取类文件工具可免授权只读访问应用数据目录（`attachments`/`files`/`artifacts`/`knowledge`），无需工作区。
+- 空 scope 下 Run 仍可对话；宿主为每个会话提供可写的**沙箱目录**（`<userData>/sandbox/<sessionId>`）：Build 模式下的文件写入、命令/脚本执行、联网安装依赖都可在沙箱内进行，写/执行/网络仍需逐次审批，危险命令仍被拦截；读取类文件工具可免授权只读访问应用数据目录（`attachments`/`files`/`artifacts`/`knowledge`）。需要操作用户项目文件时，按工具参数中的绝对目标路径在会话流内联请求目录授权；拒绝后返回 `TOOL_WORKSPACE_REQUIRED`。Plan 模式只读，不写文件、不执行、不自动请求授权。
 - 用户授权目录后写入 Session RootGrant，并在同一次 Run 内继续执行；取消或授权失败则返回 `TOOL_WORKSPACE_REQUIRED`，不得静默扩大 scope。
 - 不注入工作区索引、项目规则或文件上下文；只使用对话内容、技能元信息与用户显式输入。
 - 同一 Run 内用户拒绝后不再重复请求；后续本地调用直接返回 `TOOL_WORKSPACE_REQUIRED`。
 - 用户主动新增 root 或绑定工作区后，从下一次 Run 起按新 scope 注入工具；工具内授权只对当前 Run 生效。
 - UI 显示「未选择工作区」，选择工作区是可选动作；发送条件只要求会话、Provider 与模型有效。
-- 未授权前 `workspaceId`、RootGrant 与检查点保持为空；授权成功后写入 `scope.granted` 并同步刷新会话 root。
+- 未授权前 `workspaceId` 与 RootGrant 保持为空；沙箱内的写入仍会创建检查点。授权成功后写入 `scope.granted` 并同步刷新会话 root。
 
 ### 4.4 技能系统
 
@@ -1088,6 +1088,7 @@ interface SlotContext {
 ├─ knowledge/            # 知识库导入文件副本，按来源 ID 存放
 ├─ attachments/          # 用户上传附件与抽取内容，按会话存放
 ├─ artifacts/            # 工具产物与完整日志
+├─ sandbox/              # 宿主沙箱：按会话的命令/脚本工作目录与依赖安装，不随运行缓存清理
 ├─ checkpoints/          # 逐文件快照，按会话/检查点存放
 └─ logs/                 # 运行日志
 ```
@@ -1140,7 +1141,7 @@ interface SlotContext {
 - 单实例锁，禁止两个进程同时写同一个 `userData`。
 - 迁移前自动备份数据库；迁移失败保留备份并拒绝启动写入。
 - 数据保留：events 随会话保留；AI 输出文件默认永久保留、不自动清理；artifacts/checkpoints/logs/usage 可设保留期与磁盘配额；清理不得删除仍被引用的文件。
-- 设置中的“清理缓存”只清 `files`、`artifacts`、`logs`、MCP 运行缓存（`mcp/workdir` 内容）与浏览器 HTTP 缓存；会话、事件、检查点、工作区文件、`mcp/mcp.json` 和 `mcp/status.json`、`python/` 运行时必须保留。AI 缓存清理同样同步删除 `files` / `artifacts` 数据库记录，MCP 清理只清空目录内容、保留目录本身。
+- 设置中的“清理缓存”只清 `files`、`artifacts`、`logs`、MCP 运行缓存（`mcp/workdir` 内容）与浏览器 HTTP 缓存；会话、事件、检查点、工作区文件、`mcp/mcp.json` 和 `mcp/status.json`、`python/` 运行时与 `sandbox/` 沙箱必须保留。AI 缓存清理同样同步删除 `files` / `artifacts` 数据库记录，MCP 清理只清空目录内容、保留目录本身。
 - 每条 Usage 记录 provider、model、输入与输出 token、缓存读写、reasoning token、步数、状态与耗时。
 - 日志轮转，避免无限增长。
 - API Key 随本地 Provider 配置保存，不写入事件流。
@@ -1172,6 +1173,7 @@ interface SlotContext {
 
 - 工作区首次打开必须确认信任级别；未信任工作区默认拒绝写入与命令。
 - 临时会话的每个 root 首次使用时授权；拒绝后不重复请求同一路径。
+- 宿主沙箱（`<userData>/sandbox/<sessionId>`）默认可写、可执行命令/脚本与联网安装依赖，但每次写/执行/网络仍需审批，危险命令仍由 `detectDangerousCommand` 拦截；沙箱不视为用户工作区，用户目录仍按目录授权访问。
 - RootGrant 按会话隔离且每个会话最多一个，撤销或会话结束后立即失效。
 - 安装插件等同于运行本地代码：扩展页必须显示来源目录、版本与权限，默认不自动启用高权限能力。
 - MCP 配置可以执行任意命令：首次启用必须展示完整命令与环境变量，敏感值保存在本地配置中。
@@ -1928,7 +1930,7 @@ CHANGELOG.md         # 版本变更记录
 - [ ] 上下文压缩保留不可压缩内容，写入 `context.compacted`，失败可降级为硬截断。
 - [ ] 系统提示包含反幻觉、工具诚实、运行元信息、链接真实性与文件生成自检约束。
 - [ ] 路径访问基于 Workspace root + Session RootGrant，未授权路径必须走授权流程；读取类工具对 `<userData>` 内容数据目录（attachments/files/artifacts/knowledge）免授权只读开放，其余敏感项不开放。
-- [ ] 无工作区会话可正常发送与对话；首次本地工具调用可请求目录授权，取消后返回 `TOOL_WORKSPACE_REQUIRED`；读取应用数据目录无需工作区。
+- [ ] 无工作区会话可正常发送与对话；宿主提供按会话沙箱，写/执行/联网安装依赖在沙箱内进行且需审批；操作用户项目文件走目录授权，取消后返回 `TOOL_WORKSPACE_REQUIRED`；读取应用数据目录无需工作区。
 - [ ] RootGrant 按会话隔离并写入事件，不跨会话继承。
 - [ ] AI 输出文件只写入 `<userData>/files`，默认永久保留、手动清理，仅通过 fileId 另存为。
 - [ ] 工具结果统一归一化，文件与媒体落盘并记录来源，不把二进制直接塞进上下文。

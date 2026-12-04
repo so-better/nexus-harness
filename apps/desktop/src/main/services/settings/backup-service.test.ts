@@ -28,6 +28,7 @@ describe('backup service', () => {
       files: join(root, 'files'),
       attachments: join(root, 'attachments'),
       artifacts: join(root, 'artifacts'),
+      sandbox: join(root, 'sandbox'),
       checkpoints: join(root, 'checkpoints'),
       logs: join(root, 'logs')
     };
