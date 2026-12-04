@@ -32,6 +32,24 @@ describe('read_file', () => {
     expect(result.images?.[0]?.mime).toBe('image/png');
     expect(result.imageRefs?.[0]?.mime).toBe('image/png');
     expect(result.imageRefs?.[0]?.path.endsWith('pic.png')).toBe(true);
+    // 默认（非 asReference）也给出解析后的绝对路径
+    expect(result.output).toContain(join(root, 'pic.png'));
+    expect(result.output).toContain('visual content');
+  });
+
+  it('returns an image reference instead of visual content when asReference is set', async () => {
+    await writeFile(join(root, 'ref.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    const result = await runReadFileTool(
+      { roots: [root], primaryRoot: root },
+      { path: 'ref.png', asReference: true }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.images).toBeUndefined();
+    expect(result.imageRefs).toBeUndefined();
+    const parsed = JSON.parse(result.output) as { path: string; mime: string; bytes: number };
+    expect(parsed.mime).toBe('image/png');
+    expect(parsed.path.endsWith('ref.png')).toBe(true);
+    expect(parsed.bytes).toBe(7);
   });
 
   it('truncates when maxBytes is exceeded', async () => {

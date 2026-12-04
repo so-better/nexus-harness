@@ -134,4 +134,55 @@ describe('file tools', () => {
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe('BINARY_FILE');
   });
+
+  it('reads from a read-only root without any writable root', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'nexus-tools-data-'));
+    await writeFile(join(dataRoot, 'upload.mp4'), 'video-bytes', 'utf8');
+    try {
+      const readOnly = await createFileToolset([], { readOnlyRootPaths: [dataRoot] });
+
+      const read = await readOnly.execute('read_file', { path: join(dataRoot, 'upload.mp4') });
+      expect(read).toEqual({ ok: true, output: 'video-bytes' });
+
+      const write = await readOnly.execute('write_file', {
+        path: join(dataRoot, 'new.txt'),
+        content: 'x'
+      });
+      expect(write.ok).toBe(false);
+      expect(write.error?.code).toBe('PATH_OUTSIDE_ROOT');
+
+      // 命令 cwd 只允许可写 root：仅只读 root 时解析失败
+      await expect(readOnly.resolvePath('.', { scope: 'writable' })).rejects.toThrow();
+
+      // 无工作区时相对路径被拒绝，要求绝对路径
+      const relative = await readOnly.execute('read_file', { path: 'upload.mp4' });
+      expect(relative.ok).toBe(false);
+      expect(relative.error?.code).toBe('RELATIVE_PATH_REQUIRES_WORKSPACE');
+    } finally {
+      await rm(dataRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reads from both workspace and read-only roots but writes only to the workspace', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'nexus-tools-data-'));
+    await writeFile(join(dataRoot, 'output.txt'), 'data', 'utf8');
+    try {
+      const mixed = await createFileToolset([root], { readOnlyRootPaths: [dataRoot] });
+
+      const readData = await mixed.execute('read_file', { path: join(dataRoot, 'output.txt') });
+      expect(readData).toEqual({ ok: true, output: 'data' });
+
+      const writeData = await mixed.execute('write_file', {
+        path: join(dataRoot, 'new.txt'),
+        content: 'x'
+      });
+      expect(writeData.ok).toBe(false);
+      expect(writeData.error?.code).toBe('PATH_OUTSIDE_ROOT');
+
+      const writeWorkspace = await mixed.execute('write_file', { path: 'ws.txt', content: 'ok' });
+      expect(writeWorkspace.ok).toBe(true);
+    } finally {
+      await rm(dataRoot, { recursive: true, force: true });
+    }
+  });
 });

@@ -47,6 +47,7 @@ import { SessionHistoryService } from '../services/session/session-history';
 import { ArtifactService } from '../services/artifacts/artifact-service';
 import { collectSupersededMessageIds } from '../services/session/branch-supersede';
 import { AttachmentService } from '../services/attachments/attachment-service';
+import { getAppDataPaths } from '../services/storage/paths';
 import { loadImageSettings } from '../services/settings/image-settings';
 import { loadSearchSettings } from '../services/settings/search-settings';
 import { loadTerminalSettings } from '../services/settings/terminal-settings';
@@ -114,10 +115,24 @@ export const registerAgentIpc = (): void => {
   const runs = new RunStore(db);
   const history = new SessionHistoryService(events, new ArtifactService(undefined, db));
   const attachments = new AttachmentService(db);
+  // 应用数据目录中的内容数据对 Agent 只读开放（免授权、无需工作区）；按会话收窄到本会话子目录，避免跨会话读取
+  const resolveReadOnlyRoots = (sessionId: string): string[] => {
+    const paths = getAppDataPaths();
+    // artifacts 会对 sessionId 做净化，此处保持一致
+    const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return [
+      join(paths.attachments, sessionId),
+      join(paths.files, sessionId),
+      join(paths.files, 'exports', sessionId),
+      join(paths.artifacts, safeSession),
+      paths.knowledge
+    ];
+  };
   const agentService = new AgentService({
     database: db,
     skills: createSkillService(),
     mcp: getMcpService(),
+    resolveReadOnlyRoots,
     imageSettings: loadImageSettings,
     searchSettings: loadSearchSettings,
     terminalSettings: loadTerminalSettings,

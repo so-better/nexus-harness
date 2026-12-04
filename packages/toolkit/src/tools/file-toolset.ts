@@ -3,6 +3,7 @@
  */
 
 import { realpath } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { isSensitivePath } from '@nexus/runtime-utils';
 import { readFileToolDefinition, runReadFileTool } from './read-file';
 import { listDirToolDefinition, runListDirTool } from './list-dir';
@@ -40,26 +41,37 @@ export const fileToolDefinitions: FileToolDefinition[] = Object.values(tools).ma
 
 /**
  * 创建绑定到 roots 的文件工具集；shell 为执行命令使用的可选 shell 路径。
+ * `readOnlyRootPaths` 为只读附加 root（如应用数据目录），只对读取类工具生效；写入与命令仍限定在 `rootPaths`。
  */
 export const createFileToolset = async (
   rootPaths: readonly string[],
-  options: { shell?: string | null } = {}
+  options: { shell?: string | null; readOnlyRootPaths?: readonly string[] } = {}
 ): Promise<FileToolset> => {
-  // 至少需要一个授权 root
-  if (rootPaths.length === 0) throw new Error('At least one authorized root is required');
-  const settled = await Promise.allSettled(rootPaths.map((root) => realpath(root)));
-  const roots = settled
-    .filter((item): item is PromiseFulfilledResult<string> => item.status === 'fulfilled')
-    .map((item) => item.value)
-    .filter((root) => !isSensitivePath(root));
-  const primaryRoot = roots[0];
-  // 没有可用的授权 root
+  const settleRoots = async (paths: readonly string[]): Promise<string[]> => {
+    const settled = await Promise.allSettled(paths.map((root) => realpath(root)));
+    return settled
+      .filter((item): item is PromiseFulfilledResult<string> => item.status === 'fulfilled')
+      .map((item) => item.value)
+      .filter((root) => !isSensitivePath(root));
+  };
+
+  const roots = await settleRoots(rootPaths);
+  const readOnlyRoots = await settleRoots(options.readOnlyRootPaths ?? []);
+  // 相对路径优先基于可写 root；仅提供只读 root 时退化为只读 root
+  const primaryRoot = roots[0] ?? readOnlyRoots[0];
   if (!primaryRoot) throw new Error('No usable authorized root');
 
-  const context: FileToolContext = {
-    roots,
+  const baseContext = {
     primaryRoot,
     ...(options.shell ? { shell: options.shell } : {})
+  };
+  // 写入/命令只允许可写 roots；读取允许可写 roots 与只读 roots
+  const writeContext: FileToolContext = { ...baseContext, roots };
+  const readContext: FileToolContext = {
+    ...baseContext,
+    roots: [...roots, ...readOnlyRoots],
+    // 无可写 root 时相对路径语义不确定，要求绝对路径
+    ...(roots.length === 0 ? { requireAbsoluteRead: true } : {})
   };
   const definitions = Object.values(tools).map((item) => item.definition);
 
@@ -72,6 +84,24 @@ export const createFileToolset = async (
         output: '',
         error: { code: 'TOOL_NOT_FOUND', message: `Unknown tool: ${name}` }
       };
+    }
+    // 读取类工具在可写 roots 与只读 roots 中解析；其余仅限可写 roots
+    const context = tool.definition.permission === 'read' ? readContext : writeContext;
+    // 无工作区：读取类工具要求绝对路径
+    if (context.requireAbsoluteRead) {
+      const pathValue =
+        input && typeof input === 'object' ? (input as { path?: unknown }).path : undefined;
+      if (typeof pathValue !== 'string' || !isAbsolute(pathValue)) {
+        return {
+          ok: false,
+          output: '',
+          error: {
+            code: 'RELATIVE_PATH_REQUIRES_WORKSPACE',
+            message:
+              'Relative paths require a workspace; pass an absolute path under the app data directory.'
+          }
+        };
+      }
     }
     try {
       return await tool.run(context, input);
@@ -103,10 +133,14 @@ export const createFileToolset = async (
     }
   };
 
-  const resolvePath: FileToolset['resolvePath'] = async (target, options = {}) =>
-    options.mode === 'write'
-      ? resolveForWrite(roots, primaryRoot, target, options.createDirs ?? false)
-      : resolveWithinRoots(roots, primaryRoot, target);
+  const resolvePath: FileToolset['resolvePath'] = async (target, options = {}) => {
+    if (options.mode === 'write') {
+      return resolveForWrite(roots, primaryRoot, target, options.createDirs ?? false);
+    }
+    // 命令 cwd 等只允许落在可写 roots；普通读取可跨只读 roots
+    const scopeRoots = options.scope === 'writable' ? roots : readContext.roots;
+    return resolveWithinRoots(scopeRoots, primaryRoot, target);
+  };
 
   return { definitions, execute, resolvePath };
 };

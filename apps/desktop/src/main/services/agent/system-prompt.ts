@@ -40,11 +40,15 @@ const PREVIEW_RULES =
 const PLUGIN_VERIFY_RULES =
   'Plugin UI (startup animation/skin) cannot run in the session; do not read plugin files with the browser MCP—restart to confirm.';
 
-const NO_WORKSPACE_BUILD_PROMPT =
-  'No workspace: local file/directory/command tools are unavailable (calls return TOOL_WORKSPACE_REQUIRED)—do not try; use save_file/save_* to save files, plugin_write for plugins, output an iframe only for HTML preview; if a local path is truly needed, ask the user to pick a workspace or give an absolute path; do not assume Desktop.';
+/**
+ * 注入模型的说明片段（英文）：无工作区时应用数据目录仍可读。
+ * 系统提示与工具说明共用，避免两处文案漂移。
+ */
+export const NO_WORKSPACE_APP_DATA_NOTE = 'reading app-data files is allowed';
 
-const NO_WORKSPACE_PLAN_PROMPT =
-  'No workspace: Plan mode is read-only with no local workspace, and local file tools return TOOL_WORKSPACE_REQUIRED—do not try; ask the user to pick a workspace or switch to Build; if a local path is truly needed, ask for an absolute path; do not assume Desktop.';
+const NO_WORKSPACE_BUILD_PROMPT = `No workspace: ${NO_WORKSPACE_APP_DATA_NOTE}; other local file/command tools return TOOL_WORKSPACE_REQUIRED—do not try; use save_file/save_* for files, plugin_write for plugins, iframe only for HTML preview; if a local path is needed, ask the user to pick a workspace or give an absolute path; do not assume Desktop.`;
+
+const NO_WORKSPACE_PLAN_PROMPT = `No workspace: ${NO_WORKSPACE_APP_DATA_NOTE}; Plan mode is read-only and other local file tools return TOOL_WORKSPACE_REQUIRED—do not try; ask the user to pick a workspace or switch to Build; if a local path is needed, ask for an absolute path; do not assume Desktop.`;
 
 const IMAGE_RULES =
   'Images: when multiple image models are available and none is specified, ask the user via ask_user.';

@@ -30,7 +30,12 @@ export interface FileToolset {
   execute: (name: string, input: unknown) => Promise<FileToolResult>;
   resolvePath: (
     target: string,
-    options?: { mode?: 'read' | 'write'; createDirs?: boolean }
+    options?: {
+      mode?: 'read' | 'write';
+      createDirs?: boolean;
+      /** read 模式下解析范围：all 含只读 root，writable 仅可写 root（用于命令 cwd 等） */
+      scope?: 'all' | 'writable';
+    }
   ) => Promise<string>;
 }
 
@@ -39,6 +44,8 @@ export interface FileToolContext {
   primaryRoot: string;
   /** 执行命令使用的 shell 可执行路径；缺省按平台自动选择 */
   shell?: string | null;
+  /** 无工作区（仅只读 root）时，读取类工具要求绝对路径，避免相对路径落到不确定的只读 root */
+  requireAbsoluteRead?: boolean;
 }
 
 export class FileToolError extends Error {

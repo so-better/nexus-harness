@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({
-  app: { isPackaged: false },
+  app: { isPackaged: false, getPath: () => process.cwd() },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
       state.handlers.set(channel, handler);

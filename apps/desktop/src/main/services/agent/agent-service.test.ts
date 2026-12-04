@@ -583,6 +583,145 @@ describe('AgentService', () => {
     expect(failed?.payload.error.code).toBe('TOOL_WORKSPACE_REQUIRED');
   });
 
+  it('reads from app-data read-only roots without a workspace', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'nexus-agent-data-'));
+    await writeFile(join(dataRoot, 'upload.txt'), 'attachment-data', 'utf8');
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'done' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'read-1',
+          name: 'read_file',
+          arguments: { path: join(dataRoot, 'upload.txt') }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({
+      createProvider: () => provider,
+      resolveReadOnlyRoots: () => [dataRoot]
+    });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+    const requestWorkspace = vi.fn();
+
+    try {
+      await service.run(
+        {
+          sessionId: 'session-1',
+          prompt: '看看我上传的文件',
+          rootPaths: [],
+          providerId: providerConfig.id,
+          modelId: 'mock-model'
+        },
+        providerConfig,
+        { requestWorkspace, onEvent: (event) => events.push(event) }
+      );
+
+      const completed = events.find(
+        (event): event is NexusEvent<'tool.completed'> => event.type === 'tool.completed'
+      );
+      expect(completed?.payload.output).toContain('attachment-data');
+      expect(events.find((event) => event.type === 'tool.failed')).toBeUndefined();
+      expect(requestWorkspace).not.toHaveBeenCalled();
+    } finally {
+      await rm(dataRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to directory authorization for out-of-root reads without a workspace', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'nexus-agent-data-'));
+    const grantRoot = await mkdtemp(join(tmpdir(), 'nexus-agent-grant-'));
+    await writeFile(join(grantRoot, 'notes.txt'), 'granted-content', 'utf8');
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'done' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'read-1',
+          name: 'read_file',
+          arguments: { path: join(grantRoot, 'notes.txt') }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({
+      createProvider: () => provider,
+      resolveReadOnlyRoots: () => [dataRoot]
+    });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+    const requestWorkspace = vi.fn(async () => [grantRoot]);
+
+    try {
+      await service.run(
+        {
+          sessionId: 'session-1',
+          prompt: '读一个工作区外的文件',
+          rootPaths: [],
+          providerId: providerConfig.id,
+          modelId: 'mock-model'
+        },
+        providerConfig,
+        { requestWorkspace, onEvent: (event) => events.push(event) }
+      );
+
+      expect(requestWorkspace).toHaveBeenCalledTimes(1);
+      const completed = events.find(
+        (event): event is NexusEvent<'tool.completed'> => event.type === 'tool.completed'
+      );
+      expect(completed?.payload.output).toContain('granted-content');
+    } finally {
+      await rm(dataRoot, { recursive: true, force: true });
+      await rm(grantRoot, { recursive: true, force: true });
+    }
+  });
+
   it('makes Plan mode read-only and blocks write tools', async () => {
     const requests: ProviderRequest[] = [];
     const provider: ChatProvider = {
@@ -1619,10 +1758,85 @@ describe('AgentService', () => {
       const currentPrompt = requests[0]?.messages.at(-1)?.content ?? '';
       expect(currentPrompt).toContain('<attachment name="notes.txt"');
       expect(currentPrompt).toContain('attachment content');
+      const storedPath = join(
+        root,
+        'attachments',
+        'session-attachment',
+        `${attachment.id}-notes.txt`
+      );
+      expect(currentPrompt).toContain(`path="${storedPath}"`);
       expect(events[0]).toMatchObject({
         type: 'message.completed',
         payload: { role: 'user', attachments: [{ id: attachment.id, name: 'notes.txt' }] }
       });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('injects an image attachment as visual content and exposes its path', async () => {
+    let userImages: unknown;
+    let userContent = '';
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: false, vision: true, reasoning: false },
+      async *stream(request) {
+        const user = request.messages.find((message) => message.role === 'user');
+        userImages = user?.images;
+        userContent = user?.content ?? '';
+        yield { type: 'text-delta', text: '看到了' };
+        yield { type: 'finish', reason: 'stop' };
+      }
+    };
+    const db = createDatabase(join(root, 'nexus-image.db'));
+    db.prepare(
+      'INSERT INTO sessions (id, title, created_at, updated_at, last_active_at) VALUES (?, ?, ?, ?, ?)'
+    ).run('session-image', '图片', Date.now(), Date.now(), Date.now());
+    const attachments = new AttachmentService(db, join(root, 'image-attachments'));
+    const attachment = await attachments.save({
+      sessionId: 'session-image',
+      name: 'pic.png',
+      mime: 'image/png',
+      content: Buffer.from([0x89, 0x50, 0x4e, 0x47])
+    });
+    const service = new AgentService({
+      createProvider: () => provider,
+      database: db,
+      attachmentBaseDir: join(root, 'image-attachments')
+    });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+
+    try {
+      await service.run(
+        {
+          sessionId: 'session-image',
+          prompt: '看看这张图',
+          rootPaths: [],
+          providerId: providerConfig.id,
+          modelId: 'mock-model',
+          attachmentIds: [attachment.id]
+        },
+        providerConfig
+      );
+
+      expect(userImages).toMatchObject([{ mimeType: 'image/png' }]);
+      const storedPath = join(
+        root,
+        'image-attachments',
+        'session-image',
+        `${attachment.id}-pic.png`
+      );
+      expect(userContent).toContain('<attachment name="pic.png"');
+      expect(userContent).toContain(`path="${storedPath}"`);
+      expect(userContent).toContain('(image is provided as visual content)');
     } finally {
       db.close();
     }

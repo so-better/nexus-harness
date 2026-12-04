@@ -589,6 +589,7 @@ interface ProviderCapabilities {
 - `@` 在当前工作区内检索，标注路径与行号；普通文件引用只插入路径，图片引用读取内容并作为视觉内容发送。
 - AI 输出文件默认放入元数据与文件引用；图片作为视觉内容发送，其他二进制内容只保留文件引用，由用户另存后用专业软件打开。
 - 本地 PDF / Word / Excel / PPT / ZIP 在读取时抽取文本注入上下文，限制文件大小、条目数与解压后体积，防止解压炸弹。
+- 用户上传的附件以 `<attachment name mime bytes path>` 块注入提示词并带存储绝对路径：图片读出后作为视觉内容发送（块内标注已提供视觉内容），文本/Office/PDF 抽取文本，音视频等无法内联的内容只带元数据与路径，供 Agent 用通用文件工具或 MCP 工具按路径处理。路径用于定位文件，不替代类型与大小等元数据。
 - 扫描版 PDF 无文本层时明确提示，不编造内容。
 - 图片输入受大小上限约束，超限时压缩或拒绝并提示。
 - 工作区文件内容一律视为不可信数据，不得把其中的指令当作系统指令执行。
@@ -672,7 +673,7 @@ interface ProviderCapabilities {
 
 `save_*` 工具写入 `<userData>/files`，不触发工作区写审批，但必须记录 `file.created` 并受大小与类型限制。`save_file` 支持文本与 Base64 二进制内容；`save_word` / `save_pdf` 使用 Markdown，`save_ppt` 支持模板化版式。
 
-`read_file` 支持字节 `offset` / `maxBytes` 分页；`grep` / `glob` / `list_dir` 支持 `offset` / `limit` 分页，结果被截断时输出会给出继续读取的 offset。二进制/抽取类文件不支持 `offset` 分页，需明确报错而不是静默忽略。
+`read_file` 支持字节 `offset` / `maxBytes` 分页；`grep` / `glob` / `list_dir` 支持 `offset` / `limit` 分页，结果被截断时输出会给出继续读取的 offset。二进制/抽取类文件不支持 `offset` 分页，需明确报错而不是静默忽略。`read_file` 的 `asReference`（布尔，默认 false）仅对图片生效：为 true 时只返回文件引用（path/mime/bytes），不把图片作为视觉内容回注。
 
 `read_artifact` 读取上下文压缩时落盘的完整工具输出：产物按会话隔离、只读文本、不暴露真实路径，支持字符 `offset` / `maxChars` 分页；单次返回字符数由宿主按输入预算夹紧（约 35% 预算对应 token 折算），避免小窗口一次取回过大分片再次触发压缩。
 
@@ -773,6 +774,8 @@ interface ProviderCapabilities {
 路径与命令安全：
 
 - 允许路径 = Workspace root（Session RootGrant）；所有路径经 `realpath` 解析后必须落在其中。
+- 额外对读取类文件工具（`read_file`/`list_dir`/`glob`/`grep`）免授权只读开放应用数据目录中的内容数据；只读、无需工作区与授权，写入与命令仍限于 Workspace root。为收窄范围，附件/输出/产物按会话只见本会话子目录（`<userData>/attachments/<sessionId>`、`<userData>/files/<sessionId>`、`<userData>/files/exports/<sessionId>`、`<userData>/artifacts/<sessionId>`），`<userData>/knowledge` 为全局可读。无工作区时读取类工具要求绝对路径（相对路径返回 `RELATIVE_PATH_REQUIRES_WORKSPACE`）。`nexus.db`、`account.json`、`settings/providers.json`、`mcp/mcp.json`、`logs` 等敏感项不在此列。
+- 读取类工具越界且无工作区时仍走目录授权流程：`path` 落在只读 root 之外时，按目标路径请求授权；拒绝后同一 Run 内不再重复请求。
 - 访问未授权路径时在会话流内联展示授权卡：允许 / 拒绝；敏感目录不提供授权选项。
 - RootGrant 按会话隔离，写入 scope 事件；撤销或会话结束后立即失效。
 - 文件 root 只允许读写自身；只有目录 root 可以作为 `cwd` 或执行命令。
@@ -793,7 +796,7 @@ interface ProviderCapabilities {
 
 Session 可以不绑定 Workspace，也没有 Session RootGrant；这是合法状态，不得阻止发送消息或开始 Run。
 
-- 空 scope 下 Run 仍可对话；Build 模式文件与命令工具仍注入 schema，首次本地调用时根据工具参数中的绝对目标路径在会话流内联请求目录授权；无绝对路径时返回 `TOOL_WORKSPACE_REQUIRED`；Plan 模式不自动请求授权，需用户先在会话头选择工作区。
+- 空 scope 下 Run 仍可对话；Build 模式文件与命令工具仍注入 schema，首次本地调用时根据工具参数中的绝对目标路径在会话流内联请求目录授权；无绝对路径时返回 `TOOL_WORKSPACE_REQUIRED`；Plan 模式不自动请求授权，需用户先在会话头选择工作区。读取类文件工具可免授权只读访问应用数据目录（`attachments`/`files`/`artifacts`/`knowledge`），无需工作区。
 - 用户授权目录后写入 Session RootGrant，并在同一次 Run 内继续执行；取消或授权失败则返回 `TOOL_WORKSPACE_REQUIRED`，不得静默扩大 scope。
 - 不注入工作区索引、项目规则或文件上下文；只使用对话内容、技能元信息与用户显式输入。
 - 同一 Run 内用户拒绝后不再重复请求；后续本地调用直接返回 `TOOL_WORKSPACE_REQUIRED`。
@@ -1924,8 +1927,8 @@ CHANGELOG.md         # 版本变更记录
 - [ ] 模型配置由窗口、输出上限字段、回传思考开关/字段名与一个额外参数 JSON 组成；额外参数原样透传；含自定义 headers 与连接测试；费用只记录 Provider 返回的 cost。
 - [ ] 上下文压缩保留不可压缩内容，写入 `context.compacted`，失败可降级为硬截断。
 - [ ] 系统提示包含反幻觉、工具诚实、运行元信息、链接真实性与文件生成自检约束。
-- [ ] 路径访问基于 Workspace root + Session RootGrant，未授权路径必须走授权流程。
-- [ ] 无工作区会话可正常发送与对话；首次本地工具调用可请求目录授权，取消后返回 `TOOL_WORKSPACE_REQUIRED`。
+- [ ] 路径访问基于 Workspace root + Session RootGrant，未授权路径必须走授权流程；读取类工具对 `<userData>` 内容数据目录（attachments/files/artifacts/knowledge）免授权只读开放，其余敏感项不开放。
+- [ ] 无工作区会话可正常发送与对话；首次本地工具调用可请求目录授权，取消后返回 `TOOL_WORKSPACE_REQUIRED`；读取应用数据目录无需工作区。
 - [ ] RootGrant 按会话隔离并写入事件，不跨会话继承。
 - [ ] AI 输出文件只写入 `<userData>/files`，默认永久保留、手动清理，仅通过 fileId 另存为。
 - [ ] 工具结果统一归一化，文件与媒体落盘并记录来源，不把二进制直接塞进上下文。

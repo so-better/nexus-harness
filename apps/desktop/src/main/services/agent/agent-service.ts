@@ -102,6 +102,7 @@ import {
   sanitizeImageConfigInput
 } from './image-config-tools';
 import {
+  NO_WORKSPACE_APP_DATA_NOTE,
   appendEnvironmentContext,
   buildAgentSystemPrompt,
   buildEnvironmentContext
@@ -118,6 +119,11 @@ export type ProviderFactory = (config: AgentProviderConfig) => ChatProvider;
 export interface AgentServiceOptions {
   fileBaseDir?: string;
   attachmentBaseDir?: string;
+  /**
+   * 按会话解析“始终对读取类文件工具开放、免授权”的只读 root（如本会话的应用数据目录）。
+   * 按会话返回以收窄范围，避免读到其它会话的数据。
+   */
+  resolveReadOnlyRoots?: (sessionId: string) => readonly string[];
   createProvider?: ProviderFactory;
   artifactBaseDir?: string;
   database?: DatabaseSync;
@@ -799,6 +805,9 @@ const tasksInputSchema = z.object({
   maxSteps: z.number().int().positive().max(SUBAGENT_MAX_STEPS).optional()
 });
 
+/** 只读文件工具；无工作区时也允许访问应用数据只读 root */
+const READ_FILE_TOOL_NAMES = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+
 const PLAN_ALLOWED_TOOLS = new Set([
   'task',
   'read_artifact',
@@ -878,7 +887,7 @@ const ATTACHMENT_TOTAL_TEXT_BYTES = 30_000;
 const ATTACHMENT_EXTRACT_LIMIT_BYTES = 25 * 1024 * 1024;
 const IMAGE_ATTACHMENT_MIME = /^image\//i;
 const EXTRACTABLE_ATTACHMENT =
-  /\.(pdf|docx|xlsx|pptx|zip|txt|md|json|csv|log|xml|ya?ml|html?|css|js|ts|tsx|jsx|py|java|go|rs|sql|sh)$/i;
+  /\.(pdf|docx|xlsx?|pptx|zip|txt|md|json|csv|log|xml|ya?ml|html?|css|js|ts|tsx|jsx|py|java|go|rs|sql|sh)$/i;
 
 /**
  * 把工具产出的图片转为视觉内容：降采样、限数量、限大小；
@@ -941,22 +950,32 @@ const escapeAttachmentAttr = (value: string): string =>
 
 /**
  * 把用户附件转换为视觉内容或受限文本；无法读取的二进制只保留元数据。
+ * 附件块带上存储绝对路径，供 Agent 用通用文件工具或 MCP 工具进一步处理。
  */
 const toAttachmentPrompt = (
-  items: Array<{ name: string; mime: string; bytes: number; text?: string }>
+  items: Array<{
+    name: string;
+    mime: string;
+    bytes: number;
+    text?: string;
+    path?: string;
+    note?: string;
+  }>
 ): string => {
   if (!items.length) return '';
   const blocks = items.map((item) => {
-    const header = `<attachment name="${escapeAttachmentAttr(item.name)}" mime="${escapeAttachmentAttr(item.mime)}" bytes="${item.bytes}">`;
+    const pathAttr = item.path ? ` path="${escapeAttachmentAttr(item.path)}"` : '';
+    const header = `<attachment name="${escapeAttachmentAttr(item.name)}" mime="${escapeAttachmentAttr(item.mime)}" bytes="${item.bytes}"${pathAttr}>`;
     const fallback =
-      item.text === undefined
+      item.note ??
+      (item.text === undefined
         ? // 注入模型的附件占位说明（英文）：二进制内容未注入上下文，仅保留文件元数据
           '(binary content not injected into context; only file metadata is kept)'
         : /\.pdf$/i.test(item.name)
           ? // 注入模型的附件占位说明（英文）：PDF 没有可提取的文本层，可能是扫描件
             '(PDF has no extractable text layer; it may be a scan)'
           : // 注入模型的附件占位说明（英文）：文件没有可提取的文本内容
-            '(file has no extractable text content)';
+            '(file has no extractable text content)');
     const body = item.text?.trim() ? item.text : fallback;
     return `${header}\n${body}\n</attachment>`;
   });
@@ -966,7 +985,14 @@ const toAttachmentPrompt = (
 interface LoadedAttachmentContext {
   attachments: MessageAttachment[];
   images: ChatImage[];
-  items: Array<{ name: string; mime: string; bytes: number; text?: string }>;
+  items: Array<{
+    name: string;
+    mime: string;
+    bytes: number;
+    text?: string;
+    path?: string;
+    note?: string;
+  }>;
   textBytes: number;
 }
 
@@ -996,6 +1022,7 @@ const loadAttachmentContext = async (
   let textBytes = 0;
 
   for (const attachment of attachments) {
+    const storedPath = service?.getStoredPath(attachment.id, sessionId);
     const imageMime = IMAGE_ATTACHMENT_MIME.test(attachment.mime)
       ? attachment.mime
       : imageMimeForName(attachment.name);
@@ -1006,6 +1033,13 @@ const loadAttachmentContext = async (
           if (stored) {
             const scaled = await downscaleImage(Buffer.from(stored.base64, 'base64'), imageMime);
             images.push({ mimeType: scaled.mimeType, data: scaled.data });
+            // 图片像素已作为视觉内容注入，同时给出路径供工具处理
+            items.push({
+              ...attachment,
+              ...(storedPath ? { path: storedPath } : {}),
+              // 注入模型的附件占位说明（英文）：图片已作为视觉内容提供
+              note: '(image is provided as visual content)'
+            });
             continue;
           }
         } catch (error) {
@@ -1018,14 +1052,17 @@ const loadAttachmentContext = async (
       attachment.bytes <= ATTACHMENT_EXTRACT_LIMIT_BYTES &&
       (attachment.mime.startsWith('text/') || EXTRACTABLE_ATTACHMENT.test(attachment.name))
     ) {
-      const storedPath = service?.getStoredPath(attachment.id, sessionId);
       const remaining = options.textBudget - textBytes;
       if (storedPath && remaining > 0) {
         try {
           const extracted = await readTextFileOrExtract(storedPath, remaining);
           const extractedBytes = Buffer.byteLength(extracted.output, 'utf8');
           textBytes += extractedBytes;
-          items.push({ ...attachment, text: extracted.output });
+          items.push({
+            ...attachment,
+            text: extracted.output,
+            ...(storedPath ? { path: storedPath } : {})
+          });
           continue;
         } catch (error) {
           // 二进制或损坏文件按元数据处理，但保留提取失败诊断
@@ -1033,7 +1070,7 @@ const loadAttachmentContext = async (
         }
       }
     }
-    items.push(attachment);
+    items.push({ ...attachment, ...(storedPath ? { path: storedPath } : {}) });
   }
 
   return { attachments, images, items, textBytes };
@@ -1049,8 +1086,8 @@ export const buildModelExtraParams = (
 
 /** 无工作区时对本地文件/命令/脚本工具追加的说明，避免模型盲目调用后拿到 TOOL_WORKSPACE_REQUIRED */
 const NO_WORKSPACE_TOOL_HINT =
-  // 工具说明补充（英文）：当前无工作区：本地文件/命令/脚本操作需要工作区，仅当提供绝对路径时才会请求目录授权，否则返回 TOOL_WORKSPACE_REQUIRED；生成独立文件请改用 save_file
-  ' (No workspace: local file/command/script operations need a workspace; directory authorization is requested only when an absolute path is provided, otherwise TOOL_WORKSPACE_REQUIRED is returned; use save_file instead for standalone files)';
+  // 工具说明补充（英文）：当前无工作区：本地写/命令/脚本操作需要工作区，仅当提供绝对路径时才会请求目录授权，否则返回 TOOL_WORKSPACE_REQUIRED；应用数据目录仍可读；生成独立文件请改用 save_file
+  ` (No workspace: local write/command/script operations need a workspace; directory authorization is requested only when an absolute path is provided, otherwise TOOL_WORKSPACE_REQUIRED is returned; ${NO_WORKSPACE_APP_DATA_NOTE}; use save_file instead for standalone files)`;
 const NO_WORKSPACE_HINT_TOOLS: ReadonlySet<string> = new Set([
   'write_file',
   'apply_patch',
@@ -1124,6 +1161,7 @@ export class AgentService {
   private readonly artifactBaseDir: string | undefined;
   private readonly fileBaseDir: string | undefined;
   private readonly attachmentBaseDir: string | undefined;
+  private readonly resolveReadOnlyRoots: AgentServiceOptions['resolveReadOnlyRoots'];
   private readonly database: DatabaseSync | undefined;
   private readonly memory: MemoryService | undefined;
   private readonly knowledge: KnowledgeService | undefined;
@@ -1141,6 +1179,7 @@ export class AgentService {
     this.artifactBaseDir = options.artifactBaseDir;
     this.fileBaseDir = options.fileBaseDir;
     this.attachmentBaseDir = options.attachmentBaseDir;
+    this.resolveReadOnlyRoots = options.resolveReadOnlyRoots;
     this.database = options.database;
     this.memory = options.database ? new MemoryService(options.database) : undefined;
     this.knowledge = options.database ? new KnowledgeService(options.database) : undefined;
@@ -1341,9 +1380,16 @@ ${assistant.slice(0, 3_000)}`;
       const mode = input.mode ?? 'build';
       const activatedSkills = new Set<string>();
       const extraParams = buildModelExtraParams(modelConfig);
+      const readOnlyRoots = this.resolveReadOnlyRoots
+        ? this.resolveReadOnlyRoots(input.sessionId)
+        : [];
+      const hasWritableWorkspace = input.rootPaths.length > 0;
       let toolset =
-        input.rootPaths.length > 0
-          ? await createFileToolset(input.rootPaths, { shell: aiShell })
+        input.rootPaths.length > 0 || readOnlyRoots.length > 0
+          ? await createFileToolset(input.rootPaths, {
+              shell: aiShell,
+              ...(readOnlyRoots.length ? { readOnlyRootPaths: readOnlyRoots } : {})
+            }).catch(() => undefined)
           : undefined;
       const provider = this.createProvider(providerConfig);
       // 并行子代理的写/执行/联网工具通过该互斥器串行化，避免并发副作用
@@ -1367,7 +1413,8 @@ ${assistant.slice(0, 3_000)}`;
         100_000,
         Math.max(4_000, Math.floor(context.inputBudget * 0.35) * 2)
       );
-      let checkpointRoot = toolset ? await toolset.resolvePath('.') : undefined;
+      let checkpointRoot =
+        hasWritableWorkspace && toolset ? await toolset.resolvePath('.') : undefined;
       let workspaceDenied = false;
 
       interface ImageModelSelection {
@@ -2279,6 +2326,17 @@ ${assistant.slice(0, 3_000)}`;
           }
         }
 
+        // 只读文件工具可仅凭应用数据只读 root 工作；越界且无工作区时仍允许走目录授权流程
+        if (READ_FILE_TOOL_NAMES.has(call.name) && toolset) {
+          const result = await toolset.execute(call.name, call.arguments);
+          const needsWorkspace =
+            !hasWritableWorkspace &&
+            !workspaceDenied &&
+            result.error?.code === 'PATH_OUTSIDE_ROOT' &&
+            Boolean(hooks.requestWorkspace);
+          if (!needsWorkspace) return normalizeFileToolResult(result);
+        }
+        // 写/执行工具需要可写工作区；无工作区时按策略授权或返回 TOOL_WORKSPACE_REQUIRED
         if (!toolset || !checkpointRoot) {
           if (mode === 'plan') {
             return {
@@ -2302,7 +2360,10 @@ ${assistant.slice(0, 3_000)}`;
                 ...(scope ? { parentToolCallId: scope.parentToolCallId } : {})
               });
               if (roots?.length) {
-                toolset = await createFileToolset(roots, { shell: aiShell });
+                toolset = await createFileToolset(roots, {
+                  shell: aiShell,
+                  ...(readOnlyRoots.length ? { readOnlyRootPaths: readOnlyRoots } : {})
+                });
                 checkpointRoot = await toolset.resolvePath('.');
               } else {
                 workspaceDenied = true;
@@ -2364,7 +2425,7 @@ ${assistant.slice(0, 3_000)}`;
           // 子代理不触发安装，缺失时由主 Agent 安装一次后复用
           const inSubagent = Boolean(subagentEventScope.getStore());
           return executeRunPythonTool(call.arguments, {
-            resolveCwd: (target) => localToolset.resolvePath(target),
+            resolveCwd: (target) => localToolset.resolvePath(target, { scope: 'writable' }),
             onProgress: (progress) => reportToolProgress(call.id, progress),
             ...(inSubagent ? { allowInstall: false } : {}),
             confirm: async (request) => {
@@ -2416,7 +2477,7 @@ ${assistant.slice(0, 3_000)}`;
           }
           try {
             await snapshotWorkspaceBeforeCommand('run_command');
-            const cwd = await toolset.resolvePath(parsed.data.cwd ?? '.');
+            const cwd = await toolset.resolvePath(parsed.data.cwd ?? '.', { scope: 'writable' });
             const { terminalService } = await import('../terminal/terminal-service');
             const detached = parsed.data.detach === true;
             // 连续命令复用同一个空闲 AI 命令终端，避免每次 run_command 都新建空标签
@@ -2686,13 +2747,17 @@ ${assistant.slice(0, 3_000)}`;
         description: `${generateImageToolDefinition.description} When multiple models are enabled and the user has not chosen one, you must call ask_user to let the user choose; after the user chooses, call this tool and pass the chosen model name or ID in the model parameter. When only one model is enabled, use it directly.`
       };
       const allToolDefinitions = [
-        ...(toolset?.definitions ?? withNoWorkspaceHint(fileToolDefinitions)),
+        ...(hasWritableWorkspace
+          ? (toolset?.definitions ?? fileToolDefinitions)
+          : withNoWorkspaceHint(fileToolDefinitions)),
         ...mcpTools,
         askUserToolDefinition,
         readArtifactToolDefinition,
         taskToolDefinition,
         openUrlToolDefinition,
-        ...(toolset ? [runPythonToolDefinition] : withNoWorkspaceHint([runPythonToolDefinition])),
+        ...(hasWritableWorkspace
+          ? [runPythonToolDefinition]
+          : withNoWorkspaceHint([runPythonToolDefinition])),
         ...(this.memory && this.memory.settings().retrieval
           ? [memorySearchToolDefinition, memoryReadToolDefinition]
           : []),

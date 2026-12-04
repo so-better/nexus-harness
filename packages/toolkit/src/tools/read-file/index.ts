@@ -27,15 +27,16 @@ const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
 const inputSchema = z.object({
   path: z.string().min(1),
   offset: z.number().int().nonnegative().optional(),
-  maxBytes: z.number().int().positive().max(1_000_000).optional()
+  maxBytes: z.number().int().positive().max(1_000_000).optional(),
+  asReference: z.boolean().optional()
 });
 
 // 工具说明与参数均注入模型：
-// 读取授权目录内文本文件（图片按视觉内容返回），超限截断并可用 offset 继续；path 为目标路径，offset 为起始字节，maxBytes 为本次最大字节数
+// 读取授权目录内文本文件（图片按视觉内容返回），超限截断并可用 offset 继续；path 为目标路径，offset 为起始字节，maxBytes 为本次最大字节数，asReference 为 true 时图片只返回文件引用而非视觉内容
 export const readFileToolDefinition: FileToolDefinition = {
   name: 'read_file',
   description:
-    'Read a text file inside the authorized roots; image files are returned as visual content for you to inspect. Output is truncated when over the limit and can be continued with offset.',
+    'Read a text file inside the authorized roots; image files are returned as visual content for you to inspect. Output is truncated when over the limit and can be continued with offset. Set asReference=true to get an image as a file reference (path, mime, bytes) instead of visual content.',
   permission: 'read',
   requiresApproval: false,
   inputSchema: {
@@ -46,7 +47,12 @@ export const readFileToolDefinition: FileToolDefinition = {
         description: 'Path relative to the root or an absolute path inside the root'
       },
       offset: { type: 'number', description: 'Byte offset to start reading from, default 0' },
-      maxBytes: { type: 'number', description: 'Maximum number of bytes to read' }
+      maxBytes: { type: 'number', description: 'Maximum number of bytes to read' },
+      asReference: {
+        type: 'boolean',
+        description:
+          'For image files only: true returns a file reference (path, mime, bytes) instead of visual content; default false'
+      }
     },
     required: ['path']
   }
@@ -71,11 +77,18 @@ export const runReadFileTool = async (
     if (info.size > MAX_IMAGE_READ_BYTES) {
       throw new FileToolError('FILE_TOO_LARGE', `Image exceeds ${MAX_IMAGE_READ_BYTES} bytes`);
     }
+    // asReference 为 true 时只返回文件引用，不注入视觉内容
+    if (parsed.asReference) {
+      return {
+        ok: true,
+        output: JSON.stringify({ path: target, mime: imageMime, bytes: info.size })
+      };
+    }
     const data = await readFile(target);
     return {
       ok: true,
-      // 提示（英文）：图片已作为视觉内容附加，供模型查看
-      output: `Image ${parsed.path} (${imageMime}) is attached as visual content for you to inspect.`,
+      // 提示（英文）：图片已作为视觉内容附加，并给出绝对路径与大小，便于后续按路径处理
+      output: `Image ${target} (${imageMime}, ${info.size} bytes) is attached as visual content for you to inspect.`,
       images: [{ mime: imageMime, data: data.toString('base64') }],
       imageRefs: [{ path: target, mime: imageMime }]
     };
