@@ -64,6 +64,11 @@ vi.mock('../api/skills.api', () => ({
   listSkills: vi.fn()
 }));
 
+vi.mock('../api/input-history.api', () => ({
+  loadInputHistory: vi.fn(async () => ['first', 'second']),
+  saveInputHistory: vi.fn(async (items: string[]) => items)
+}));
+
 import { listSkills } from '../api/skills.api';
 import ComposerBox from './ComposerBox.vue';
 
@@ -85,7 +90,8 @@ const flush = async (): Promise<void> => {
 };
 
 const mountComposer = (
-  onSend: ReturnType<typeof vi.fn>
+  onSend: ReturnType<typeof vi.fn>,
+  extra: Record<string, unknown> = {}
 ): { app: ReturnType<typeof createApp>; host: HTMLElement } => {
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -103,7 +109,8 @@ const mountComposer = (
             approvalPolicy: 'ask',
             ensureSession: async () => undefined,
             // 断言通过 mock 记录全部实参，这里收窄为可赋值的最简签名
-            onSend: onSend as (prompt: string) => void
+            onSend: onSend as (prompt: string) => void,
+            ...extra
           })
       })
   });
@@ -189,6 +196,52 @@ describe('ComposerBox skill', () => {
     await flush();
 
     expect(onSend).toHaveBeenCalledWith('/fix-tests 帮我修复', undefined, undefined, []);
+    app.unmount();
+  });
+
+  it('navigates input history with ArrowUp/ArrowDown', async () => {
+    const onSend = vi.fn();
+    const { app, host } = mountComposer(onSend);
+    await flush();
+
+    const value = (): string => (host.querySelector('textarea') as HTMLTextAreaElement).value;
+    const press = async (key: string, caret?: number): Promise<void> => {
+      const el = host.querySelector('textarea') as HTMLTextAreaElement;
+      el.focus();
+      const position = caret ?? el.value.length;
+      el.setSelectionRange(position, position);
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      await flush();
+    };
+
+    await press('ArrowUp', 0); // 空草稿首行 → 最新一条
+    expect(value()).toBe('second');
+    await press('ArrowUp'); // 再上 → 更早
+    expect(value()).toBe('first');
+    await press('ArrowDown'); // 下 → 回到 second
+    expect(value()).toBe('second');
+    await press('ArrowDown'); // 越过最新 → 回到进入前草稿
+    expect(value()).toBe('');
+    app.unmount();
+  });
+
+  it('ignores ArrowUp when the caret is not on the first line', async () => {
+    const onSend = vi.fn();
+    const { app, host } = mountComposer(onSend);
+    await flush();
+
+    const el = host.querySelector('textarea') as HTMLTextAreaElement;
+    el.value = 'line1\nline2';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+
+    const t = host.querySelector('textarea') as HTMLTextAreaElement;
+    t.focus();
+    t.setSelectionRange(6, 6); // 第二行，不应触发召回
+    t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await flush();
+
+    expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('line1\nline2');
     app.unmount();
   });
 });

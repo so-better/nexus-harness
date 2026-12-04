@@ -28,6 +28,8 @@ export const IPC_CHANNELS = {
   authChanged: 'auth:changed',
   settingsGetLanguage: 'settings:getLanguage',
   settingsSetLanguage: 'settings:setLanguage',
+  settingsGetInputHistory: 'settings:getInputHistory',
+  settingsSetInputHistory: 'settings:setInputHistory',
   settingsGetNotificationBadge: 'settings:getNotificationBadge',
   pluginList: 'plugin:list',
   pluginSetEnabled: 'plugin:setEnabled',

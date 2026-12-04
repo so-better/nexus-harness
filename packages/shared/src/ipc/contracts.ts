@@ -312,6 +312,8 @@ export interface NexusBridge {
     setAutoLaunch: (enabled: boolean) => Promise<Result<boolean>>;
     getLanguage: () => Promise<Result<AppLanguage>>;
     setLanguage: (language: AppLanguage) => Promise<Result<AppLanguage>>;
+    getInputHistory: () => Promise<Result<InputHistory>>;
+    setInputHistory: (items: InputHistory) => Promise<Result<InputHistory>>;
     exportBackup: () => Promise<Result<BackupExportResult | null>>;
     importBackup: () => Promise<Result<BackupImportResult | null>>;
     backupStatus: () => Promise<Result<BackupStatus>>;
@@ -983,6 +985,19 @@ export type FileSaveAsResult = z.infer<typeof fileSaveAsResultSchema>;
 export const languageSchema = z.enum(['zh-CN', 'en-US']);
 
 export type AppLanguage = z.infer<typeof languageSchema>;
+
+/** 输入区历史记录上限（跨会话） */
+export const MAX_INPUT_HISTORY_ITEMS = 100;
+/** 输入历史单条最大字符数 */
+export const MAX_INPUT_HISTORY_ITEM_LENGTH = 20_000;
+
+/**
+ * 输入区历史记录：按时间升序的已发送提示词数组，用于输入区上下键召回。
+ */
+export const inputHistorySchema = z
+  .array(z.string().min(1).max(MAX_INPUT_HISTORY_ITEM_LENGTH))
+  .max(MAX_INPUT_HISTORY_ITEMS);
+export type InputHistory = z.infer<typeof inputHistorySchema>;
 
 export const notificationBadgeStyleSchema = z.enum(['dot', 'count']);
 export type NotificationBadgeStyle = z.infer<typeof notificationBadgeStyleSchema>;

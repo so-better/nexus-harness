@@ -8,11 +8,13 @@ import { IPC_CHANNELS } from '@shared/ipc/channels';
 import {
   cacheInfoSchema,
   cacheTargetSchema,
+  inputHistorySchema,
   languageSchema,
   notificationBadgeStyleSchema,
   shortcutOverridesSchema,
   type AppLanguage,
   type CacheInfo,
+  type InputHistory,
   type NotificationBadgeStyle,
   type ShortcutOverrides
 } from '@shared/ipc/contracts';
@@ -31,6 +33,7 @@ import {
   saveAutoLaunch
 } from '../services/settings/startup-settings';
 import { loadLanguage, saveLanguage } from '../services/settings/language-settings';
+import { loadInputHistory, saveInputHistory } from '../services/settings/input-history-settings';
 import {
   loadShortcutOverrides,
   saveShortcutOverrides
@@ -150,6 +153,36 @@ export const registerSettingsIpc = (): void => {
         return fail(
           'SETTINGS_WRITE_FAILED',
           error instanceof Error ? error.message : mt('ipc.settingsSaveLanguageFailed')
+        );
+      }
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.settingsGetInputHistory, async (): Promise<Result<InputHistory>> => {
+    try {
+      return ok(await loadInputHistory());
+    } catch (error) {
+      return fail(
+        'SETTINGS_READ_FAILED',
+        error instanceof Error ? error.message : mt('ipc.settingsReadInputHistoryFailed')
+      );
+    }
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.settingsSetInputHistory,
+    async (_event, rawHistory: unknown): Promise<Result<InputHistory>> => {
+      const parsed = inputHistorySchema.safeParse(rawHistory);
+      if (!parsed.success)
+        return fail('SETTINGS_INVALID_INPUT', mt('ipc.settingsInputHistoryInvalid'));
+
+      try {
+        await saveInputHistory(parsed.data);
+        return ok(parsed.data);
+      } catch (error) {
+        return fail(
+          'SETTINGS_WRITE_FAILED',
+          error instanceof Error ? error.message : mt('ipc.settingsSaveInputHistoryFailed')
         );
       }
     }

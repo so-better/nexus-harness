@@ -124,7 +124,7 @@
  * 输入区：消息发送、文件引用和模型/工作区选择。
  */
 
-import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import { NInput, NPopover, type InputInst } from 'naive-ui';
 import type { MessageFileReference } from '@shared/events';
 import { buildSkillPrompt } from '@shared/skills';
@@ -152,6 +152,7 @@ import SkillPalette from './SkillPalette.vue';
 import PluginSlot from '@/plugin-runtime/components/PluginSlot.vue';
 import type { ChatUsage } from '../types';
 import { useSkillPalette } from '../use-skill-palette';
+import { useInputHistory } from '../use-input-history';
 
 const props = defineProps<{
   disabled: boolean;
@@ -195,6 +196,7 @@ const placeholder = computed(() => t('chat.composerPlaceholder'));
 
 let unsubscribeInsert: (() => void) | undefined;
 onMounted(() => {
+  void ensureInputHistoryLoaded();
   unsubscribeInsert = subscribeComposerInsert((text) => {
     if (!text) return;
     draft.value = draft.value ? `${draft.value} ${text}` : text;
@@ -236,6 +238,76 @@ const clearSelectedSkill = (): void => {
   refreshSkillPalette();
 };
 
+const historyIndex = ref(-1);
+const savedDraft = ref('');
+const {
+  items: historyItems,
+  ensureLoaded: ensureInputHistoryLoaded,
+  push: pushInputHistory
+} = useInputHistory();
+const historyList = historyItems;
+
+/** 召回后把光标移到末尾，便于直接继续编辑 */
+const moveCaretToEnd = (el: HTMLTextAreaElement): void => {
+  void nextTick(() => {
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+};
+
+/** 游标是否在首行（且无选区） */
+const caretOnFirstLine = (el: HTMLTextAreaElement): boolean =>
+  el.selectionStart === el.selectionEnd && !el.value.slice(0, el.selectionStart).includes('\n');
+
+/** 游标是否在末行（且无选区） */
+const caretOnLastLine = (el: HTMLTextAreaElement): boolean =>
+  el.selectionStart === el.selectionEnd && !el.value.slice(el.selectionEnd).includes('\n');
+
+/**
+ * 历史召回：delta 为 -1（上）取更早、+1（下）取更晚；越过最新时回到进入前的草稿。
+ * 返回是否消费该按键。
+ */
+const navigateHistory = (delta: number, el: HTMLTextAreaElement): boolean => {
+  const list = historyList.value;
+  if (!list.length) return false;
+  let index = historyIndex.value;
+  if (index < 0) {
+    if (delta > 0) return false;
+    savedDraft.value = draft.value;
+    index = list.length - 1;
+  } else {
+    const next = index + delta;
+    if (next >= list.length) {
+      historyIndex.value = -1;
+      draft.value = savedDraft.value;
+      moveCaretToEnd(el);
+      return true;
+    }
+    index = Math.max(0, next);
+  }
+  historyIndex.value = index;
+  draft.value = list[index] ?? '';
+  moveCaretToEnd(el);
+  return true;
+};
+
+/** 上下键召回历史：仅当游标在首行（上）/末行（下）且候选面板关闭时生效 */
+const handleHistoryKeydown = (event: KeyboardEvent): boolean => {
+  if (event.isComposing) return false;
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+  if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return false;
+  if (skillOpen.value || referenceOpen.value) return false;
+  const el = event.target;
+  if (!(el instanceof HTMLTextAreaElement)) return false;
+  const consumed =
+    event.key === 'ArrowUp'
+      ? caretOnFirstLine(el) && navigateHistory(-1, el)
+      : caretOnLastLine(el) && navigateHistory(1, el);
+  if (!consumed) return false;
+  // 接管该按键，避免原生光标移动覆盖召回后的位置
+  event.preventDefault();
+  return true;
+};
+
 const onComposerKeydown = (event: KeyboardEvent): void => {
   if (event.key === 'Backspace' && !event.isComposing && !draft.value && selectedSkill.value) {
     event.preventDefault();
@@ -243,6 +315,7 @@ const onComposerKeydown = (event: KeyboardEvent): void => {
     return;
   }
   if (handleSkillKeydown(event)) return;
+  if (handleHistoryKeydown(event)) return;
   onKeydown(event);
 };
 
@@ -256,6 +329,7 @@ const { selectedReferences, addReference, removeReference, send } = useComposerR
   disabled: computed(() => props.disabled),
   hasAttachments,
   send: (prompt, imagePaths, references) => {
+    pushInputHistory(prompt);
     emit(
       'send',
       prompt,
@@ -296,8 +370,16 @@ watch(
   () => props.sessionId,
   () => {
     selectedSkill.value = undefined;
+    historyIndex.value = -1;
+    savedDraft.value = '';
   }
 );
+
+// 用户手动编辑后退出历史浏览态；召回写入的值与历史项一致时不重置
+watch(draft, (value) => {
+  const index = historyIndex.value;
+  if (index >= 0 && value !== historyList.value[index]) historyIndex.value = -1;
+});
 
 /**
  * 处理文件选择、粘贴与拖拽上传。

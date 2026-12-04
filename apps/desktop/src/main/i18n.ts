@@ -382,6 +382,18 @@ const dict: Record<string, Entry> = {
   'ipc.settingsReadLanguageFailed': { zh: '读取语言失败', en: 'Failed to load language' },
   'ipc.settingsLanguageInvalid': { zh: '语言参数不合法', en: 'Invalid language input' },
   'ipc.settingsSaveLanguageFailed': { zh: '保存语言失败', en: 'Failed to save language' },
+  'ipc.settingsReadInputHistoryFailed': {
+    zh: '读取输入历史失败',
+    en: 'Failed to load input history'
+  },
+  'ipc.settingsInputHistoryInvalid': {
+    zh: '输入历史参数不合法',
+    en: 'Invalid input history'
+  },
+  'ipc.settingsSaveInputHistoryFailed': {
+    zh: '保存输入历史失败',
+    en: 'Failed to save input history'
+  },
   'ipc.settingsReadNotificationFailed': {
     zh: '读取通知设置失败',
     en: 'Failed to load notification settings'
