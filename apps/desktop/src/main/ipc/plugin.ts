@@ -251,26 +251,26 @@ export const registerPluginIpc = (): void => {
 
   ipcMain.handle(
     IPC_CHANNELS.pluginSecretsGet,
-    (_event, rawInput: unknown): Result<{ value: string | null }> => {
+    async (_event, rawInput: unknown): Promise<Result<{ value: string | null }>> => {
       const parsed = pluginSecretInputSchema.safeParse(rawInput);
       if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSecretInvalid'));
       if (!canUsePermission(parsed.data.pluginId, 'secrets')) {
         return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginSecretPermissionDenied'));
       }
-      return ok({ value: host.getSecret(parsed.data.pluginId, parsed.data.key) });
+      return ok({ value: await host.getSecret(parsed.data.pluginId, parsed.data.key) });
     }
   );
 
   ipcMain.handle(
     IPC_CHANNELS.pluginSecretsSet,
-    (_event, rawInput: unknown): Result<{ ok: boolean }> => {
+    async (_event, rawInput: unknown): Promise<Result<{ ok: boolean }>> => {
       const parsed = pluginSecretSetInputSchema.safeParse(rawInput);
       if (!parsed.success) return fail('PLUGIN_INVALID_INPUT', mt('ipc.pluginSecretInvalid'));
       if (!canUsePermission(parsed.data.pluginId, 'secrets')) {
         return fail('PLUGIN_PERMISSION_DENIED', mt('ipc.pluginSecretPermissionDenied'));
       }
       try {
-        host.setSecret(parsed.data.pluginId, parsed.data.key, parsed.data.value);
+        await host.setSecret(parsed.data.pluginId, parsed.data.key, parsed.data.value);
         return ok({ ok: true });
       } catch (error) {
         return fail(

@@ -15,17 +15,19 @@ const accountPath = (directory?: string): string =>
   join(directory ?? getAppDataPaths().root, accountFileName);
 
 /** 账户加密可用时返回 true。 */
-const canEncrypt = (): boolean => safeStorage?.isEncryptionAvailable?.() === true;
+const canEncrypt = async (): Promise<boolean> =>
+  (await safeStorage?.isAsyncEncryptionAvailable?.()) === true;
 
 /** 序列化账户：可用安全存储时整体加密为 base64，否则明文。 */
-const encodeAccount = (account: SsoAccount): string => {
+const encodeAccount = async (account: SsoAccount): Promise<string> => {
   const payload = JSON.stringify(account);
-  if (!canEncrypt()) return payload;
-  return JSON.stringify({ enc: safeStorage.encryptString(payload).toString('base64') });
+  if (!(await canEncrypt())) return payload;
+  const encrypted = await safeStorage.encryptStringAsync(payload);
+  return JSON.stringify({ enc: encrypted.toString('base64') });
 };
 
 /** 反序列化账户；解密失败或格式无效时返回 null。 */
-const decodeAccount = (raw: string): SsoAccount | null => {
+const decodeAccount = async (raw: string): Promise<SsoAccount | null> => {
   try {
     const parsed: unknown = JSON.parse(raw);
     let data: unknown = parsed;
@@ -34,11 +36,11 @@ const decodeAccount = (raw: string): SsoAccount | null => {
       typeof parsed === 'object' &&
       typeof (parsed as { enc?: unknown }).enc === 'string'
     ) {
-      if (!canEncrypt()) return null;
-      const decrypted = safeStorage.decryptString(
+      if (!(await canEncrypt())) return null;
+      const decrypted = await safeStorage.decryptStringAsync(
         Buffer.from((parsed as { enc: string }).enc, 'base64')
       );
-      data = JSON.parse(decrypted);
+      data = JSON.parse(decrypted.result);
     }
     const result = ssoAccountSchema.safeParse(data);
     return result.success ? result.data : null;
@@ -51,7 +53,7 @@ const decodeAccount = (raw: string): SsoAccount | null => {
 export const loadAccount = async (directory?: string): Promise<SsoAccount | null> => {
   try {
     const raw = await readFile(accountPath(directory), 'utf8');
-    return decodeAccount(raw);
+    return await decodeAccount(raw);
   } catch {
     return null;
   }
@@ -60,7 +62,7 @@ export const loadAccount = async (directory?: string): Promise<SsoAccount | null
 /** 保存账户到本地。 */
 export const saveAccount = async (account: SsoAccount, directory?: string): Promise<void> => {
   await mkdir(directory ?? getAppDataPaths().root, { recursive: true });
-  await writeFile(accountPath(directory), `${encodeAccount(account)}\n`, 'utf8');
+  await writeFile(accountPath(directory), `${await encodeAccount(account)}\n`, 'utf8');
 };
 
 /** 清除本地账户。 */

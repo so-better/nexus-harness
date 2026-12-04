@@ -18,9 +18,12 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   shell: { openExternal: harness.openExternal },
   safeStorage: {
-    isEncryptionAvailable: () => false,
-    encryptString: (value: string) => Buffer.from(value),
-    decryptString: (value: Buffer) => value.toString()
+    isAsyncEncryptionAvailable: async () => false,
+    encryptStringAsync: async (value: string) => Buffer.from(value),
+    decryptStringAsync: async (value: Buffer) => ({
+      shouldReEncrypt: false,
+      result: value.toString()
+    })
   }
 }));
 

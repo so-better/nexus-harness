@@ -89,8 +89,8 @@ export interface MainPluginContext {
     on: (event: string, handler: (payload: unknown, meta: PluginEventMeta) => void) => () => void;
   };
   secrets: {
-    get: (key: string) => string | null;
-    set: (key: string, value: string) => void;
+    get: (key: string) => Promise<string | null>;
+    set: (key: string, value: string) => Promise<void>;
     delete: (key: string) => void;
   };
 }
@@ -339,22 +339,23 @@ export class PluginHost {
     return `__secret__:${key}`;
   }
 
-  getSecret(pluginId: string, key: string): string | null {
+  async getSecret(pluginId: string, key: string): Promise<string | null> {
     const raw = this.getStorage(pluginId, this.secretKey(key));
     if (typeof raw !== 'string') return null;
     try {
-      if (!safeStorage?.isEncryptionAvailable?.()) return null;
-      return safeStorage.decryptString(Buffer.from(raw, 'base64'));
+      if (!(await safeStorage?.isAsyncEncryptionAvailable?.())) return null;
+      const decrypted = await safeStorage.decryptStringAsync(Buffer.from(raw, 'base64'));
+      return decrypted.result;
     } catch {
       return null;
     }
   }
 
-  setSecret(pluginId: string, key: string, value: string): void {
-    if (!safeStorage?.isEncryptionAvailable?.())
+  async setSecret(pluginId: string, key: string, value: string): Promise<void> {
+    if (!(await safeStorage?.isAsyncEncryptionAvailable?.()))
       throw new Error('Secure storage is not supported by the system');
-    const encrypted = safeStorage.encryptString(value).toString('base64');
-    this.setStorage(pluginId, this.secretKey(key), encrypted);
+    const encrypted = await safeStorage.encryptStringAsync(value);
+    this.setStorage(pluginId, this.secretKey(key), encrypted.toString('base64'));
   }
 
   deleteSecret(pluginId: string, key: string): void {
@@ -515,15 +516,15 @@ export class PluginHost {
           }
         },
         secrets: {
-          get: (key) => {
+          get: async (key) => {
             if (!record.manifest.permissions.includes('secrets'))
               throw new Error('Missing secrets permission');
             return this.getSecret(record.manifest.id, key);
           },
-          set: (key, value) => {
+          set: async (key, value) => {
             if (!record.manifest.permissions.includes('secrets'))
               throw new Error('Missing secrets permission');
-            this.setSecret(record.manifest.id, key, value);
+            await this.setSecret(record.manifest.id, key, value);
           },
           delete: (key) => {
             if (!record.manifest.permissions.includes('secrets'))

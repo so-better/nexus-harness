@@ -11,9 +11,12 @@ const env = vi.hoisted(() => ({ encrypted: false }));
 
 vi.mock('electron', () => ({
   safeStorage: {
-    isEncryptionAvailable: () => env.encrypted,
-    encryptString: (value: string) => Buffer.from(`enc:${value}`),
-    decryptString: (value: Buffer) => value.toString().replace(/^enc:/, '')
+    isAsyncEncryptionAvailable: async () => env.encrypted,
+    encryptStringAsync: async (value: string) => Buffer.from(`enc:${value}`),
+    decryptStringAsync: async (value: Buffer) => ({
+      shouldReEncrypt: false,
+      result: value.toString().replace(/^enc:/, '')
+    })
   }
 }));
 
