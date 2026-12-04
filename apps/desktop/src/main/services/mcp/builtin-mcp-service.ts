@@ -11,20 +11,46 @@ interface RawConfig {
 }
 
 /**
- * 已退役的内置 Server 快照：仅当当前配置与快照完全一致（未被用户修改）时才移除。
+ * 已退役的内置 Server 快照：每个 id 可含多个历史版本，仅当当前配置与其中之一完全一致（未被用户修改）时才移除。
  */
-const RETIRED_BUILTIN_SERVERS: Record<string, unknown> = {
-  'browser-use': {
-    type: 'stdio',
-    command: 'uvx',
-    args: ['--from', 'browser-use==1.0.6', 'browser-use', '--cli-mcp'],
-    enabled: true
-  },
-  'microsoft-learn': {
-    type: 'http',
-    url: 'https://learn.microsoft.com/api/mcp',
-    enabled: true
-  }
+const RETIRED_BUILTIN_SERVERS: Record<string, unknown[]> = {
+  'browser-use': [
+    {
+      type: 'stdio',
+      command: 'uvx',
+      args: ['--from', 'browser-use==1.0.6', 'browser-use', '--cli-mcp'],
+      enabled: true
+    }
+  ],
+  'microsoft-learn': [
+    {
+      type: 'http',
+      url: 'https://learn.microsoft.com/api/mcp',
+      enabled: true
+    }
+  ],
+  ffmpeg: [
+    {
+      type: 'stdio',
+      command: 'npx',
+      args: ['-y', 'ffmpeg-mcp-server@1.0.5'],
+      enabled: true
+    }
+  ],
+  whisper: [
+    {
+      type: 'stdio',
+      command: 'uvx',
+      args: ['whisper-transcribe-mcp@1.1.3'],
+      enabled: true
+    },
+    {
+      type: 'stdio',
+      command: 'uvx',
+      args: ['--from', 'whisper-transcribe-mcp[local]==1.1.3', 'whisper-transcribe-mcp'],
+      enabled: true
+    }
+  ]
 };
 
 /** 稳定序列化：对象键排序后比较，避免键顺序差异导致漏判。 */
@@ -97,9 +123,10 @@ export const syncBuiltinMcpConfig = async (
   let changed = false;
 
   // 先移除“仍是原样内置版本”的退役 Server；用户改过的保留
-  for (const [id, snapshot] of Object.entries(RETIRED_BUILTIN_SERVERS)) {
+  for (const [id, snapshots] of Object.entries(RETIRED_BUILTIN_SERVERS)) {
     if (!(id in currentServers)) continue;
-    if (stableStringify(currentServers[id]) !== stableStringify(snapshot)) continue;
+    const current = stableStringify(currentServers[id]);
+    if (!snapshots.some((snapshot) => stableStringify(snapshot) === current)) continue;
     delete currentServers[id];
     changed = true;
   }

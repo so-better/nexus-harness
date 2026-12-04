@@ -56,13 +56,7 @@ describe('syncBuiltinMcpConfig', () => {
     const raw = JSON.parse(
       await readFile(join(process.cwd(), 'apps/desktop/resources/mcp/mcp.json'), 'utf8')
     ) as { mcpServers: Record<string, { enabled?: boolean }> };
-    expect(Object.keys(raw.mcpServers)).toEqual([
-      'playwright',
-      'context7',
-      'deepwiki',
-      'ffmpeg',
-      'whisper'
-    ]);
+    expect(Object.keys(raw.mcpServers)).toEqual(['playwright', 'context7', 'deepwiki']);
     expect(Object.values(raw.mcpServers).every((server) => server.enabled === true)).toBe(true);
   });
 
@@ -104,6 +98,39 @@ describe('syncBuiltinMcpConfig', () => {
     expect(saved.mcpServers['microsoft-learn']).toBeUndefined();
     expect(saved.mcpServers.custom).toBeDefined();
     expect(saved.mcpServers.playwright).toBeDefined();
+  });
+
+  it('removes retired ffmpeg and whisper built-ins when untouched', async () => {
+    const source = join(root, 'builtin.json');
+    const target = join(root, 'mcp');
+    await mkdir(target, { recursive: true });
+    await writeFile(source, JSON.stringify({ mcpServers: {} }));
+    await writeFile(
+      join(target, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          ffmpeg: {
+            type: 'stdio',
+            command: 'npx',
+            args: ['-y', 'ffmpeg-mcp-server@1.0.5'],
+            enabled: true
+          },
+          whisper: {
+            type: 'stdio',
+            command: 'uvx',
+            args: ['whisper-transcribe-mcp@1.1.3'],
+            enabled: true
+          }
+        }
+      })
+    );
+
+    await expect(syncBuiltinMcpConfig(source, target)).resolves.toEqual([]);
+    const saved = JSON.parse(await readFile(join(target, 'mcp.json'), 'utf8')) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(saved.mcpServers.ffmpeg).toBeUndefined();
+    expect(saved.mcpServers.whisper).toBeUndefined();
   });
 
   it('keeps a retired built-in server that the user modified', async () => {

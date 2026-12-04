@@ -27,21 +27,6 @@
 - 当前锁定：`4.7.3`
 - 依赖：Node、`npx`、网络；部分场景需要 Context7 API Key
 
-## FFmpeg MCP
-
-- 来源：`ffmpeg-mcp-server`（https://github.com/PedroMarianoAlmeida/ffmpeg-mcp）
-- 当前锁定：`1.0.5`
-- 依赖：Node、`npx`、本机 `ffmpeg`/`ffprobe`
-- 用途：本地视频/音频转码、裁剪、拼接、去静音，并提供 raw command 执行 `-ss`/`-vf fps` 抽帧
-
-## Whisper Transcribe MCP
-
-- 来源：PyPI `whisper-transcribe-mcp`
-- 当前锁定：`1.1.3`（含 `[local]` extra，内置 `faster-whisper`）
-- 依赖：`uvx`，首次启动自动下载 `faster-whisper` 与模型
-- 类型：stdio
-- 用途：本地音频/视频语音转文字（默认本地 faster-whisper，也可切 OpenAI Whisper API）
-
 ## 升级
 
 修改 `mcp.json` 中的固定版本，并重新执行扩展页的保存/测试。不要直接改成未经验证的 `latest`。
