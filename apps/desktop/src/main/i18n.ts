@@ -223,6 +223,10 @@ const dict: Record<string, Entry> = {
     en: 'Invalid workspace authorization input'
   },
   'ipc.sessionAddRootFailed': { zh: '添加工作区失败', en: 'Failed to add workspace' },
+  'ipc.sessionWorkspaceLocked': {
+    zh: '运行进行中，不能更改或移除工作区，请先停止本次运行',
+    en: 'Cannot change or remove the workspace while a run is active; stop the run first'
+  },
   'ipc.sessionExportInvalid': { zh: '导出参数不合法', en: 'Invalid export input' },
   'ipc.sessionExportFailed': { zh: '导出会话失败', en: 'Failed to export session' },
   'ipc.sessionRemoveFailed': { zh: '删除会话失败', en: 'Failed to delete session' },

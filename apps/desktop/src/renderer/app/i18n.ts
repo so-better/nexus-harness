@@ -41,6 +41,7 @@ const zhCN = {
   'app.addWorkspace': '添加工作区',
   'app.leaveWorkspace': '退出工作区',
   'app.confirmLeaveWorkspace': '退出当前工作区？',
+  'app.workspaceLockedHint': '运行进行中，不能切换或退出工作区，请先停止本次运行',
   'app.selectedWorkspace': '当前工作区: ',
   'app.rootAddFailed': '添加工作区失败',
   'app.rootRemoveFailed': '移除工作区失败',
@@ -737,6 +738,8 @@ const enUS: Record<MessageKey, string> = {
   'app.addWorkspace': 'Add workspace',
   'app.leaveWorkspace': 'Leave workspace',
   'app.confirmLeaveWorkspace': 'Leave the current workspace?',
+  'app.workspaceLockedHint':
+    'Cannot switch or leave the workspace while a run is active; stop the run first',
   'app.selectedWorkspace': 'Current workspace: ',
   'app.rootAddFailed': 'Failed to add workspace',
   'app.rootRemoveFailed': 'Failed to remove workspace',

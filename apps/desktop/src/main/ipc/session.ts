@@ -354,6 +354,10 @@ export const registerSessionIpc = (): void => {
           mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
         );
       }
+      // 运行中锁定工作区：Run 的 scope 在启动时快照，中途切换/撤销会造成工具集与审批判定不一致
+      if (hasRunForSession(parsed.data.sessionId)) {
+        return fail('SESSION_RUNNING', mt('ipc.sessionWorkspaceLocked'));
+      }
 
       try {
         return ok(await sessions.addRoots(parsed.data.sessionId, parsed.data.paths));
@@ -383,6 +387,9 @@ export const registerSessionIpc = (): void => {
           'SESSION_NOT_FOUND',
           mt('ipc.sessionNotFoundId', { id: parsed.data.sessionId })
         );
+      }
+      if (hasRunForSession(parsed.data.sessionId)) {
+        return fail('SESSION_RUNNING', mt('ipc.sessionWorkspaceLocked'));
       }
       return ok(sessions.removeRoot(parsed.data.sessionId, parsed.data.rootId));
     }

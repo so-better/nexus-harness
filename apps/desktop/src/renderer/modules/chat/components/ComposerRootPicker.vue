@@ -1,6 +1,11 @@
 <template>
   <div class="nh-workspace-picker">
-    <NButton text @click="emit('choose-root')">
+    <NButton
+      text
+      :disabled="disabled"
+      :title="disabled ? t('app.workspaceLockedHint') : undefined"
+      @click="emit('choose-root')"
+    >
       <template #icon>
         <AppIcon :name="roots.length ? 'folder' : 'plus'" />
       </template>
@@ -11,6 +16,7 @@
         <NButton
           size="tiny"
           secondary
+          :disabled="disabled"
           :aria-label="t('app.leaveWorkspace')"
           @click="askRemoveRoot"
         >
@@ -19,7 +25,7 @@
           </template>
         </NButton>
       </template>
-      {{ t('app.leaveWorkspace') }}
+      {{ disabled ? t('app.workspaceLockedHint') : t('app.leaveWorkspace') }}
     </NTooltip>
   </div>
 </template>
@@ -36,7 +42,7 @@ import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
 import { useConfirm } from '@/composables/use-confirm';
 
-const props = defineProps<{ roots: SessionRoot[] }>();
+const props = defineProps<{ roots: SessionRoot[]; disabled?: boolean }>();
 const emit = defineEmits<{ 'choose-root': []; 'remove-root': [rootId: string] }>();
 
 const { confirm } = useConfirm();

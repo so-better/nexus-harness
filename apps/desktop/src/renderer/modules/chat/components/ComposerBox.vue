@@ -10,6 +10,7 @@
       <div class="nh-composer__toolbar-left">
         <ComposerRootPicker
           :roots="roots"
+          :disabled="running"
           @choose-root="emit('choose-root')"
           @remove-root="emit('remove-root', $event)"
         />

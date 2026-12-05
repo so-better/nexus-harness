@@ -242,7 +242,7 @@ Session   1 ── n Event
 
 ### 2.4 不变量
 
-- 一个 Session 最多绑定一个 Workspace；绑定后不可切换到其他 Workspace，跨工作区必须新建 Session。
+- 一个 Session 最多绑定一个 Workspace；绑定后不可切换到其他 Workspace，跨工作区必须新建 Session。会话有活跃 Run 时**锁定工作区**：切换或退出工作区被拒绝（UI 禁用 + 主进程返回 `SESSION_RUNNING`）；运行中由工具触发的目录授权不经该锁定。
 - Session 的允许路径由唯一 Workspace root 与 Session RootGrant 共同组成。
 - ad-hoc RootGrant 只对当前 Session 生效，不跨会话继承；授权与撤销必须写入 scope 事件。
 - 每个 Session 同时最多一个活跃 Run；多个 Session 可并行运行，受全局并发与 provider 限额约束。
