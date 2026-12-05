@@ -130,6 +130,7 @@
           :models="models"
           :mode="mode"
           :approval-policy="session?.approvalPolicy ?? 'ask'"
+          :unattended="unattended"
           :session-id="session?.id"
           :ensure-session="ensureSession"
           :usage="projection.usage"
@@ -141,6 +142,7 @@
           @update-model="emit('update-model', $event)"
           @update-mode="emit('update-mode', $event)"
           @update-approval-policy="emit('update-approval-policy', $event)"
+          @update-unattended="emit('update-unattended', $event)"
           @open-models="emit('open-models')"
           @send="
             (prompt, images, references, attachmentIds) =>
@@ -194,6 +196,7 @@ const props = defineProps<{
   providers: ProviderPublic[];
   models: ProviderModel[];
   mode: AgentMode;
+  unattended?: boolean | undefined;
   providerId?: string | undefined;
   modelId?: string | undefined;
   disabledReason?: string | undefined;
@@ -212,6 +215,7 @@ const emit = defineEmits<{
   'update-model': [id: string];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];
+  'update-unattended': [value: boolean];
   'open-models': [];
   send: [
     prompt: string,

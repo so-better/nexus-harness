@@ -13,7 +13,7 @@
         class="nh-approval-select"
         :class="`nh-approval-select--${approvalPolicy}`"
         aria-haspopup="menu"
-        :title="activeHint"
+        :title="props.disabled && props.disabledHint ? props.disabledHint : activeHint"
         :aria-label="`${t('approval.label')}: ${activeLabel}`"
         :disabled="disabled"
       >
@@ -68,6 +68,8 @@ import AppIcon from '@/components/AppIcon.vue';
 const props = defineProps<{
   approvalPolicy: ApprovalPolicy;
   disabled: boolean;
+  /** 禁用态下替代 activeHint 的说明文案（如无人值守已全放行） */
+  disabledHint?: string | undefined;
   hasWorkspace: boolean;
 }>();
 

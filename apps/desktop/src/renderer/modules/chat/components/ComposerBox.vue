@@ -107,6 +107,7 @@
       :running="running"
       :mode="mode"
       :approval-policy="approvalPolicy"
+      :unattended="unattended ?? false"
       :has-workspace="roots.length > 0"
       :can-send="hasSendableContent && !uploading"
       :can-reference="roots.length > 0"
@@ -115,6 +116,7 @@
       @stop="emit('stop')"
       @update-mode="emit('update-mode', $event)"
       @update-approval-policy="emit('update-approval-policy', $event)"
+      @update-unattended="emit('update-unattended', $event)"
     />
   </form>
 </template>
@@ -169,6 +171,7 @@ const props = defineProps<{
   providerId?: string | undefined;
   modelId?: string | undefined;
   hero?: boolean;
+  unattended?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -186,6 +189,7 @@ const emit = defineEmits<{
   'update-model': [id: string];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];
+  'update-unattended': [value: boolean];
 }>();
 
 const draft = ref('');

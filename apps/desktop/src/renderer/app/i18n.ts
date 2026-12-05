@@ -246,6 +246,16 @@ const zhCN = {
   'chat.attachmentUploadFailed': '上传附件失败',
   'chat.attachmentRemove': '移除附件',
   'chat.attachmentAdd': '添加附件',
+  'chat.unattended': '无人值守',
+  'chat.unattendedOn': '无人值守中',
+  'chat.unattendedOffHint':
+    '开启无人值守：达到单轮步数上限时自动续跑，累计到总步数预算（3000）后停止；所有审批自动放行（含网络与 MCP），不提问；危险命令仍拦截，可写文件仍限于工作区/沙箱',
+  'chat.unattendedOnHint': '无人值守中：审批全部自动放行（含网络/MCP）、不提问；点此关闭',
+  'chat.unattendedConfirmTitle': '开启无人值守？',
+  'chat.unattendedConfirm':
+    '开启后本会话将无人值守运行：所有需审批的调用（含网络与 MCP）自动放行，不弹审批、不提问；危险命令仍拦截，文件操作仍限于工作区/沙箱。请确认信任范围后再开启。',
+  'chat.unattendedEnable': '开启',
+  'chat.unattendedPolicyDisabled': '无人值守下审批已全部自动放行，无需选择策略',
   'chat.fileReference': '@ 引用',
   'chat.fileReferenceLimit': '最多只能引用 64 个文件',
   'chat.fileReferenceTitle': '引用工作区文件',
@@ -938,6 +948,17 @@ const enUS: Record<MessageKey, string> = {
   'chat.attachmentUploadFailed': 'Failed to upload attachment',
   'chat.attachmentRemove': 'Remove attachment',
   'chat.attachmentAdd': 'Add attachment',
+  'chat.unattended': 'Unattended',
+  'chat.unattendedOn': 'Unattended on',
+  'chat.unattendedOffHint':
+    'Enable unattended: auto-continue past the per-run step limit until the total budget (3000) is reached; all approvals are auto-approved (including network and MCP), with no questions; dangerous commands are still blocked and writes remain limited to the workspace/sandbox',
+  'chat.unattendedOnHint':
+    'Unattended is on: all approvals auto-approved (including network/MCP), no questions; click to disable',
+  'chat.unattendedConfirmTitle': 'Enable unattended mode?',
+  'chat.unattendedConfirm':
+    'This session will run unattended: all calls needing approval (including network and MCP) are auto-approved, with no approval cards and no questions; dangerous commands are still blocked and file operations remain limited to the workspace/sandbox. Confirm the scope is trusted before enabling.',
+  'chat.unattendedEnable': 'Enable',
+  'chat.unattendedPolicyDisabled': 'Unattended mode auto-approves all approvals; no policy needed',
   'chat.fileReference': '@ reference',
   'chat.fileReferenceLimit': 'You can reference up to 64 files',
   'chat.fileReferenceTitle': 'Reference workspace file',

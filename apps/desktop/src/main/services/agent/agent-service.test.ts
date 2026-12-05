@@ -855,6 +855,236 @@ describe('AgentService', () => {
     }
   });
 
+  it('auto-continues unattended runs until the total step budget', async () => {
+    let produced = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        produced += 1;
+        const toolCall = {
+          id: `call-${produced}`,
+          name: 'read_file',
+          arguments: { path: `f${produced}.txt` }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({ createProvider: () => provider });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+
+    const result = await service.run(
+      {
+        sessionId: 'session-1',
+        prompt: '跑一个长任务',
+        rootPaths: [],
+        providerId: providerConfig.id,
+        modelId: 'mock-model',
+        unattended: true,
+        maxTotalSteps: 103
+      },
+      providerConfig,
+      { onEvent: (event) => events.push(event) }
+    );
+
+    expect(events.some((event) => event.type === 'run.started')).toBe(true);
+    expect(events.some((event) => event.type === 'run.budget.exceeded')).toBe(true);
+    expect(events.find((event) => event.type === 'run.failed')?.payload).toMatchObject({
+      error: { code: 'RUN_BUDGET_EXCEEDED' }
+    });
+    expect(result.finishReason).toBe('max_steps');
+    expect(result.steps).toBe(103);
+  });
+
+  it('emits run.failed with RUN_MAX_STEPS when an interactive run hits the step limit', async () => {
+    let produced = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        produced += 1;
+        const toolCall = {
+          id: `call-${produced}`,
+          name: 'read_file',
+          arguments: { path: `f${produced}.txt` }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({ createProvider: () => provider });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+
+    const result = await service.run(
+      {
+        sessionId: 'session-1',
+        prompt: '一直调用工具',
+        rootPaths: [],
+        providerId: providerConfig.id,
+        modelId: 'mock-model'
+      },
+      providerConfig,
+      { onEvent: (event) => events.push(event) }
+    );
+
+    expect(result.finishReason).toBe('max_steps');
+    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
+    expect(events.find((event) => event.type === 'run.failed')?.payload).toMatchObject({
+      error: { code: 'RUN_MAX_STEPS' }
+    });
+  });
+
+  it('ignores askUser when unattended and returns ASK_USER_UNAVAILABLE', async () => {
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'ok' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'q1',
+          name: 'ask_user',
+          arguments: { questions: [{ id: 'q', question: 'pick?' }] }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({ createProvider: () => provider });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+    const askUser = vi.fn(async () => [{ questionId: 'q', selectedOptionIds: ['a'] }]);
+
+    await service.run(
+      {
+        sessionId: 'session-1',
+        prompt: '问个问题',
+        rootPaths: [],
+        providerId: providerConfig.id,
+        modelId: 'mock-model',
+        unattended: true
+      },
+      providerConfig,
+      { askUser, onEvent: (event) => events.push(event) }
+    );
+
+    expect(askUser).not.toHaveBeenCalled();
+    expect(events.find((event) => event.type === 'tool.failed')?.payload).toMatchObject({
+      error: { code: 'ASK_USER_UNAVAILABLE' }
+    });
+  });
+
+  it('auto-approves all tools when unattended without calling approveTool', async () => {
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'ok' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = { id: 'c1', name: 'run_command', arguments: { command: 'echo hi' } };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const service = new AgentService({ createProvider: () => provider });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+    const approveTool = vi.fn(async () => true);
+
+    await service.run(
+      {
+        sessionId: 'session-1',
+        prompt: '跑命令',
+        rootPaths: [],
+        providerId: providerConfig.id,
+        modelId: 'mock-model',
+        unattended: true
+      },
+      providerConfig,
+      { approveTool, onEvent: (event) => events.push(event) }
+    );
+
+    // 无人值守下即使提供了 approveTool 也不弹审批，直接自动放行
+    expect(approveTool).not.toHaveBeenCalled();
+    expect(events.some((event) => event.type === 'approval.auto_approved')).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.type === 'tool.failed' &&
+          (event.payload as { error?: { code?: string } }).error?.code === 'TOOL_APPROVAL_REQUIRED'
+      )
+    ).toBe(false);
+  });
+
   it('makes Plan mode read-only and blocks write tools', async () => {
     const requests: ProviderRequest[] = [];
     const provider: ChatProvider = {

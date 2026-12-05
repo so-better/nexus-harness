@@ -610,7 +610,11 @@ export const agentRunInputSchema = z.object({
   regenerateMessageId: z.string().min(1).optional(),
   imagePaths: z.array(z.string().min(1)).max(4).optional(),
   references: z.array(messageFileReferenceSchema).max(64).optional(),
-  attachmentIds: z.array(z.string().min(1)).max(8).optional()
+  attachmentIds: z.array(z.string().min(1)).max(8).optional(),
+  /** 无人值守：无人在场审批/提问，跨轮自动续跑直到总步数预算。 */
+  unattended: z.boolean().optional(),
+  /** 无人值守的总步数预算（跨自动续跑累计）；缺省用宿主默认值。 */
+  maxTotalSteps: z.number().int().positive().max(10_000).optional()
 });
 
 export const agentStartResultSchema = z.object({ runId: z.string().min(1) });

@@ -11,7 +11,8 @@
     <div class="nh-composer__send-group">
       <ApprovalPolicySelect
         :approval-policy="approvalPolicy"
-        :disabled="false"
+        :disabled="unattended"
+        :disabled-hint="unattended ? t('chat.unattendedPolicyDisabled') : undefined"
         :has-workspace="hasWorkspace"
         @update-approval-policy="emit('update-approval-policy', $event)"
       />
@@ -20,6 +21,17 @@
         :disabled="running"
         @update-mode="emit('update-mode', $event)"
       />
+      <NSwitch
+        class="nh-composer__unattended"
+        size="large"
+        :value="unattended"
+        :aria-label="unattended ? t('chat.unattendedOn') : t('chat.unattended')"
+        :title="unattended ? t('chat.unattendedOnHint') : t('chat.unattendedOffHint')"
+        @update:value="emit('update-unattended', $event)"
+      >
+        <template #checked>{{ t('chat.unattendedOn') }}</template>
+        <template #unchecked>{{ t('chat.unattended') }}</template>
+      </NSwitch>
       <NButton
         type="primary"
         secondary
@@ -52,7 +64,7 @@
  * 输入区底部状态与操作。
  */
 
-import { NButton, NText } from 'naive-ui';
+import { NButton, NText, NSwitch } from 'naive-ui';
 import type { AgentMode, ApprovalPolicy } from '@shared/ipc/contracts';
 import { t } from '@/app/i18n';
 import AppIcon from '@/components/AppIcon.vue';
@@ -65,6 +77,7 @@ defineProps<{
   running: boolean;
   mode: AgentMode;
   approvalPolicy: ApprovalPolicy;
+  unattended: boolean;
   hasWorkspace: boolean;
   canSend: boolean;
   canReference: boolean;
@@ -76,6 +89,7 @@ const emit = defineEmits<{
   attach: [];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];
+  'update-unattended': [value: boolean];
 }>();
 </script>
 
@@ -99,6 +113,11 @@ const emit = defineEmits<{
   min-width: 0;
   flex: 1;
   align-items: center;
+}
+
+// 带文案的开关字号与同居操作控件对齐（高度由 Naive 内置 size 决定）
+.nh-composer__unattended {
+  font-size: 12px;
 }
 
 .nh-composer__hint {

@@ -765,6 +765,7 @@ interface ProviderCapabilities {
 - 审批策略按 Session scope 设置：`ask`（默认逐次审批）、`workspace`（工作区信任，工作区目录内的文件写入与命令执行自动通过；命令要求执行位置 `cwd` 落在工作区内，且命令引用的路径（含重定向目标、`~`、`$HOME`、工作区外绝对/相对路径）不得越出工作区，破坏性命令仍由 `detectDangerousCommand` 在执行前拦截，普通命令仍以当前用户权限运行，不是系统沙箱）、`always`（始终信任，跳过包括网络与 MCP 在内的全部审批，危险命令、敏感路径、权限与预算仍生效）。切换策略写入 `session.approvalPolicy.changed` 事件。运行中也可切换并即时生效：切到 `always` 会放行当前挂起的审批，切到 `workspace` 仅放行按工作区语义可自动通过的那次审批。
 - 写文件与执行命令默认逐次审批；`workspace` 策略下按“执行位置在工作区内且引用路径不越界”自动放行，不再依赖安全命令白名单。
 - `ask` 与 `workspace` 策略下网络访问与 MCP 调用始终审批，不做静默放行；`always` 策略下随其它工具一并放行。
+- **无人值守**模式下：无人在场，**所有审批自动放行（含网络与 MCP）**；审批卡、`ask_user` 与目录授权均不触发（`ask_user` 返回 `ASK_USER_UNAVAILABLE`）；文件路径仍受 roots 限制（越界写/执行失败）、危险命令仍由 `detectDangerousCommand` 拦截，并有总步数硬预算；系统提示告知模型「无人可问，自行决策，遇阻即停」。无人值守独立于审批策略，`always` 结果一致。
 - 审批粒度：工具、命令、路径、域名；支持允许一次 / 允许本会话 / 允许工作区 / 拒绝，敏感目录只提供拒绝。
 - 相同 scope 的重复请求可合并展示并批量批准；拒绝后同一 Run 内不再重复请求同一操作。
 - 审批等待默认超时 5 分钟；超时按拒绝处理，写入 `approval.resolved`，工具失败后 Run 继续，不会自动同意。
@@ -1216,7 +1217,7 @@ interface SlotContext {
 - 停止条件：模型不再调用工具、达到验收标准、用户取消、预算触发、连续无进展、验证反复失败。
 - 达到步数上限（`RUN_MAX_STEPS`）、单步输出上限（`AGENT_OUTPUT_LIMIT`）、模型返回空响应（`AGENT_EMPTY_RESPONSE`，本步未产出正文与工具调用）或模型服务瞬时网络中断（`PROVIDER_STREAM_FAILED` / `PROVIDER_TIMEOUT`，上游切断流或首字节/空闲超时，此时本步工具尚未执行）时结束该 Run，并按可续跑处理：Run 与会话状态标记为 `interrupted`（警告色，而非 `failed`）；空响应在结束前由宿主自动重试一次。UI 通过投影的 `errorCode` 识别，在输入区上方提供「继续」入口，点击后发送一条“继续”用户消息续跑（复用普通发送链路，不新增专用协议）。继续条提示文案按失败原因区分；错误消息不暴露内部错误码；错误气泡与继续消息的语言跟随对话（最后一条用户消息含中文用中文，否则用英文），不受界面语言影响。
 - 预算项为 token、费用与墙钟时间；工具调用次数只作为观测指标，不设硬上限。
-- 单次 Run 的步数上限为内置兜底（100），不对外提供设置项，始终生效；达到上限以 `RUN_MAX_STEPS` 结束并按可续跑处理，由用户在输入区点「继续」续跑。
+- 单次 Run 的步数上限为内置兜底（100），交互式下达到上限以 `RUN_MAX_STEPS` 结束并按可续跑处理，由用户在输入区点「继续」续跑；**无人值守**模式下宿主在到达单轮上限时**自动续跑**（注入一条继续引导），累计步数直到总预算（默认 3000），达到总预算以 `run.budget.exceeded` + `RUN_BUDGET_EXCEEDED` 停止（可续跑）。自动续跑注入的继续引导只进入该段上下文、不写入可见用户消息事件（避免刷屏，两段在会话流中连续展示）。
 - 多个 Session 可并行运行；全局并发 Run 数可配置，超出时排队并显示 `queued`，并优先遵守 provider 速率限制。
 - 交互式 Run 触及预算时提示并允许继续；后台或无人值守 Run 触及预算时必须停止，并写入 `run.budget.exceeded`。
 - 无进展检测：同一工具、同一参数重复调用时累计计数，结果连续相同达到提示阈值（3）先注入进度提醒，达到中止阈值（6）后下一次相同调用在写入前终止（以可续跑失败结束并暂停）；轮询类工具（如 `terminal_wait`）不参与该检测。
@@ -1878,7 +1879,7 @@ CHANGELOG.md         # 版本变更记录
 | 工具并发 | 只读可并行 | 写与执行工具串行 |
 | Agent 模式 | Plan / Build | Plan 只读，Build 执行；切换需用户操作 |
 | 交互式提问 | 结构化 `ask_user` | 行内选项、暂停 Run、回答写事件 |
-| 步数上限 | 内置兜底 100，不配置 | 始终生效，达到以 `RUN_MAX_STEPS` 结束并可继续；工具调用次数只做观测，不设上限 |
+| 步数上限 | 内置单轮兜底 100；无人值守总预算默认 3000 | 交互式达到以 `RUN_MAX_STEPS` 结束并可继续；无人值守自动续跑累计到总预算后以 `run.budget.exceeded` 停止；工具调用次数只做观测，不设上限 |
 | 消息操作 | 编辑重发 / 重新生成 / 停止 | 旧消息标记 `superseded`，不物理删除 |
 | 知识库 V1 | 本地来源、FTS5 检索与引用 | `search_knowledge`；后续再做 Embedding 与混合 RAG |
 | 变更审阅 | 不做 | App 内不提供独立审阅面板与回滚 UI，深度审阅交给外部工具；写前审批展示实际变更 |
@@ -1993,6 +1994,7 @@ CHANGELOG.md         # 版本变更记录
 | `run.completed` | `durationMs` | 执行成功 |
 | `run.failed` | `error` | 执行失败 |
 | `run.cancelled` | `reason?` | 用户取消 |
+| `run.budget.exceeded` | `reason`、`limit` | 无人值守 Run 达到总步数预算后停止 |
 | `run.interrupted` | `reason` | 应用中断或崩溃后恢复 |
 | `message.reasoning.delta` | `messageId`、`text` | 推理内容增量，仅用于展示与导出 |
 | `message.delta` | `messageId`、`text` | 流式文本增量 |
@@ -2023,7 +2025,7 @@ CHANGELOG.md         # 版本变更记录
 | `skill.activated` | `skillId`、`trigger` | Skill 被显式或自动激活 |
 | `memory.proposed` | `candidateId` | 模型生成待确认记忆候选 |
 
-规划中、尚未实现与持久化的事件：`workspace.opened`、`workspace.trusted`、`session.workspace.bound`、`session.completed`、`session.failed`、`session.archived`、`run.budget.exceeded`、`run.no_progress`、`plugin.activated`、`plugin.deactivated`、`plugin.discovered`、`plugin.error`、`mcp.connected`、`mcp.disconnected`。实现前不要假定其存在。
+规划中、尚未实现与持久化的事件：`workspace.opened`、`workspace.trusted`、`session.workspace.bound`、`session.completed`、`session.failed`、`session.archived`、`run.no_progress`、`plugin.activated`、`plugin.deactivated`、`plugin.discovered`、`plugin.error`、`mcp.connected`、`mcp.disconnected`。实现前不要假定其存在。
 
 ### 附录 B：插件权限清单
 

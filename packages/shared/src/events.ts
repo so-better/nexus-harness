@@ -82,6 +82,10 @@ export const eventPayloadSchemas = {
   'run.cancelled': z.object({
     reason: z.string().optional()
   }),
+  'run.budget.exceeded': z.object({
+    reason: z.string(),
+    limit: z.number()
+  }),
   'run.interrupted': z.object({
     reason: z.string()
   }),

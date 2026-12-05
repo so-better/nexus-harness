@@ -69,6 +69,15 @@ describe('agent system prompt', () => {
     expect(planPrompt).not.toContain('Large, multi-step tasks:');
   });
 
+  it('adds unattended rules only when enabled', () => {
+    const prompt = buildAgentSystemPrompt({ mode: 'build', hasWorkspace: true, unattended: true });
+    expect(prompt).toContain('Unattended:');
+    expect(prompt).toContain('do not use ask_user');
+    expect(buildAgentSystemPrompt({ mode: 'build', hasWorkspace: true })).not.toContain(
+      'Unattended:'
+    );
+  });
+
   it('formats platform, local time and timezone', () => {
     const context = buildEnvironmentContext({
       now: new Date('2026-11-20T12:34:00Z'),

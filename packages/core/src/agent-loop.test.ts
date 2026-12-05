@@ -93,14 +93,12 @@ describe('AgentLoop', () => {
       result.messages.some((message) => message.role === 'tool' && message.content === 'hello')
     ).toBe(true);
     expect(events.map((event) => event.type)).toEqual([
-      'run.started',
       'message.delta',
       'message.completed',
       'tool.requested',
       'tool.completed',
       'message.delta',
-      'message.completed',
-      'run.completed'
+      'message.completed'
     ]);
   });
 
@@ -278,8 +276,8 @@ describe('AgentLoop', () => {
     const result = await loop.run();
 
     expect(result.finishReason).toBe('aborted');
-    expect(events.some((event) => event.type === 'run.cancelled')).toBe(true);
-    expect(events.some((event) => event.type === 'run.failed')).toBe(false);
+    // Run 生命周期事件由上层编排器负责，循环内只发步内事件
+    expect(events.some((event) => event.type.startsWith('run.'))).toBe(false);
   });
 
   it('denies tools when permission is missing', async () => {
@@ -483,9 +481,7 @@ describe('AgentLoop', () => {
     expect(events.find((event) => event.type === 'tool.failed')?.payload).toMatchObject({
       error: { code: 'AGENT_NO_PROGRESS' }
     });
-    expect(events.find((event) => event.type === 'run.failed')?.payload).toMatchObject({
-      error: { code: 'AGENT_NO_PROGRESS' }
-    });
+    expect(result.error).toMatchObject({ code: 'AGENT_NO_PROGRESS' });
   });
 
   it('does not stop repeated calls whose output keeps changing', async () => {
@@ -524,7 +520,7 @@ describe('AgentLoop', () => {
   });
 
   it('fails the run when context preparation fails', async () => {
-    const { bus, events } = createCollector();
+    const { bus } = createCollector();
     const loop = new AgentLoop({
       provider: new MockProvider([{ text: '不会执行', finishReason: 'stop' }]),
       model: 'mock-model',
@@ -536,8 +532,9 @@ describe('AgentLoop', () => {
       eventBus: bus
     });
 
-    await expect(loop.run()).rejects.toThrow('预算不足');
-    expect(events.some((event) => event.type === 'run.failed')).toBe(true);
+    const result = await loop.run();
+    expect(result.finishReason).toBe('failed');
+    expect(result.error).toMatchObject({ code: 'CONTEXT_PREPARE_FAILED' });
   });
 
   it('keeps reasoning below the default budget without aborting', async () => {
@@ -588,7 +585,7 @@ describe('AgentLoop', () => {
   });
 
   it('fails instead of silently ending when the model only emits reasoning', async () => {
-    const { bus, events } = createCollector();
+    const { bus } = createCollector();
     const loop = new AgentLoop({
       provider: new MockProvider([
         { reasoning: '我需要在思考里写完整实现，但现在没有输出。', finishReason: 'stop' }
@@ -602,15 +599,14 @@ describe('AgentLoop', () => {
     const result = await loop.run();
 
     expect(result.finishReason).toBe('failed');
-    const failure = events.find((event) => event.type === 'run.failed');
-    expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_EMPTY_RESPONSE', message: expect.stringContaining('no valid reply') }
+    expect(result.error).toMatchObject({
+      code: 'AGENT_EMPTY_RESPONSE',
+      message: expect.stringContaining('no valid reply')
     });
-    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
   });
 
   it('fails when output is truncated even if partial text exists', async () => {
-    const { bus, events } = createCollector();
+    const { bus } = createCollector();
     const loop = new AgentLoop({
       provider: new MockProvider([{ text: '还没写完', finishReason: 'length' }]),
       model: 'mock-model',
@@ -622,15 +618,14 @@ describe('AgentLoop', () => {
     const result = await loop.run();
 
     expect(result.finishReason).toBe('failed');
-    const failure = events.find((event) => event.type === 'run.failed');
-    expect(failure?.payload).toMatchObject({
-      error: { code: 'AGENT_OUTPUT_LIMIT', message: expect.stringContaining('output limit') }
+    expect(result.error).toMatchObject({
+      code: 'AGENT_OUTPUT_LIMIT',
+      message: expect.stringContaining('output limit')
     });
-    expect(events.some((event) => event.type === 'run.completed')).toBe(false);
   });
 
   it('stops at max steps', async () => {
-    const { bus, events } = createCollector();
+    const { bus } = createCollector();
     const provider = new MockProvider([
       {
         toolCalls: [{ id: 'call-1', name: 'read_file', arguments: {} }],
@@ -653,12 +648,9 @@ describe('AgentLoop', () => {
     const result = await loop.run();
 
     expect(result.finishReason).toBe('max_steps');
-    const failure = events.find((event) => event.type === 'run.failed');
-    expect(failure?.payload).toMatchObject({
-      error: {
-        code: 'RUN_MAX_STEPS',
-        message: expect.stringContaining('Reached the maximum steps')
-      }
+    expect(result.error).toMatchObject({
+      code: 'RUN_MAX_STEPS',
+      message: expect.stringContaining('Reached the maximum steps')
     });
   });
 
@@ -705,8 +697,7 @@ describe('AgentLoop', () => {
     expect(
       finalMessages.some((message) => message.role === 'system' && message.content === '请立即总结')
     ).toBe(false);
-    expect(events.some((event) => event.type === 'run.failed')).toBe(false);
-    expect(events.some((event) => event.type === 'run.completed')).toBe(true);
+    expect(events.some((event) => event.type.startsWith('run.'))).toBe(false);
   });
 
   it('records a non-negative duration on message.completed', async () => {

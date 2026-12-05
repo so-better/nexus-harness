@@ -146,5 +146,13 @@ export const canAutoApproveWorkspace = async (
     return !(await commandReferencesOutsideWorkspace(command, resolvedCwd, roots, homeDirectory));
   }
 
+  // 脚本执行（Python / Skill 脚本）：按执行位置 cwd 是否在范围内判定；脚本本体在受管的
+  // userData（skills/python）内，权限由运行环境约束。缺省 cwd 视为工作区/沙箱主 root。
+  if (name === 'run_python' || name === 'run_skill_script') {
+    const cwd = record['cwd'];
+    if (cwd !== undefined && typeof cwd !== 'string') return false;
+    return Boolean(await resolveInsideWorkspace(typeof cwd === 'string' ? cwd : undefined));
+  }
+
   return false;
 };

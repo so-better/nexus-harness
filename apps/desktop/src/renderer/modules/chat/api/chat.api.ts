@@ -38,6 +38,7 @@ export const runAgent = async (input: {
   regenerateMessageId?: string;
   imagePaths?: string[];
   references?: MessageFileReference[];
+  unattended?: boolean;
 }): Promise<AgentStartResult> => unwrap(await nexus.agent.run(input));
 
 /**

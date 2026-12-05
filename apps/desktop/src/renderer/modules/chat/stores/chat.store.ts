@@ -40,6 +40,12 @@ export const useChatStore = defineStore('chat', () => {
   const loadedSessions = reactive<Record<string, boolean>>({});
   const runningBySession = reactive<Record<string, boolean>>({});
   const runIds = reactive<Record<string, string>>({});
+  /** 无人值守（按会话）：跨轮自动续跑到总步数预算；由输入区开关切换，随会话保留。 */
+  const unattendedBySession = reactive<Record<string, boolean>>({});
+  const unattendedFor = (sessionId: string): boolean => unattendedBySession[sessionId] === true;
+  const setUnattended = (sessionId: string, value: boolean): void => {
+    unattendedBySession[sessionId] = value;
+  };
 
   let unsubscribe: (() => void) | undefined;
   let initialized = false;
@@ -116,6 +122,7 @@ export const useChatStore = defineStore('chat', () => {
         rootPaths: [...rootPaths.value],
         providerId: providerId.value,
         modelId: modelId.value,
+        ...(unattendedBySession[sessionId] ? { unattended: true } : {}),
         ...extra
       });
       runIds[sessionId] = result.runId;
@@ -262,6 +269,8 @@ export const useChatStore = defineStore('chat', () => {
     roots,
     rootPaths,
     error,
+    unattendedFor,
+    setUnattended,
     eventsBySession,
     runningBySession,
     hasEvents,

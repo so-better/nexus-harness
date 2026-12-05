@@ -14,6 +14,7 @@ import {
   MAX_TOOL_RESULT_IMAGES,
   PermissionGateway,
   createNexusEvent,
+  type AgentLoopResult,
   type AgentToolDefinition,
   type ToolExecutionResult
 } from '@nexus/core';
@@ -811,6 +812,74 @@ const tasksInputSchema = z.object({
 
 /** 只读文件工具；无工作区时也允许访问应用数据只读 root */
 const READ_FILE_TOOL_NAMES = new Set(['read_file', 'list_dir', 'glob', 'grep']);
+
+/** 单轮 Run 的步数兜底（与 core AgentLoop 默认一致），交互式的续跑检查点。 */
+const PER_RUN_MAX_STEPS = 100;
+/** 无人值守模式的总步数预算（跨自动续跑累计），达到后硬停。 */
+export const UNATTENDED_MAX_TOTAL_STEPS = 3000;
+/** 无人值守自动续跑注入的引导（英文，面向模型）。 */
+const UNATTENDED_CONTINUE_PROMPT = 'Continue from where you left off and finish the task.';
+
+/**
+ * 子代理 Run 生命周期事件：发到子代理事件总线，转发到父事件流时会带 `parentToolCallId`。
+ * 主循环已不再负责发 `run.*`，子代理需自行补齐以维持嵌套时间线的运行/完成状态。
+ */
+const publishChildRunEvent = (
+  bus: EventBus,
+  sessionId: string,
+  childRunId: string,
+  event:
+    | { type: 'started'; model: string }
+    | { type: 'completed'; durationMs: number }
+    | { type: 'cancelled' }
+    | { type: 'failed'; error: { code: string; message: string } }
+): void => {
+  if (event.type === 'started') {
+    bus.publish(
+      createNexusEvent({
+        sessionId,
+        runId: childRunId,
+        seq: 1,
+        type: 'run.started',
+        payload: { model: event.model }
+      })
+    );
+    return;
+  }
+  if (event.type === 'completed') {
+    bus.publish(
+      createNexusEvent({
+        sessionId,
+        runId: childRunId,
+        seq: 1,
+        type: 'run.completed',
+        payload: { durationMs: event.durationMs }
+      })
+    );
+    return;
+  }
+  if (event.type === 'cancelled') {
+    bus.publish(
+      createNexusEvent({
+        sessionId,
+        runId: childRunId,
+        seq: 1,
+        type: 'run.cancelled',
+        payload: {}
+      })
+    );
+    return;
+  }
+  bus.publish(
+    createNexusEvent({
+      sessionId,
+      runId: childRunId,
+      seq: 1,
+      type: 'run.failed',
+      payload: { error: event.error }
+    })
+  );
+};
 
 const PLAN_ALLOWED_TOOLS = new Set([
   'task',
@@ -1697,7 +1766,7 @@ ${assistant.slice(0, 3_000)}`;
               error: { code: 'ASK_USER_INVALID_INPUT', message: 'Invalid question parameters' }
             };
           }
-          if (!hooks.askUser) {
+          if (!hooks.askUser || input.unattended) {
             return {
               ok: false,
               output: '',
@@ -2223,6 +2292,9 @@ ${assistant.slice(0, 3_000)}`;
                   }
                 };
               }
+            } else if (input.unattended) {
+              // 无人值守无人在场，多个模型时取首个可用，避免因无法询问而失败
+              imageConfig = imageConfigs[0];
             } else if (imageConfigs.length > 1) {
               const selected = await requestImageModel(call);
               if (!selected.config) {
@@ -2361,7 +2433,7 @@ ${assistant.slice(0, 3_000)}`;
               }
             };
           }
-          if (!workspaceDenied && hooks.requestWorkspace) {
+          if (!input.unattended && !workspaceDenied && hooks.requestWorkspace) {
             try {
               const scope = subagentEventScope.getStore();
               const roots = await hooks.requestWorkspace({
@@ -2668,7 +2740,8 @@ ${assistant.slice(0, 3_000)}`;
         role: 'system',
         content: buildAgentSystemPrompt({
           mode,
-          hasWorkspace: input.rootPaths.length > 0
+          hasWorkspace: input.rootPaths.length > 0,
+          unattended: input.unattended === true
         })
       };
       // 编辑消息时保留原用户消息（由 message.edited 就地更新），不再追加新的用户消息
@@ -2755,7 +2828,7 @@ ${assistant.slice(0, 3_000)}`;
       const imageToolDefinition: AgentToolDefinition = {
         ...generateImageToolDefinition,
         // 工具说明追加（英文）：有多个启用模型且用户未指定模型时，必须先调用 ask_user 让用户选择；用户选择后再调用本工具，并在 model 参数中传入所选模型的名称或 ID。只有一个启用模型时可直接使用。
-        description: `${generateImageToolDefinition.description} When multiple models are enabled and the user has not chosen one, you must call ask_user to let the user choose; after the user chooses, call this tool and pass the chosen model name or ID in the model parameter. When only one model is enabled, use it directly.`
+        description: `${generateImageToolDefinition.description} When multiple models are enabled and the user has not chosen one, you must call ask_user to let the user choose; after the user chooses, call this tool and pass the chosen model name or ID in the model parameter. When only one model is enabled, use it directly. When unattended (no user is available), omit the model and the first enabled model is used automatically.`
       };
       const allToolDefinitions = [
         ...(toolset?.definitions ?? fileToolDefinitions),
@@ -3061,8 +3134,14 @@ ${assistant.slice(0, 3_000)}`;
             }
             return undefined;
           },
-          ...(agent === 'general' && hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
-          ...(agent === 'general' && hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
+          ...(agent === 'general' && hooks.approveTool && !input.unattended
+            ? { approveTool: hooks.approveTool }
+            : {}),
+          ...(agent === 'general' && input.unattended
+            ? { autoApprove: async (): Promise<boolean> => true }
+            : agent === 'general' && hooks.autoApprove
+              ? { autoApprove: hooks.autoApprove }
+              : {}),
           ...(hooks.signal ? { signal: hooks.signal } : {}),
           maxSteps:
             parsed.data.maxSteps ??
@@ -3075,6 +3154,11 @@ ${assistant.slice(0, 3_000)}`;
         });
 
         let childFailure: string | undefined;
+        const childStartedAt = Date.now();
+        publishChildRunEvent(childBus, input.sessionId, childRunId, {
+          type: 'started',
+          model: modelConfig.id
+        });
         const childResult = await childLoop.run().catch((error: unknown) => {
           childFailure = error instanceof Error ? error.message : String(error);
           return undefined;
@@ -3082,6 +3166,10 @@ ${assistant.slice(0, 3_000)}`;
         if (!childResult) {
           // 子代理失败兜底信息（英文）：未知错误
           const message = childFailure ?? 'Unknown error';
+          publishChildRunEvent(childBus, input.sessionId, childRunId, {
+            type: 'failed',
+            error: { code: 'SUBAGENT_FAILED', message: `Subagent failed: ${message}` }
+          });
           eventBus.publish(
             createNexusEvent({
               sessionId: input.sessionId,
@@ -3107,6 +3195,19 @@ ${assistant.slice(0, 3_000)}`;
           };
         }
         const ok = childResult.finishReason === 'stop';
+        if (childResult.finishReason === 'aborted') {
+          publishChildRunEvent(childBus, input.sessionId, childRunId, { type: 'cancelled' });
+        } else if (childResult.error) {
+          publishChildRunEvent(childBus, input.sessionId, childRunId, {
+            type: 'failed',
+            error: childResult.error
+          });
+        } else {
+          publishChildRunEvent(childBus, input.sessionId, childRunId, {
+            type: 'completed',
+            durationMs: Date.now() - childStartedAt
+          });
+        }
         const text =
           [...childResult.messages]
             .reverse()
@@ -3466,9 +3567,11 @@ ${assistant.slice(0, 3_000)}`;
               ...(agent === 'general' && hooks.approveTool
                 ? { approveTool: hooks.approveTool }
                 : {}),
-              ...(agent === 'general' && hooks.autoApprove
-                ? { autoApprove: hooks.autoApprove }
-                : {}),
+              ...(agent === 'general' && input.unattended
+                ? { autoApprove: async (): Promise<boolean> => true }
+                : agent === 'general' && hooks.autoApprove
+                  ? { autoApprove: hooks.autoApprove }
+                  : {}),
               ...(hooks.signal ? { signal: hooks.signal } : {}),
               maxSteps:
                 parsed.data.maxSteps ??
@@ -3479,8 +3582,26 @@ ${assistant.slice(0, 3_000)}`;
               maxTokens: modelConfig.maxOutputTokens,
               ...(extraParams ? { extraParams } : {})
             });
+            const childStartedAt = Date.now();
+            publishChildRunEvent(childBus, input.sessionId, childRunId, {
+              type: 'started',
+              model: modelConfig.id
+            });
             try {
               const result = await childLoop.run();
+              if (result.finishReason === 'aborted') {
+                publishChildRunEvent(childBus, input.sessionId, childRunId, { type: 'cancelled' });
+              } else if (result.error) {
+                publishChildRunEvent(childBus, input.sessionId, childRunId, {
+                  type: 'failed',
+                  error: result.error
+                });
+              } else {
+                publishChildRunEvent(childBus, input.sessionId, childRunId, {
+                  type: 'completed',
+                  durationMs: Date.now() - childStartedAt
+                });
+              }
               const text =
                 [...result.messages]
                   .reverse()
@@ -3495,6 +3616,13 @@ ${assistant.slice(0, 3_000)}`;
                 childRunId
               };
             } catch (error) {
+              publishChildRunEvent(childBus, input.sessionId, childRunId, {
+                type: 'failed',
+                error: {
+                  code: 'SUBAGENT_FAILED',
+                  message: `Failed: ${error instanceof Error ? error.message : String(error)}`
+                }
+              });
               return {
                 ok: false,
                 // 子任务失败摘要（英文）：失败
@@ -3646,85 +3774,207 @@ ${assistant.slice(0, 3_000)}`;
       );
       // 运行中注入的用户引导：构建为 user 消息 + 事件，交由循环在步间追加
       const takePendingInputs = hooks.takePendingInputs;
-      const loop = new AgentLoop({
-        provider,
-        providerName: providerConfig.name,
-        model: modelConfig.id,
-        sessionId: input.sessionId,
-        runId,
-        messages,
-        tools,
-        ...(mode === 'plan' ? { blockedTools } : {}),
-        permissionGateway: new PermissionGateway(
-          mode === 'plan' ? ['read'] : ['read', 'write', 'execute', 'network']
-        ),
-        executeTool,
-        prepareContext: (messages, actualInputTokens) =>
-          context.prepare(messages, toolSchemas, actualInputTokens),
-        sanitizeToolInput: (call) => sanitizeImageConfigInput(call.name, call.arguments),
-        // 未读插件开发 Skill 时前置于审批拒绝 plugin_write，避免先审批再失败
-        preAuthorize: (call) => {
-          if (call.name === 'plugin_write' && !activatedSkills.has('plugin-development')) {
-            return {
-              code: 'PLUGIN_DEVELOPMENT_SKILL_REQUIRED',
-              // 错误信息（英文）：创建或修改插件前必须先调用 read_skill 读取 plugin-development Skill
-              message:
-                'You must call read_skill to read the plugin-development Skill before creating or modifying a plugin'
-            };
-          }
-          return undefined;
-        },
-        ...(hooks.approveTool ? { approveTool: hooks.approveTool } : {}),
-        ...(hooks.autoApprove ? { autoApprove: hooks.autoApprove } : {}),
-        ...(takePendingInputs
-          ? {
-              takeUserInputs: async (): Promise<ChatMessage[]> => {
-                const pending = takePendingInputs();
-                if (!pending.length) return [];
-                const injected: ChatMessage[] = [];
-                for (const item of pending) {
-                  let loaded: Awaited<ReturnType<typeof loadImages>> = [];
-                  let attachments: Awaited<ReturnType<typeof loadAttachmentContext>> = {
-                    attachments: [],
-                    images: [],
-                    items: [],
-                    textBytes: 0
-                  };
-                  try {
-                    loaded = item.imagePaths?.length
-                      ? await loadImages(item.imagePaths, input.rootPaths)
-                      : [];
-                    attachments = await loadAttachmentContext(
-                      attachmentService,
-                      input.sessionId,
-                      item.attachmentIds ?? [],
-                      {
-                        imageLimit: Math.max(0, 4 - loaded.length),
-                        textBudget: attachmentTextBudget
-                      }
-                    );
-                  } catch {
-                    // 图片 / 附件加载失败（越界、敏感、超限等）时退化为纯文本引导，不中断 Run
+      const buildLoop = (loopMessages: ChatMessage[], maxSteps?: number): AgentLoop =>
+        new AgentLoop({
+          provider,
+          providerName: providerConfig.name,
+          model: modelConfig.id,
+          sessionId: input.sessionId,
+          runId,
+          messages: loopMessages,
+          tools,
+          ...(mode === 'plan' ? { blockedTools } : {}),
+          permissionGateway: new PermissionGateway(
+            mode === 'plan' ? ['read'] : ['read', 'write', 'execute', 'network']
+          ),
+          executeTool,
+          prepareContext: (messages, actualInputTokens) =>
+            context.prepare(messages, toolSchemas, actualInputTokens),
+          sanitizeToolInput: (call) => sanitizeImageConfigInput(call.name, call.arguments),
+          // 未读插件开发 Skill 时前置于审批拒绝 plugin_write，避免先审批再失败
+          preAuthorize: (call) => {
+            if (call.name === 'plugin_write' && !activatedSkills.has('plugin-development')) {
+              return {
+                code: 'PLUGIN_DEVELOPMENT_SKILL_REQUIRED',
+                // 错误信息（英文）：创建或修改插件前必须先调用 read_skill 读取 plugin-development Skill
+                message:
+                  'You must call read_skill to read the plugin-development Skill before creating or modifying a plugin'
+              };
+            }
+            return undefined;
+          },
+          ...(hooks.approveTool && !input.unattended ? { approveTool: hooks.approveTool } : {}),
+          ...(input.unattended
+            ? { autoApprove: async (): Promise<boolean> => true }
+            : hooks.autoApprove
+              ? { autoApprove: hooks.autoApprove }
+              : {}),
+          ...(takePendingInputs
+            ? {
+                takeUserInputs: async (): Promise<ChatMessage[]> => {
+                  const pending = takePendingInputs();
+                  if (!pending.length) return [];
+                  const injected: ChatMessage[] = [];
+                  for (const item of pending) {
+                    let loaded: Awaited<ReturnType<typeof loadImages>> = [];
+                    let attachments: Awaited<ReturnType<typeof loadAttachmentContext>> = {
+                      attachments: [],
+                      images: [],
+                      items: [],
+                      textBytes: 0
+                    };
+                    try {
+                      loaded = item.imagePaths?.length
+                        ? await loadImages(item.imagePaths, input.rootPaths)
+                        : [];
+                      attachments = await loadAttachmentContext(
+                        attachmentService,
+                        input.sessionId,
+                        item.attachmentIds ?? [],
+                        {
+                          imageLimit: Math.max(0, 4 - loaded.length),
+                          textBudget: attachmentTextBudget
+                        }
+                      );
+                    } catch {
+                      // 图片 / 附件加载失败（越界、敏感、超限等）时退化为纯文本引导，不中断 Run
+                    }
+                    injected.push({
+                      role: 'user',
+                      content: `${appendFileReferences(item.prompt, item.references)}${toAttachmentPrompt(attachments.items)}`,
+                      ...(loaded.length || attachments.images.length
+                        ? { images: [...loaded.map((entry) => entry.image), ...attachments.images] }
+                        : {})
+                    });
                   }
-                  injected.push({
-                    role: 'user',
-                    content: `${appendFileReferences(item.prompt, item.references)}${toAttachmentPrompt(attachments.items)}`,
-                    ...(loaded.length || attachments.images.length
-                      ? { images: [...loaded.map((entry) => entry.image), ...attachments.images] }
-                      : {})
-                  });
+                  return injected;
                 }
-                return injected;
+              }
+            : {}),
+          eventBus,
+          ...(extraParams ? { extraParams } : {}),
+          ...(hooks.signal ? { signal: hooks.signal } : {}),
+          ...(maxSteps === undefined ? {} : { maxSteps }),
+          maxTokens: modelConfig.maxOutputTokens
+        });
+
+      eventBus.publish(
+        createNexusEvent({
+          sessionId: input.sessionId,
+          runId,
+          seq: 1,
+          type: 'run.started',
+          payload: { model: modelConfig.id }
+        })
+      );
+
+      const maxTotalSteps = input.unattended
+        ? (input.maxTotalSteps ?? UNATTENDED_MAX_TOTAL_STEPS)
+        : undefined;
+      const runStartedAt = Date.now();
+      let accumulatedSteps = 0;
+      // 无人值守跨段续跑时，工具调用次数也需累计，避免只统计最后一段
+      let accumulatedToolCalls = 0;
+      let messagesForLoop = messages;
+      // 非预期异常也需转成结果并发出终态事件，避免 Run 卡在无 run.* 的状态
+      const runSegment = async (
+        loopMessages: ChatMessage[],
+        maxSteps?: number
+      ): Promise<AgentLoopResult> => {
+        try {
+          return await buildLoop(loopMessages, maxSteps).run();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return {
+            messages: loopMessages,
+            steps: 0,
+            toolCalls: 0,
+            finishReason: 'failed',
+            error: { code: 'INTERNAL_ERROR', message }
+          };
+        }
+      };
+      let result = await runSegment(messagesForLoop);
+      accumulatedSteps += result.steps;
+      accumulatedToolCalls += result.toolCalls;
+      // 无人值守：单轮到达步数上限时自动续跑，累计到总预算后停止
+      while (
+        maxTotalSteps !== undefined &&
+        result.finishReason === 'max_steps' &&
+        accumulatedSteps < maxTotalSteps &&
+        !hooks.signal?.aborted
+      ) {
+        messagesForLoop = [
+          ...result.messages,
+          { role: 'user', content: UNATTENDED_CONTINUE_PROMPT }
+        ];
+        const remaining = Math.max(1, maxTotalSteps - accumulatedSteps);
+        result = await runSegment(messagesForLoop, Math.min(PER_RUN_MAX_STEPS, remaining));
+        accumulatedSteps += result.steps;
+        accumulatedToolCalls += result.toolCalls;
+      }
+
+      const durationMs = Date.now() - runStartedAt;
+      if (result.finishReason === 'aborted') {
+        eventBus.publish(
+          createNexusEvent({
+            sessionId: input.sessionId,
+            runId,
+            seq: 1,
+            type: 'run.cancelled',
+            payload: { reason: 'aborted' }
+          })
+        );
+      } else if (
+        maxTotalSteps !== undefined &&
+        result.finishReason === 'max_steps' &&
+        accumulatedSteps >= maxTotalSteps
+      ) {
+        eventBus.publish(
+          createNexusEvent({
+            sessionId: input.sessionId,
+            runId,
+            seq: 1,
+            type: 'run.budget.exceeded',
+            payload: { reason: 'steps', limit: maxTotalSteps }
+          })
+        );
+        eventBus.publish(
+          createNexusEvent({
+            sessionId: input.sessionId,
+            runId,
+            seq: 1,
+            type: 'run.failed',
+            payload: {
+              error: {
+                code: 'RUN_BUDGET_EXCEEDED',
+                message: `Unattended run reached the total step budget (${maxTotalSteps}).`
               }
             }
-          : {}),
-        eventBus,
-        ...(extraParams ? { extraParams } : {}),
-        ...(hooks.signal ? { signal: hooks.signal } : {}),
-        maxTokens: modelConfig.maxOutputTokens
-      });
+          })
+        );
+      } else if (result.error) {
+        eventBus.publish(
+          createNexusEvent({
+            sessionId: input.sessionId,
+            runId,
+            seq: 1,
+            type: 'run.failed',
+            payload: { error: result.error }
+          })
+        );
+      } else {
+        eventBus.publish(
+          createNexusEvent({
+            sessionId: input.sessionId,
+            runId,
+            seq: 1,
+            type: 'run.completed',
+            payload: { durationMs }
+          })
+        );
+      }
 
-      const result = await loop.run();
       await this.extractMemoryCandidates(
         provider,
         providerConfig.name,
@@ -3740,8 +3990,8 @@ ${assistant.slice(0, 3_000)}`;
       return {
         runId,
         sessionId: input.sessionId,
-        steps: result.steps,
-        toolCalls: result.toolCalls,
+        steps: accumulatedSteps,
+        toolCalls: accumulatedToolCalls,
         finishReason: result.finishReason,
         messages: result.messages.map((message) => ({
           role: message.role,

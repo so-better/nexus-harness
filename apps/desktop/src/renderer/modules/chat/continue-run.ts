@@ -11,6 +11,7 @@ import type { ChatMessageView, ChatProjection } from './types';
 /** 各可续跑场景对应的提示文案 key，未命中时回退到步数上限文案 */
 const CONTINUE_HINT_KEYS: Record<string, MessageKey> = {
   RUN_MAX_STEPS: 'chat.maxStepsContinueHint',
+  RUN_BUDGET_EXCEEDED: 'chat.maxStepsContinueHint',
   AGENT_OUTPUT_LIMIT: 'chat.continuePausedHint',
   AGENT_EMPTY_RESPONSE: 'chat.continuePausedHint',
   PROVIDER_STREAM_FAILED: 'chat.streamFailedContinueHint',

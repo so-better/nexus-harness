@@ -6,7 +6,9 @@
 
   <ChatView
     :session="sessions.activeSession" :projection="projection" :running="activeRunning" :roots="roots"
-    :providers="providers" :models="models" :mode="activeMode" :provider-id="providerId" :model-id="modelId"
+    :providers="providers" :models="models" :mode="activeMode"
+    :unattended="activeId ? chat.unattendedFor(activeId) : false"
+    :provider-id="providerId" :model-id="modelId"
     :disabled-reason="disabledReason" :focus-message-id="focusMessage?.id" :focus-token="focusMessage?.token"
     :focus-session-id="focusMessage?.sessionId" :exporting="exporting" :workspace-auth="workspaceAuth"
     :ensure-session="ensureSession" @choose-root="emit('choose-root')"
@@ -16,7 +18,7 @@
     @open-models="emit('open-models')" @send="send" @stop="stop" @approve="(id) => chat.decideApproval(id, true)"
     @reject="(id) => chat.decideApproval(id, false)" @answer-user="answerUser" @edit-message="editMessage"
     @regenerate-message="regenerateMessage" @export="(format) => exportActiveSession(format)"
-    @update-approval-policy="changeApprovalPolicy" />
+    @update-approval-policy="changeApprovalPolicy" @update-unattended="changeUnattended" />
 
   <TerminalPanel :session-id="activeId ?? undefined" :shortcut-enabled="!settingsOpen" />
 </template>
@@ -141,6 +143,23 @@ const changeApprovalPolicy = async (policy: ApprovalPolicy): Promise<void> => {
   }
   const updated = await sessions.updateApprovalPolicy(activeId.value, policy);
   if (!updated) message.error(sessions.error ?? t('approval.workspaceRequired'));
+};
+
+/**
+ * 切换无人值守；开启是高影响操作（范围内自动放行、不弹审批与提问），需二次确认。
+ */
+const changeUnattended = async (value: boolean): Promise<void> => {
+  if (!activeId.value) return;
+  if (value) {
+    const ok = await confirm({
+      title: t('chat.unattendedConfirmTitle'),
+      content: t('chat.unattendedConfirm'),
+      positiveText: t('chat.unattendedEnable'),
+      negativeText: t('approval.cancel')
+    });
+    if (!ok) return;
+  }
+  chat.setUnattended(activeId.value, value);
 };
 
 /** 打开跨会话搜索（由命令面板触发） */

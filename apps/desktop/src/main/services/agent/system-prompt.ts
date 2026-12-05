@@ -49,6 +49,9 @@ const NO_WORKSPACE_BUILD_PROMPT = `No user workspace: you have a scratch workspa
 
 const NO_WORKSPACE_PLAN_PROMPT =
   'No user workspace: Plan mode is read-only; to act, switch to Build (a scratch sandbox is available).';
+
+const UNATTENDED_RULES =
+  'Unattended: no user is available to answer; do not use ask_user—make reasonable assumptions and proceed; if truly blocked, stop and report clearly what is needed.';
 const IMAGE_RULES =
   'Images: when multiple image models are available and none is specified, ask the user via ask_user.';
 
@@ -71,7 +74,11 @@ const modeSystemPrompt = (mode: AgentMode): string =>
 /**
  * 组装稳定的系统提示；动态平台与时间不放在这里。
  */
-export const buildAgentSystemPrompt = (input: { mode: AgentMode; hasWorkspace: boolean }): string =>
+export const buildAgentSystemPrompt = (input: {
+  mode: AgentMode;
+  hasWorkspace: boolean;
+  unattended?: boolean;
+}): string =>
   [
     AGENT_IDENTITY,
     META_RULES,
@@ -85,6 +92,7 @@ export const buildAgentSystemPrompt = (input: { mode: AgentMode; hasWorkspace: b
     modeSystemPrompt(input.mode),
     MEDIA_MARKDOWN_PROMPT,
     ...(input.mode === 'build' ? [PREVIEW_RULES, PLUGIN_VERIFY_RULES] : []),
+    ...(input.unattended ? [UNATTENDED_RULES] : []),
     ...(input.hasWorkspace
       ? []
       : [input.mode === 'build' ? NO_WORKSPACE_BUILD_PROMPT : NO_WORKSPACE_PLAN_PROMPT])

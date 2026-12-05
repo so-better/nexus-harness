@@ -95,8 +95,23 @@ describe('workspace approval policy', () => {
     );
   });
 
+  it('auto-approves python and skill script execution inside the workspace', async () => {
+    await expect(canAutoApproveWorkspace('run_python', {}, [root])).resolves.toBe(true);
+    await expect(canAutoApproveWorkspace('run_python', { cwd: 'src' }, [root])).resolves.toBe(true);
+    await expect(canAutoApproveWorkspace('run_python', { cwd: '../' }, [root])).resolves.toBe(
+      false
+    );
+    await expect(
+      canAutoApproveWorkspace('run_skill_script', { skill: 'x', path: 'run.sh' }, [root])
+    ).resolves.toBe(true);
+    // 无任何 root 时不放行
+    await expect(canAutoApproveWorkspace('run_python', {}, [])).resolves.toBe(false);
+  });
+
   it('does not auto-approve when there is no workspace root', async () => {
     await expect(canAutoApproveWorkspace('write_file', { path: 'x' }, [])).resolves.toBe(false);
-    await expect(canAutoApproveWorkspace('run_command', { command: 'ls' }, [])).resolves.toBe(false);
+    await expect(canAutoApproveWorkspace('run_command', { command: 'ls' }, [])).resolves.toBe(
+      false
+    );
   });
 });

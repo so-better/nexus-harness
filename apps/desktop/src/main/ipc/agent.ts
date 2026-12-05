@@ -541,6 +541,7 @@ export const registerAgentIpc = (): void => {
         };
 
         const rootPaths = sessions.listRoots(session.id).map((root) => root.path);
+        const unattended = parsed.data.unattended === true;
         agentService
           .run(
             {
@@ -557,26 +558,33 @@ export const registerAgentIpc = (): void => {
               autoApprove: async (call) => {
                 const policy = sessions.get(session.id)?.approvalPolicy ?? 'ask';
                 if (policy === 'always') return true;
-                return (
-                  policy === 'workspace' &&
-                  (await canAutoApproveWorkspace(
-                    call.name,
-                    call.arguments,
-                    sessions.listRoots(session.id),
-                    app.getPath('home')
-                  ))
+                // 无人值守：无人在场，所有审批自动放行（含网络与 MCP）；
+                // 路径仍受 roots 限制、危险命令仍由 detectDangerousCommand 拦截
+                if (unattended) return true;
+                if (policy !== 'workspace') return false;
+                return canAutoApproveWorkspace(
+                  call.name,
+                  call.arguments,
+                  sessions.listRoots(session.id),
+                  app.getPath('home')
                 );
               },
-              approveTool: (call, _tool, approvalId) =>
-                approvalService.request(approvalId, runId, senderId, {
-                  name: call.name,
-                  input: call.arguments
-                }),
-              askUser: (requestId, _questions) =>
-                askUserService.request(requestId, runId, senderId),
+              // 无人值守：无人在场，不弹审批/提问/目录授权；未自动放行的调用直接拒绝
+              ...(unattended
+                ? {}
+                : {
+                    approveTool: (call, _tool, approvalId) =>
+                      approvalService.request(approvalId, runId, senderId, {
+                        name: call.name,
+                        input: call.arguments
+                      }),
+                    askUser: (requestId, _questions) =>
+                      askUserService.request(requestId, runId, senderId)
+                  }),
               // 运行中注入的用户引导：取走队列，由 agent-service 构建为 user 消息并写入事件
               takePendingInputs: () => takeRunInputs(runId),
               requestWorkspace: async (call) => {
+                if (unattended) return undefined;
                 if (sender.isDestroyed()) return undefined;
                 const requestId = randomUUID();
                 const suggestedPath = await workspacePathFromCall(call.name, call.input);

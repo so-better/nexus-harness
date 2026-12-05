@@ -99,6 +99,8 @@ export interface AgentLoopResult {
   steps: number;
   toolCalls: number;
   finishReason: string;
+  /** 失败/步数上限等原因；由调用方据此发出 run.failed 等终态事件。 */
+  error?: { code: string; message: string };
 }
 
 /** 单次 Run 的最大步数默认值；仅作兜底、不对外配置，子代理可传入更小值。 */
@@ -179,14 +181,10 @@ export class AgentLoop {
   }
 
   async run(): Promise<AgentLoopResult> {
-    const startedAt = Date.now();
     const maxSteps = this.options.maxSteps ?? DEFAULT_MAX_STEPS;
-
-    this.emit('run.started', { model: this.options.model });
 
     for (let step = 1; step <= maxSteps; step += 1) {
       if (this.options.signal?.aborted) {
-        this.emit('run.cancelled', { reason: 'aborted' });
         return {
           messages: this.messages,
           steps: step - 1,
@@ -216,8 +214,13 @@ export class AgentLoop {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const code = error instanceof ContextLimitError ? error.code : 'CONTEXT_PREPARE_FAILED';
-        this.emit('run.failed', { error: { code, message } });
-        throw error instanceof Error ? error : new Error(message);
+        return {
+          messages: this.messages,
+          steps: step - 1,
+          toolCalls: this.toolCallCount,
+          finishReason: 'failed',
+          error: { code, message }
+        };
       }
 
       const assistantMessageId = randomUUID();
@@ -227,7 +230,6 @@ export class AgentLoop {
       const stepDurationMs = Math.max(0, Date.now() - stepStartedAt);
 
       if (this.options.signal?.aborted) {
-        this.emit('run.cancelled', { reason: 'aborted' });
         return {
           messages: this.messages,
           steps: step - 1,
@@ -237,8 +239,13 @@ export class AgentLoop {
       }
 
       if (result.error) {
-        this.emit('run.failed', { error: result.error });
-        throw new Error(`${result.error.code}: ${result.error.message}`);
+        return {
+          messages: this.messages,
+          steps: step - 1,
+          toolCalls: this.toolCallCount,
+          finishReason: 'failed',
+          error: result.error
+        };
       }
 
       this.toolCallCount += result.toolCalls.length;
@@ -295,12 +302,12 @@ export class AgentLoop {
                 }
               : undefined;
         if (failure) {
-          this.emit('run.failed', { error: failure });
           return {
             messages: this.messages,
             steps: step,
             toolCalls: this.toolCallCount,
-            finishReason: 'failed'
+            finishReason: 'failed',
+            error: failure
           };
         }
         // 完成前再取一次引导：有则继续本轮，避免用户刚要补充内容时被忽略
@@ -311,7 +318,6 @@ export class AgentLoop {
             continue;
           }
         }
-        this.emit('run.completed', { durationMs: Date.now() - startedAt });
         return {
           messages: this.messages,
           steps: step,
@@ -337,12 +343,12 @@ export class AgentLoop {
             message: `Detected a repeated identical tool call (${call.name}) with an unchanged result; stopped this run. Change approach or provide more information.`
           };
           this.recordToolFailure(call, error);
-          this.emit('run.failed', { error });
           return {
             messages: this.messages,
             steps: step,
             toolCalls: this.toolCallCount,
-            finishReason: 'no_progress'
+            finishReason: 'no_progress',
+            error
           };
         }
 
@@ -431,7 +437,6 @@ export class AgentLoop {
             partial: true
           });
         }
-        this.emit('run.cancelled', { reason: 'aborted' });
         return {
           messages: this.messages,
           steps: step - 1,
@@ -445,12 +450,12 @@ export class AgentLoop {
       code: 'RUN_MAX_STEPS',
       message: `Reached the maximum steps (${maxSteps}). The run stopped; click “Continue” to keep going, or send a new message.`
     };
-    this.emit('run.failed', { error });
     return {
       messages: this.messages,
       steps: maxSteps,
       toolCalls: this.toolCallCount,
-      finishReason: 'max_steps'
+      finishReason: 'max_steps',
+      error
     };
   }
 
