@@ -27,8 +27,8 @@ export const registerSkillsIpc = (): void => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
         title: mt('dialog.importSkillFolder'),
-        properties: ['openDirectory', 'multiSelections'] as Array<
-          'openDirectory' | 'multiSelections'
+        properties: ['openDirectory', 'multiSelections', 'createDirectory'] as Array<
+          'openDirectory' | 'multiSelections' | 'createDirectory'
         >
       };
       const selected = window

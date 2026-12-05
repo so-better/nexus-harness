@@ -118,7 +118,7 @@ export const registerWorkspaceIpc = (): void => {
       try {
         const result = await dialog.showOpenDialog({
           title: mt('dialog.selectWorkspace'),
-          properties: ['openDirectory'],
+          properties: ['openDirectory', 'createDirectory'],
           ...(parsed.data?.defaultPath ? { defaultPath: parsed.data.defaultPath } : {})
         });
         if (result.canceled) return ok({ paths: [] });

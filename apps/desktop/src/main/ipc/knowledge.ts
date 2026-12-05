@@ -79,7 +79,9 @@ export const registerKnowledgeIpc = (): void => {
       const window = BrowserWindow.fromWebContents(event.sender);
       const options = {
         title: mt('dialog.selectKnowledgeDir'),
-        properties: ['openDirectory'] as Array<'openDirectory'>
+        properties: ['openDirectory', 'createDirectory'] as Array<
+          'openDirectory' | 'createDirectory'
+        >
       };
       const selected = window
         ? await dialog.showOpenDialog(window, options)
