@@ -16,7 +16,7 @@ metadata:
       usage,
       用户插件
     ]
-  version: 1.4.5
+  version: 1.5.0
   requires: [read, write, execute]
   source: nexus-self-authored
 ---
@@ -35,6 +35,7 @@ metadata:
 - 插件依赖必须自行打包进插件目录；除宿主提供的 `nexus/*` 共享模块外，不能依赖 `@nexus/*` 或宿主安装目录中的模块（见「渲染进程 UI 与依赖」）。
 - 不开放 `workspace:write`、插件注册工具（`tools:register`）、`menus`/`themes`/`exporters`/`onboarding` 贡献点；`network` 为受控开放（仅允许 `manifest.network.hosts` 白名单内的域名）。插件不注册 Agent 工具，外部工具统一通过 MCP 接入。未声明的能力会被宿主拒绝。
 - 内置插件只读，不能直接修改；用户插件才可以修改。需要定制内置插件时，先复制成新的用户插件。
+- 宿主契约**以本 SKILL 与 `AGENTS.md` 为准**；不要读取或反编译已安装的 `app.asar` / 打包产物去确证宿主行为（浪费轮次，且可能已过时）。
 
 ## 新插件开发原则
 
@@ -245,6 +246,14 @@ export function activate(ctx) {
 }
 ```
 
+## 渲染层资源、CSP 与网络
+
+插件渲染入口通过 `nexus-plugin://<plugin-id>/<路径>` 加载；`new URL('../assets/foo.jpg', import.meta.url)` 会解析到 `nexus-plugin://<id>/assets/foo.jpg`。该协议按扩展名返回 MIME，**可提供插件目录内任意文件（含 `assets/`）**，且带 `Access-Control-Allow-Origin: *`。
+
+- **静态资源**：把素材放进 `assets/`，从 `nexus-plugin:` 加载——`img` / `font` / `style` / `script` 的 CSP 都放行 `nexus-plugin:`，离线可用、无需联网。仅图片额外允许 `https:` / `data:` / `blob:`，字体额外允许 `data:`；脚本 / 样式不额外放行外源。
+- **渲染层网络**：CSP `connect-src` **不含 `https:`**，插件里 `fetch('https://…')` 会被拦截。需要联网时一律用主进程的 `ctx.net.fetch`（受 `manifest.network.hosts` 白名单与 SSRF / 大小 / 超时限制）。
+- **媒体（video / audio）**：CSP `media-src` **不含 `nexus-plugin:`**，插件本地视频 / 音频无法直接播放，只能从 `https:` / `data:` / `blob:` 加载；启动动画请以图片 + canvas / CSS 实现。
+
 ## 资源文件与二进制写入
 
 插件目录下的 `assets/` 是**可选的资源目录**，用于放置插件自带的图片、字体等静态资源；人工开发时直接把文件放进 `assets/` 即可（`navigation.iconAsset` 也指向这里）。
@@ -358,7 +367,7 @@ interface MainPluginContext {
 宿主渲染的插件界面（启动动画、皮肤、插槽/视图容器）**只能在应用启动或重启时由宿主绘制，无法在会话内运行、打开或截图验证**：
 
 - 不要用浏览器 / Playwright 等 MCP 去 `navigate` 插件文件或执行其中代码：`.mjs`/`.cjs` 不是网页，`file://` 也不可运行，只会失败并浪费轮次。
-- 也不要用 MCP 的任意代码执行工具去读取插件文件或工作区外的文件；需要读取时用 `read_file`（工作区内）或让用户提供路径。
+- 读取插件文件用 `plugin_read`，修改用 `plugin_write`（**插件目录不是文件工具 root**，`read_file` / `write_file` 会报 `PATH_OUTSIDE_ROOT`）；确需对单个大文件做局部改写时，可用 `run_python` 按绝对路径读写（会触发检查点、消耗步骤），但优先 `plugin_write` 整文件覆盖。
 - 会话内只做**静态校验**：`plugin_reload` 通过且无错误、manifest/权限/贡献点正确、语法无误、清理函数齐备。
 - **默认不输出 iframe 预览**：完成后直接告知用户「重启应用并在 设置 → 外观（启动动画 / 皮肤）中选择后查看真实效果」，不要为了预览再去复刻一份实现（浪费 token）。
 - 只有当用户**明确要求先看效果**时，才输出一个**最小等效**的 iframe 预览：只保留核心动效，不复刻整份插件逻辑；能用静态示意或一句话说清就不写代码。

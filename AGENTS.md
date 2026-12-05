@@ -878,6 +878,7 @@ metadata:
 ```
 
 - `main` 入口由主进程用 `require` 加载；`renderer` 入口通过宿主注册的 `nexus-plugin://` 协议动态 `import`。
+- `nexus-plugin://<pluginId>/<路径>` 按扩展名返回 MIME，可提供插件目录内任意文件（含 `assets/`）并带 `Access-Control-Allow-Origin: *`；渲染层 CSP 允许 `img`/`font`/`style`/`script` 走 `nexus-plugin:`（图片另允许 `https:`/`data:`/`blob:`），但 `connect-src` 不含 `https:`、`media-src` 不含 `nexus-plugin:`——渲染层联网一律走 `ctx.net.fetch`，插件本地视频/音频不可直接播放。
 - 仓库内置插件放在 `apps/desktop/resources/plugins/<id>/`；打包后进入应用 `resources/plugins`。启动时同步到 `<userData>/plugins`，内置副本由应用覆盖，启用状态仍由用户数据库控制。
 - 两侧入口统一导出 `activate(ctx)`，可选导出 `deactivate()`。插件作者可复制 `packages/shared/src/plugin-api.d.ts` 获得类型提示，该文件只提供类型，不引入运行时依赖。
 - 主进程入口等同于受信本地代码，运行在宿主主进程；扩展页显示“主进程代码”标记，只有用户启用后才加载。
