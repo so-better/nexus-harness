@@ -8,6 +8,7 @@ import {
   fallbackTitle,
   generateSessionTitle,
   looksLikeEcho,
+  resolveTitleSubject,
   sanitizeTitle
 } from './session-title';
 
@@ -56,6 +57,34 @@ describe('looksLikeEcho', () => {
   it('does not flag a genuine summary or a short message', () => {
     expect(looksLikeEcho('启动动画制作', '我想做一个超炫酷的更长时间的启动动画')).toBe(false);
     expect(looksLikeEcho('打开百度', '打开百度')).toBe(false);
+  });
+});
+
+describe('resolveTitleSubject', () => {
+  it('uses the trimmed raw prompt when there is no explicit skill', () => {
+    expect(resolveTitleSubject('  修复流式解析  ', undefined, undefined)).toBe('修复流式解析');
+  });
+
+  it('drops the /skill-id prefix and keeps the following text', () => {
+    expect(
+      resolveTitleSubject(
+        '/apple-design 做一个启动动画',
+        { id: 'apple-design', prompt: '做一个启动动画' },
+        'Apple Design'
+      )
+    ).toBe('做一个启动动画');
+  });
+
+  it('uses the skill name for a skill-only invocation', () => {
+    expect(
+      resolveTitleSubject('/apple-design', { id: 'apple-design', prompt: '' }, 'Apple Design')
+    ).toBe('Apple Design');
+  });
+
+  it('keeps the raw text when the slash token is not a registered skill', () => {
+    expect(resolveTitleSubject('/tmp foo bar', { id: 'tmp', prompt: 'foo bar' }, undefined)).toBe(
+      '/tmp foo bar'
+    );
   });
 });
 

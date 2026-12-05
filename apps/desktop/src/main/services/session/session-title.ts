@@ -6,7 +6,7 @@
 
 import type { ChatProvider, ProviderStreamEvent } from '@nexus/providers';
 import { mt } from '../../i18n';
-import type { UsageSummary } from '@nexus/shared';
+import type { ExplicitSkillInvocation, UsageSummary } from '@nexus/shared';
 
 const TITLE_TIMEOUT_MS = 15_000;
 const MAX_TITLE_LENGTH = 32;
@@ -36,6 +36,19 @@ export const sanitizeTitle = (value: string): string =>
 export const fallbackTitle = (prompt: string): string => {
   const line = prompt.split(/\r?\n/)[0]?.trim() ?? '';
   return sanitizeTitle(line) || mt('session.defaultTitle');
+};
+
+/**
+ * 标题取材文本：显式调用已注册 Skill（`/skill-id [prompt]`）时只取技能后的正文，
+ * 纯技能调用用技能名兜底，避免标题带上 `/skill-id` 前缀；非已注册 Skill 的斜杠文本原样保留。
+ */
+export const resolveTitleSubject = (
+  rawPrompt: string,
+  explicit: ExplicitSkillInvocation | undefined,
+  skillName: string | undefined
+): string => {
+  if (!explicit || skillName === undefined) return rawPrompt.trim();
+  return explicit.prompt || skillName;
 };
 
 /** 归一化文本用于比较，折叠空白 */

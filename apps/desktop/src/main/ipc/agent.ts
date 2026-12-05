@@ -22,6 +22,7 @@ import {
 } from '@shared/ipc/contracts';
 import { askUserResolveInputSchema, type AskUserResolveResult } from '@shared/ask-user';
 import { isRecoverableFailure } from '@shared/agent-errors';
+import { parseExplicitSkill } from '@shared/skills';
 import { fail, ok, type Result } from '@shared/ipc/result';
 import {
   AgentService,
@@ -39,7 +40,7 @@ import { getDatabase } from '../services/storage/database';
 import { EventStore } from '../services/session/event-store';
 import { RunStore } from '../services/session/run-store';
 import { createSessionService } from '../services/session/create-session-service';
-import { generateSessionTitle } from '../services/session/session-title';
+import { generateSessionTitle, resolveTitleSubject } from '../services/session/session-title';
 import { getPluginHost } from '../services/plugins/plugin-host-instance';
 import { broadcastPluginEvent } from '../services/plugins/plugin-events';
 import { notifyAgentEvent } from '../services/notifications/notification-service';
@@ -133,9 +134,10 @@ export const registerAgentIpc = (): void => {
     const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
     return join(getAppDataPaths().sandbox, safeSession);
   };
+  const skills = createSkillService();
   const agentService = new AgentService({
     database: db,
-    skills: createSkillService(),
+    skills,
     mcp: getMcpService(),
     resolveReadOnlyRoots,
     resolveSandboxRoot,
@@ -366,43 +368,51 @@ export const registerAgentIpc = (): void => {
         let titleGenerationStarted = false;
         /**
          * 自动标题会占用一次模型请求，推迟到首个输出或 Run 结束后再发起，避免抢首 token。
+         * 显式调用 Skill（/skill-id …）时只用技能后的正文作为标题依据，避免标题带上 /skill-id 前缀；
+         * 仅当该 id 确为已注册 Skill 时才剥离，与 Agent 的显式 Skill 识别保持一致。
          */
-        const startTitleGeneration = (): void => {
+        const startTitleGeneration = async (): Promise<void> => {
           if (!shouldGenerateTitle || titleGenerationStarted) return;
           titleGenerationStarted = true;
-          generateSessionTitle(
-            createAgentProvider(provider),
-            parsed.data.modelId,
-            parsed.data.prompt.trim() ||
-              parsed.data.references?.map((reference) => reference.name).join(', ') ||
-              '',
-            (() => {
-              const model = provider.models.find((item) => item.id === parsed.data.modelId);
-              return model ? buildModelExtraParams(model) : undefined;
-            })()
-          )
-            .then(({ title, usage }) => {
-              const updated = sessions.setAutoTitle(session.id, title);
-              if (updated) broadcastSession(updated);
-              if (usage) {
-                events.append(
-                  createNexusEvent({
-                    sessionId: session.id,
-                    seq: 1,
-                    type: 'usage.recorded',
-                    payload: {
-                      provider: provider.name,
-                      model: parsed.data.modelId,
-                      inputTokens: usage.inputTokens,
-                      outputTokens: usage.outputTokens,
-                      ...(usage.cost === undefined ? {} : { cost: usage.cost }),
-                      auxiliary: true
-                    }
-                  })
-                );
-              }
-            })
-            .catch((error: unknown) => console.error('自动标题生成失败', error));
+          try {
+            let subject = parsed.data.prompt.trim();
+            const explicit = parseExplicitSkill(parsed.data.prompt);
+            if (explicit) {
+              const skill = await skills.read(explicit.id).catch(() => undefined);
+              subject = resolveTitleSubject(parsed.data.prompt, explicit, skill?.name);
+            }
+            if (!subject) {
+              subject = parsed.data.references?.map((reference) => reference.name).join(', ') ?? '';
+            }
+            const model = provider.models.find((item) => item.id === parsed.data.modelId);
+            const { title, usage } = await generateSessionTitle(
+              createAgentProvider(provider),
+              parsed.data.modelId,
+              subject,
+              model ? buildModelExtraParams(model) : undefined
+            );
+            const updated = sessions.setAutoTitle(session.id, title);
+            if (updated) broadcastSession(updated);
+            if (usage) {
+              events.append(
+                createNexusEvent({
+                  sessionId: session.id,
+                  seq: 1,
+                  type: 'usage.recorded',
+                  payload: {
+                    provider: provider.name,
+                    model: parsed.data.modelId,
+                    inputTokens: usage.inputTokens,
+                    outputTokens: usage.outputTokens,
+                    ...(usage.cost === undefined ? {} : { cost: usage.cost }),
+                    auxiliary: true
+                  }
+                })
+              );
+            }
+          } catch (error) {
+            console.error('自动标题生成失败', error);
+          }
         };
 
         const runId = randomUUID();
@@ -631,7 +641,7 @@ export const registerAgentIpc = (): void => {
                     agentEvent.type === 'run.failed' ||
                     agentEvent.type === 'run.cancelled')
                 ) {
-                  startTitleGeneration();
+                  void startTitleGeneration();
                 }
                 if (
                   agentEvent.type === 'run.completed' ||
@@ -654,7 +664,7 @@ export const registerAgentIpc = (): void => {
           .then(() => undefined)
           .catch((error: unknown) => {
             console.error('Agent 运行失败', error);
-            startTitleGeneration();
+            void startTitleGeneration();
             if (!terminalEventSent) {
               terminalEventSent = true;
               enqueueFailure({
