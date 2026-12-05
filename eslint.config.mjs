@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',
+      // 第三方内置 Skill 原样引入，保留上游写法，不参与项目 lint
+      'apps/desktop/resources/skills/apple-design/**',
       '**/*.d.ts'
     ]
   },

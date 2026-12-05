@@ -15,6 +15,7 @@
 - `token-efficient-workflow`：减少无关上下文，同时保留验证证据。
 - `plugin-development`：开发、调试、导入和定制 Nexus 插件。
 - `skill-development`：开发、修改、复制和验证 Nexus Skill。
+- `apple-design`：按 Apple HIG 评审 iOS / macOS 及跨平台 UI/UX（第三方，MIT，来源 `dickwu/apple-design-skill`）。
 
 ## 规则
 

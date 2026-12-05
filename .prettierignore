@@ -6,3 +6,4 @@ release/
 coverage/
 pnpm-lock.yaml
 AGENTS.md
+apps/desktop/resources/skills/apple-design/
