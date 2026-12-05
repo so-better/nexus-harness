@@ -140,7 +140,7 @@ const editFileReference = useFileReference({
   inputRef: editInput,
   onSelect: addEditingReference,
   formatReference: () => '',
-  submit: () => undefined,
+  submit: () => save(),
   toggleMode: () => undefined
 });
 const editSkillPalette = useSkillPalette(draft, editInput, {
@@ -238,7 +238,8 @@ const onEditDrop = (event: DragEvent): void => {
 };
 
 /**
- * 编辑态键盘：优先处理 Skill 与 @ 候选，保留 Cmd/Ctrl+Enter 保存与 Esc 取消。
+ * 编辑态键盘：与输入区一致——Skill/@ 候选优先，裸 Enter 保存、Shift+Enter 换行，Esc 取消。
+ * 保留 Cmd/Ctrl+Enter 保存作为兼容。
  */
 const onEditKeydown = (event: KeyboardEvent): void => {
   if (event.key === 'Backspace' && !event.isComposing && !draft.value && editingSkillId.value) {
@@ -251,11 +252,10 @@ const onEditKeydown = (event: KeyboardEvent): void => {
     save();
     return;
   }
-  if (editSkillOpen.value && handleEditSkillKeydown(event)) return;
-  if (editFileOpen.value) {
-    onEditFileKeydown(event);
-    if (event.defaultPrevented) return;
-  }
+  if (handleEditSkillKeydown(event)) return;
+  // 与输入区一样无条件交给 @ 文件引用处理：菜单开时选择/关闭，菜单关时裸 Enter 触发表单保存
+  onEditFileKeydown(event);
+  if (event.defaultPrevented) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     cancel();

@@ -13,14 +13,19 @@ import ChatMessageEditForm from './ChatMessageEditForm.vue';
 vi.mock('../use-file-reference', async () => {
   const { ref } = await import('vue');
   return {
-    useFileReference: () => ({
+    useFileReference: (options: { submit: () => void }) => ({
       references: ref([]),
       activeIndex: ref(0),
       searching: ref(false),
       open: ref(false),
       close: vi.fn(),
       select: vi.fn(),
-      onKeydown: vi.fn()
+      onKeydown: (event: KeyboardEvent) => {
+        if (event.key === 'Enter' && !event.isComposing && !event.shiftKey) {
+          event.preventDefault();
+          options.submit();
+        }
+      }
     })
   };
 });
@@ -135,6 +140,32 @@ describe('ChatMessageEditForm', () => {
       button.textContent?.includes('发送')
     );
     send?.click();
+    await flush();
+    expect(save).toHaveBeenCalledWith('hello world', undefined, undefined);
+    app.unmount();
+  });
+
+  it('saves on plain Enter and keeps Shift+Enter for a newline', async () => {
+    const save = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp(ChatMessageEditForm, {
+      message,
+      sessionId: 'session-1',
+      onSave: save
+    });
+    app.mount(host);
+    await flush();
+
+    const textarea = host.querySelector('textarea');
+    if (!textarea) throw new Error('textarea missing');
+    textarea.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })
+    );
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await flush();
     expect(save).toHaveBeenCalledWith('hello world', undefined, undefined);
     app.unmount();
