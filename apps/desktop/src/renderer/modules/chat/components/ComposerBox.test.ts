@@ -245,3 +245,36 @@ describe('ComposerBox skill', () => {
     app.unmount();
   });
 });
+
+describe('ComposerBox unattended', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    listMock.mockReset();
+  });
+
+  it('emits update-unattended when the switch is toggled', async () => {
+    const onUnattended = vi.fn();
+    const { app, host } = mountComposer(vi.fn(), {
+      unattended: false,
+      onUpdateUnattended: onUnattended
+    });
+    await flush();
+
+    host
+      .querySelector('.nh-composer__unattended')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flush();
+
+    expect(onUnattended).toHaveBeenCalledWith(true);
+    app.unmount();
+  });
+
+  it('disables the approval policy selector while unattended', async () => {
+    const { app, host } = mountComposer(vi.fn(), { unattended: true });
+    await flush();
+
+    const select = host.querySelector<HTMLButtonElement>('.nh-approval-select');
+    expect(select?.disabled).toBe(true);
+    app.unmount();
+  });
+});

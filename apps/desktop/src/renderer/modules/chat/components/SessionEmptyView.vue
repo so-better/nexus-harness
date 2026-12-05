@@ -23,6 +23,7 @@
         :providers="providers"
         :models="models"
         :mode="mode"
+        :unattended="unattended ?? false"
         :approval-policy="approvalPolicy"
         :session-id="sessionId"
         :ensure-session="ensureSession"
@@ -34,6 +35,7 @@
         @update-model="emit('update-model', $event)"
         @update-mode="emit('update-mode', $event)"
         @update-approval-policy="emit('update-approval-policy', $event)"
+        @update-unattended="emit('update-unattended', $event)"
         @open-models="emit('open-models')"
         @send="
           (prompt, images, references, attachmentIds) =>
@@ -70,6 +72,7 @@ defineProps<{
   providers: ProviderPublic[];
   models: ProviderModel[];
   mode: AgentMode;
+  unattended?: boolean | undefined;
   approvalPolicy: ApprovalPolicy;
   sessionId?: string | undefined;
   ensureSession: () => Promise<string | undefined>;
@@ -91,6 +94,7 @@ const emit = defineEmits<{
   'update-model': [id: string];
   'update-mode': [mode: AgentMode];
   'update-approval-policy': [policy: ApprovalPolicy];
+  'update-unattended': [value: boolean];
   'open-models': [];
 }>();
 </script>

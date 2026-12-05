@@ -50,6 +50,7 @@
       :providers="providers"
       :models="models"
       :mode="mode"
+      :unattended="unattended"
       :approval-policy="session?.approvalPolicy ?? 'ask'"
       :session-id="session?.id"
       :ensure-session="ensureSession"
@@ -61,6 +62,7 @@
       @update-model="emit('update-model', $event)"
       @update-mode="emit('update-mode', $event)"
       @update-approval-policy="emit('update-approval-policy', $event)"
+      @update-unattended="emit('update-unattended', $event)"
       @open-models="emit('open-models')"
       @send="
         (prompt, images, references, attachmentIds) =>
