@@ -3,7 +3,7 @@ name: skill-development
 description: 当用户要创建、修改、调试、导入或发布 Nexus Skill 时使用；覆盖 SKILL.md frontmatter、正文、资源与脚本、内置 Skill 复制和验证流程。
 metadata:
   tags: [Skill开发, skill, frontmatter, 技能, 资源, 脚本]
-  version: 1.0.0
+  version: 1.1.0
   requires: [read, write, execute]
   source: nexus-self-authored
 ---
@@ -73,6 +73,7 @@ metadata:
 - `metadata.tags`：辅助检索关键词。
 - `metadata.version`：Skill 版本，修改行为时递增。
 - `metadata.requires`：说明所需能力，仅用于说明，不是权限。
+- `allowed-tools`（可选，顶层字段）：声明后对**已激活的 Skill 生效**——该 Run 内未列出的工具调用被拒绝（`TOOL_SKILL_DENIED`）；多个已激活 Skill 的 `allowed-tools` 取并集；`ask_user` / `search_skills` / `read_skill` / `read_skill_file` 始终放行；不声明则不限制。用于把某类任务限制在只读或特定工具集，例如 `allowed-tools: [read_file, grep, glob, read_skill_file]`。
 - `license` / `compatibility`：第三方 Skill 必须保留来源与许可证。
 - 不要把 `tags`、`version`、`requires` 放在顶层；统一放 `metadata`，兼容 VS Code Skill 校验。
 
@@ -134,6 +135,7 @@ metadata:
 - [ ] 正文有目标、步骤、约束、输出和验证。
 - [ ] 资源路径真实存在，未引用不存在的文件。
 - [ ] 脚本有依赖、参数、超时和失败处理说明。
+- [ ] 如声明 `allowed-tools`，已覆盖任务所需的全部工具（含脚本所需的 `run_skill_script`）。
 - [ ] 没有把密钥、隐私数据或无关全文塞入 Skill。
 - [ ] 修改后递增 `metadata.version`。
 - [ ] `skill_refresh` 后能在列表中看到且无错误。

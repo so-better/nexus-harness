@@ -840,6 +840,7 @@ metadata:
 规则：
 
 - Skill 不携带额外权限，脚本只能通过 `run_command` 执行并经过审批。
+- `allowed-tools`：Skill 声明后对**已激活的 Skill 生效**——该 Run 内未列出的工具调用被拒绝（`TOOL_SKILL_DENIED`）；多个已激活 Skill 的 `allowed-tools` 取并集；`ask_user` / `search_skills` / `read_skill` / `read_skill_file` 始终放行；未声明则不限制。`requires` 仍仅为说明，不构成权限或安全边界。
 - Skill 变更必须同步更新说明与版本号，并补对应测试。
 - Skill 导入是应用级管理，不受工作区 RootGrant 限制；来源路径只需用户审批，不要求位于工作区。
 

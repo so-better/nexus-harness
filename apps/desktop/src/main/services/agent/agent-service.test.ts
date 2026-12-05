@@ -1085,6 +1085,79 @@ describe('AgentService', () => {
     ).toBe(false);
   });
 
+  it('enforces a Skill allowed-tools allowlist on explicit invocation', async () => {
+    let step = 0;
+    const provider: ChatProvider = {
+      capabilities: { streaming: true, toolCalling: true, vision: false, reasoning: false },
+      async *stream() {
+        step += 1;
+        if (step > 1) {
+          yield { type: 'text-delta', text: 'ok' };
+          yield { type: 'finish', reason: 'stop' };
+          return;
+        }
+        const toolCall = {
+          id: 'c1',
+          name: 'write_file',
+          arguments: { path: 'a.txt', content: 'x' }
+        };
+        yield { type: 'tool-call-start', id: toolCall.id, name: toolCall.name };
+        yield {
+          type: 'tool-call-delta',
+          id: toolCall.id,
+          argumentsDelta: JSON.stringify(toolCall.arguments)
+        };
+        yield { type: 'tool-call-end', toolCall };
+        yield { type: 'finish', reason: 'tool_calls' };
+      }
+    };
+    const skills = {
+      read: async (id: string) =>
+        id === 'restricted'
+          ? {
+              id: 'restricted',
+              source: 'user' as const,
+              name: 'Restricted',
+              description: '',
+              tags: [],
+              version: '1.0.0',
+              requires: [],
+              allowedTools: ['read_file'],
+              content: 'body'
+            }
+          : undefined
+    } as unknown as SkillService;
+    const service = new AgentService({ createProvider: () => provider, skills });
+    const providerConfig = {
+      protocol: 'openai' as const,
+      id: 'provider-1',
+      name: 'Mock Provider',
+      baseUrl: 'https://example.com/v1',
+      models: [{ id: 'mock-model', contextWindow: 128_000, maxOutputTokens: 4_096 }],
+      defaultModelId: 'mock-model',
+      apiKey: 'secret',
+      enabled: true
+    };
+    const events: NexusEvent[] = [];
+
+    await service.run(
+      {
+        sessionId: 'session-1',
+        prompt: '/restricted 写个文件',
+        rootPaths: [],
+        providerId: providerConfig.id,
+        modelId: 'mock-model'
+      },
+      providerConfig,
+      { autoApprove: async () => true, onEvent: (event) => events.push(event) }
+    );
+
+    expect(events.some((event) => event.type === 'skill.activated')).toBe(true);
+    expect(events.find((event) => event.type === 'tool.failed')?.payload).toMatchObject({
+      error: { code: 'TOOL_SKILL_DENIED' }
+    });
+  });
+
   it('makes Plan mode read-only and blocks write tools', async () => {
     const requests: ProviderRequest[] = [];
     const provider: ChatProvider = {

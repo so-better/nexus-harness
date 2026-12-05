@@ -881,6 +881,14 @@ const publishChildRunEvent = (
   );
 };
 
+// Skill 的 allowed-tools 白名单生效时，这些工具始终放行，保证仍能澄清并继续读取 Skill
+const SKILL_ALWAYS_ALLOWED_TOOLS = new Set([
+  'ask_user',
+  'search_skills',
+  'read_skill',
+  'read_skill_file'
+]);
+
 const PLAN_ALLOWED_TOOLS = new Set([
   'task',
   'read_artifact',
@@ -1431,6 +1439,14 @@ ${assistant.slice(0, 3_000)}`;
 
       const mode = input.mode ?? 'build';
       const activatedSkills = new Set<string>();
+      // allowed-tools 白名单：任一已激活 Skill 声明后，未列出的工具在该 Run 内被拒绝
+      const skillAllowedTools = new Set<string>();
+      let skillToolRestricted = false;
+      const recordSkillAllowedTools = (allowed: string[] | undefined): void => {
+        if (!allowed?.length) return;
+        skillToolRestricted = true;
+        for (const name of allowed) skillAllowedTools.add(name);
+      };
       const extraParams = buildModelExtraParams(modelConfig);
       const readOnlyRoots = this.resolveReadOnlyRoots
         ? this.resolveReadOnlyRoots(input.sessionId)
@@ -1826,6 +1842,7 @@ ${assistant.slice(0, 3_000)}`;
             };
           }
           activatedSkills.add(skill.id);
+          recordSkillAllowedTools(skill.allowedTools);
           eventBus.publish(
             createNexusEvent({
               sessionId: input.sessionId,
@@ -1870,6 +1887,22 @@ ${assistant.slice(0, 3_000)}`;
             error: {
               code: 'TOOL_MODE_DENIED',
               message: `Tool not available in Plan mode: ${call.name}`
+            }
+          };
+        }
+
+        if (
+          skillToolRestricted &&
+          !SKILL_ALWAYS_ALLOWED_TOOLS.has(call.name) &&
+          !skillAllowedTools.has(call.name)
+        ) {
+          return {
+            ok: false,
+            output: '',
+            // 错误信息（英文）：当前 Skill 的 allowed-tools 不允许该工具
+            error: {
+              code: 'TOOL_SKILL_DENIED',
+              message: `Tool not allowed by the active Skill (allowed-tools): ${call.name}`
             }
           };
         }
@@ -2756,6 +2789,7 @@ ${assistant.slice(0, 3_000)}`;
         const skill = await this.skills.read(explicitSkill.id);
         if (skill) {
           activatedSkills.add(skill.id);
+          recordSkillAllowedTools(skill.allowedTools);
           eventBus.publish(
             createNexusEvent({
               sessionId: input.sessionId,
